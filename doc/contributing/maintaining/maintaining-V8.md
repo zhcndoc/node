@@ -26,8 +26,7 @@ V8 和 Chromium 遵循一个
 
 ## Node.js 支持需求
 
-在任意时间点，Node.js 都需要维护几个不同的 V8 分支，以对应各个 Current、LTS 和 nightly 发布版。
-Node.js 中使用的 V8 版本可能早已被上游 V8 放弃。然而，Node.js 仍然需要在许多个月（Current 分支）或数年（LTS 分支）内继续支持这些分支。
+Node.js 在任何时候都需要维护若干不同的 V8 分支，以支持各 Alpha、Current、LTS 和 nightly 版本。Node.js 使用的 V8 版本可能已不再由上游 V8 维护，但 Node.js 仍需继续支持这些分支数月（Current 分支）或数年（LTS 分支）。
 
 ## 维护流程
 
@@ -51,6 +50,22 @@ Node.js 中使用的 V8 版本可能早已被上游 V8 放弃。然而，Node.js
 * V8 的构建流水线会测试你的更改。
 * 一旦 bug 被修复，如果它还存在于其他仍然活跃的 V8 分支中，或者存在于 Node.js 关心的分支中，它仍可能需要向后移植。
   请遵循下面的向后移植流程。
+
+<a id="backporting-patches-to-main"></a>
+
+### 向 `main` 移植补丁
+
+一般情况下，请勿将单个 V8 补丁向后移植到 Node.js 的 `main` 分支。应等待补丁随 V8 主版本更新纳入。单独引入 V8 补丁会增加审计成本，并进一步延后待进行的 V8 更新。
+
+符合以下至少一项时，可以将补丁向后移植到 `main`：
+
+* 修复 `main` 支持的平台或工具链上的构建问题。
+* 修复安全问题。
+* 使待进行的 V8 更新得以继续，例如调整 Node.js 代码使用某个 V8 API 的方式，使其适用于即将到来的更新。
+
+如果补丁符合以下条件，建议将其向后移植到 `v<MAJOR>.x-staging` 等发布暂存分支（参阅[向后移植标准](../backporting-to-release-lines.md#criteria-for-backporting)确定目标发布系列），而非 `main`：
+
+* 已证实它存在现实的紧迫性和影响，值得在下次 V8 主版本更新前合入。
 
 ### 向活跃分支向后移植
 
@@ -230,7 +245,11 @@ V8 还维护着形如 _5.4-lkgr_ 的标签，它们指向 5.4 分支中的 _Last
 
 ### 大版本更新
 
-我们会在 V8 发布进入上游稳定版时，将 Node.js `main` 中的 V8 版本升级；也就是说，每当 Chrome 发布新版本时就会升级。
+与 Chrome 一样，V8 有多个[不同的发布渠道](https://chromium.googlesource.com/chromium/src/+/lkgr/docs/process/release_cycle.md)。V8 版本只有在多个 Chrome 发布渠道中完成部署和测试并修复回归与缺陷后，才会达到稳定状态。
+
+在 Node.js 的 `main` 分支中，通常在 V8 版本完成稳定版晋升并正式发布_稳定版_时升级 V8。V8 发布周期的日程可参阅[此处](https://chromiumdash.appspot.com/schedule)。
+
+如果 V8 更新改变了原生插件的 ABI，则可能需要递增 `NODE_MODULE_VERSION`。请查阅发布流程文档，了解何时可在某一发布系列中更新 `NODE_MODULE_VERSION`。
 
 使用上面的补丁机制来升级大版本会困难得多。更好的策略是：
 
@@ -239,20 +258,31 @@ V8 还维护着形如 _5.4-lkgr_ 的标签，它们指向 5.4 分支中的 _Last
 3. 将 `common.gypi` 中的 `v8_embedder_string` 变量重置为 "-node.0"。
 4. 按需重新浮动（cherry-pick）在 1) 中计算出的列表中的所有补丁。部分补丁可能已经不再需要。
 
-要审计浮动补丁：
-
-```bash
-git log --oneline deps/v8
-```
-
-要替换 Node.js 中的 V8 副本，请使用 [`git-node`][] 工具。例如，如果你想用 V8 5.1 分支的 branch-head 替换 Node.js 中的 V8 副本：
+要审计额外维护的补丁，请对目标 V8 发布系列运行 `git node v8 list-patches`。例如，在升级到 V8 15.7 前：
 
 ```bash
 cd $NODE_DIR
-git node v8 major --branch=5.1-lkgr
+git node v8 list-patches --target=15.7
+```
+
+它列出上次导入 V8 后额外维护的每个补丁，并说明目标发布系列是否已包含该补丁。有关如何阅读输出，请参阅 [`git-node-v8-list-patches`][]。
+
+要用 15.7 分支的 branch-head 替换 Node.js 中的 V8 副本，请使用 [`git-node`][] 工具。例如：
+
+```bash
+cd $NODE_DIR
+git node v8 major --branch=15.7-lkgr
 ```
 
 之后应手动重新浮动所有相关补丁。
+
+重新应用补丁后，请在升级分支上运行 `list-patches` 以验证结果：
+
+```bash
+git node v8 list-patches --base=HEAD --check-diff
+```
+
+检查所列补丁是否与先前标记为需要重新应用的补丁一致，并确认每个 cherry-pick 的差异都与其上游提交一致。
 
 ## 提案：使用 fork 仓库跟踪上游 V8
 
@@ -291,6 +321,7 @@ Node.js 在 deps/ 中维护一份捆绑的、可能经过修改的 V8 副本，�
 [V8TemplateUpstreamBug]: https://bugs.chromium.org/p/v8/issues/entry?template=Node.js%20upstream%20bug
 [`@node-core/utils`]: https://github.com/nodejs/node-core-utils#Install
 [`git-node-v8-backport`]: https://github.com/nodejs/node-core-utils/blob/main/docs/git-node.md#git-node-v8-backport-sha
+[`git-node-v8-list-patches`]: https://github.com/nodejs/node-core-utils/blob/main/docs/git-node.md#git-node-v8-list-patches
 [`git-node-v8-minor`]: https://github.com/nodejs/node-core-utils/blob/main/docs/git-node.md#git-node-v8-minor
 [`git-node-v8`]: https://github.com/nodejs/node-core-utils/blob/HEAD/docs/git-node.md#git-node-v8
 [`git-node`]: https://github.com/nodejs/node-core-utils/blob/HEAD/docs/git-node.md#git-node-v8

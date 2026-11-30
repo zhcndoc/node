@@ -465,6 +465,25 @@ $ node --no-warnings
 * `'TimeoutNaNWarning'` - 指示已向 `setTimeout()` 或 `setInterval()` 函数提供了非数字值。
 * `'UnsupportedWarning'` - 指示使用了不受支持的选项或功能，该选项或功能将被忽略而不是被视为错误。一个示例是在使用 HTTP/2 兼容 API 时使用 HTTP 响应状态消息。
 
+<a id="heap-size-and-pointer-compression"></a>
+
+#### 堆大小和指针压缩
+
+<!-- YAML
+added: v27.0.0-alpha.0.2.0
+-->
+
+当构建 Node.js 时启用了 V8 指针压缩，无论 `--max-old-space-size` 的值如何，每个线程（主线程和每个 [`Worker`][]）的 V8 堆均限制为 4 GiB。指针压缩可减少堆内存用量，通常减少约 40%，且最多减半。因此，在不使用指针压缩时大于 4 GiB 的堆，启用后仍可能超过此限制。
+
+在未启用指针压缩的构建中，如果某线程在一次完整垃圾回收后仍占用的堆内存达到以下大小，Node.js 会发出代码为 `'HEAP_EXCEEDS_POINTER_COMPRESSION_LIMIT'` 的警告：
+
+* 6.5 GiB：启用指针压缩后，堆很可能超出限制。
+* 8 GiB：启用指针压缩后，堆会超出限制。
+
+每个线程最多发出此警告一次，提示文字与当时的堆大小相符。V8 堆之外的内存（例如 {ArrayBuffer} 和 {Buffer} 的内容）不计入限制。
+
+可使用 `--disable-warning=HEAP_EXCEEDS_POINTER_COMPRESSION_LIMIT` 禁用此警告。
+
 ### 事件：`'worker'`
 
 <!-- YAML
@@ -1726,14 +1745,23 @@ deprecated:
 
 <!-- YAML
 added: v22.5.0
+changes:
+  - version: v27.0.0-alpha.0.0.0
+    pr-url: https://github.com/nodejs/node/pull/66482
+    description: Returns a function that removes the registration.
+  - version: v26.12.0
+    pr-url: https://github.com/nodejs/node/pull/66436
+    description: Marked as release candidate.
 -->
 
-> 稳定性：1.1 - 正在积极开发
+> 稳定性：1.2 - 发布候选版
 
 * `ref` {Object | Function} 对所跟踪资源的引用。
 * `callback` {Function} 资源完成时要调用的回调函数。
   * `ref` {Object | Function} 对所跟踪资源的引用。
   * `event` {string} 触发完成的事件。默认为 `'exit'`。
+
+* 返回：{Function} 一个函数，调用时移除此注册。
 
 此函数注册一个回调函数，当进程发出 `exit` 事件且 `ref` 对象未被垃圾回收时调用该回调。如果对象 `ref` 在 `exit` 事件发出之前已被垃圾回收，则该回调将从完成注册表中移除，并且在进程退出时不会调用该回调。
 
@@ -1821,18 +1849,36 @@ class Test {
 
 请注意，不要依赖此功能来处理关键资源，因为无法保证回调在所有情况下都会被调用。
 
+返回的函数仅移除本次注册，保留同一 `ref` 的其他注册。多次调用没有额外效果。它不持有对 `ref` 的强引用。
+
+```js
+const unregister = finalization.register(myDisposableObject, onFinalize);
+
+// Later, once the resource has been released manually:
+unregister();
+```
+
 ## `process.finalization.registerBeforeExit(ref, callback)`
 
 <!-- YAML
 added: v22.5.0
+changes:
+  - version: v27.0.0-alpha.0.0.0
+    pr-url: https://github.com/nodejs/node/pull/66482
+    description: Returns a function that removes the registration.
+  - version: v26.12.0
+    pr-url: https://github.com/nodejs/node/pull/66436
+    description: Marked as release candidate.
 -->
 
-> 稳定性：1.1 - 正在积极开发中
+> 稳定性：1.2 - 发布候选版
 
 * `ref` {Object | Function} 对正在跟踪的资源的引用。
 * `callback` {Function} 资源完成终结时调用的回调函数。
   * `ref` {Object | Function} 对正在跟踪的资源的引用。
   * `event` {string} 触发终结的事件。默认为 `'beforeExit'`。
+
+* 返回：{Function} 一个函数，调用时移除此注册。
 
 此函数的行为与 `register` 完全相同，但如果 `ref` 对象尚未被垃圾回收，则当进程发出 `beforeExit` 事件时，将调用该回调函数。
 
@@ -1842,9 +1888,13 @@ added: v22.5.0
 
 <!-- YAML
 added: v22.5.0
+changes:
+  - version: v26.12.0
+    pr-url: https://github.com/nodejs/node/pull/66436
+    description: Marked as release candidate.
 -->
 
-> 稳定性：1.1 - 正在积极开发
+> 稳定性：1.2 - 发布候选版
 
 * `ref` {Object | Function} 之前注册的资源引用。
 
@@ -2319,7 +2369,8 @@ changes:
 
 * `path` {string | URL | Buffer | undefined}。**默认值：** `'./.env'`
 
-将 `.env` 文件加载到 `process.env` 中。在 `.env` 文件中使用 `NODE_OPTIONS` 不会对 Node.js 产生任何影响。
+将 `.env` 文件加载到 `process.env`。在 `.env` 文件中使用 `NODE_OPTIONS` 不会对 Node.js 生效。
+如果某个变量已在 `process.env` 中设置，则已有的值优先，不会被 `.env` 文件中的值覆盖。
 
 ```cjs
 const { loadEnvFile } = require('node:process');
@@ -2680,10 +2731,14 @@ added: v20.0.0
 
 <!-- YAML
 added: v20.0.0
+changes:
+  - version: v26.12.0
+    pr-url: https://github.com/nodejs/node/pull/65492
+    description: The `reference` argument can be a `URL` or a `Uint8Array`.
 -->
 
 * `scope` {string}
-* `reference` {string}
+* `reference` {string|URL|Uint8Array}
 * 返回值：{boolean}
 
 验证进程是否能够访问给定的作用域和引用。如果未提供引用，则假定为全局作用域，例如，`process.permission.has('fs.read')` 将检查进程是否拥有所有文件系统读取权限。
@@ -2691,6 +2746,8 @@ added: v20.0.0
 在审计模式（[`--permission-audit`][]）下，此方法仍会返回实际的权限状态，但被拒绝的操作不会抛出 `ERR_ACCESS_DENIED`。
 
 引用的含义取决于所提供的作用域。例如，当作用域为文件系统时，引用表示文件和文件夹。
+
+对于文件系统作用域，`URL` 引用必须使用 `file:` 协议，并会转换为路径。`Uint8Array` 引用按路径的原始字节处理。其他作用域忽略此引用。
 
 可用的作用域包括：
 
@@ -2701,6 +2758,10 @@ added: v20.0.0
 * `env` - 环境变量
 * `openssl.store` - 通过 OpenSSL STORE 加载器加载密钥
 * `worker` - Worker 线程创建操作
+* `net` - 网络操作
+* `inspector` - 检查器操作
+* `wasi` - WASI 操作
+* `addon` - 原生插件操作
 * `ffi` - 外部函数接口操作
 
 ```js
@@ -2716,12 +2777,16 @@ process.permission.has('fs.read');
 added:
  - v26.3.0
  - v24.20.0
+changes:
+  - version: v26.12.0
+    pr-url: https://github.com/nodejs/node/pull/65492
+    description: The `reference` argument can be a `URL` or a `Uint8Array`.
 -->
 
 > 稳定性：1.1 - Active Development
 
 * `scope` {string}
-* `reference` {string}
+* `reference` {string|URL|Uint8Array}
 
 从当前进程中删除指定的权限。此操作是**不可逆的**——一旦权限被删除，就无法通过任何 Node.js API 重新恢复。
 
@@ -2729,7 +2794,7 @@ added:
 
 如果未提供引用，则会删除整个作用域。例如，`process.permission.drop('fs.read')` 将撤销所有文件系统读取权限。
 
-当提供引用时，只会删除该特定资源的权限。例如，`process.permission.drop('fs.read', '/etc/myapp')` 将撤销对该目录的读取访问，同时保留其他读取权限。
+提供引用时，只撤销该资源的权限。例如，`process.permission.drop('fs.read', '/etc/myapp')` 会撤销对该目录的读取权限，同时保留其他读取权限。`reference` 不得为空字符串或空 `Uint8Array`，否则会抛出 `ERR_INVALID_ARG_VALUE` 错误。
 
 **重要：** 你只能删除显式授予的精确资源。传递给 `drop()` 的引用必须与原始授予完全匹配：
 
@@ -2742,13 +2807,15 @@ added:
 * `fs.read` - 文件系统读取操作
 * `fs.write` - 文件系统写入操作
 * `child` - 子进程创建操作
-* `env` - 环境变量。删除变量会将其从环境中移除
+* `env` - 环境变量。撤销某个变量的权限时，会从环境中移除该变量。不接受以 `*` 结尾的引用
 * `openssl.store` - 通过 OpenSSL STORE 加载器加载密钥
 * `worker` - Worker 线程创建操作
 * `net` - 网络操作
 * `inspector` - 检查器操作
 * `wasi` - WASI 操作
 * `addon` - 原生插件操作
+
+* `ffi` - 外部函数接口操作
 
 ```js
 const fs = require('node:fs');
@@ -2851,7 +2918,7 @@ added:
   - v23.6.0
   - v22.14.0
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/66213
     description: This API is no longer experimental.
 -->
@@ -3782,7 +3849,7 @@ added:
   - v23.6.0
   - v22.14.0
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/66213
     description: This API is no longer experimental.
 -->
@@ -4003,3 +4070,8 @@ console.log(versions);
 [uv_rusage_t]: https://docs.libuv.org/en/v1.x/misc.html#c.uv_rusage_t
 [wikipedia_major_fault]: https://en.wikipedia.org/wiki/Page_fault#Major
 [wikipedia_minor_fault]: https://en.wikipedia.org/wiki/Page_fault#Minor
+[Duplex]: stream.md#duplex-and-transform-streams
+[Readable]: stream.md#readable-streams
+[Source Map]: https://tc39.es/ecma426/
+[TTY]: tty.md#tty
+[Writable]: stream.md#writable-streams

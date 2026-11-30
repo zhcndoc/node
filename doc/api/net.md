@@ -601,7 +601,7 @@ changes:
 ### `server[Symbol.asyncIterator]()` 
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.0.0
 -->
 
 > 稳定性：1 - 实验性
@@ -1036,7 +1036,7 @@ added:
 * `port` {number} Socket 尝试连接的端口。
 * `family` {number} IP 的族。对于 IPv6 可以是 `6`，对于 IPv4 可以是 `4`。
 
-在连接尝试超时时发出。仅当在 [`socket.connect(options)`][] 中启用了族自动选择算法时才会发出此事件（并且可能会多次发出）。
+当连接尝试在配置的 `autoSelectFamilyAttemptTimeout` 到期后仍处于待定状态时发出。如果即将开始另一次尝试，待定的尝试仍然有效，且可能仍能建立连接，除非 `localPort` 要求依次尝试。仅当通过 [`socket.connect(options)`][] 启用了地址族自动选择算法时发出。
 
 ### 事件：`'data'`
 
@@ -1246,10 +1246,10 @@ changes:
 
 对于 TCP 连接，可用的 `options` 包括：
 
-* `autoSelectFamily` {boolean}：如果设置为 `true`，则启用一个族自动检测算法，该算法大致实现了 [RFC 8305][] 的第 5 节。传递给查找的 `all` 选项设置为 `true`，Socket 尝试按顺序连接所有获取的 IPv6 和 IPv4 地址，直到建立连接。首先尝试返回的第一个 AAAA 地址，然后返回的第一个 A 地址，然后返回的第二个 AAAA 地址，依此类推。每个连接尝试（最后一个除外）在超时并尝试下一个地址之前，将获得 `autoSelectFamilyAttemptTimeout` 选项指定的时间量。如果 `family` 选项不是 `0` 或设置了 `localAddress`，则忽略。如果至少有一个连接成功，则不会发出连接错误。如果所有连接尝试都失败，则发出一个包含所有失败尝试的单个 `AggregateError`。**默认值：**
-  [`net.getDefaultAutoSelectFamily()`][]。
-* `autoSelectFamilyAttemptTimeout` {number}：在使用 `autoSelectFamily` 选项时，在尝试下一个地址之前等待连接尝试完成的毫秒数。如果设置为小于 `10` 的正整数，则将使用值 `10`。**默认值：**
-  [`net.getDefaultAutoSelectFamilyAttemptTimeout()`][]。
+* `autoSelectFamily` {boolean}：设为 `true` 时启用地址族自动检测算法，大致遵循 [RFC 8305][] 第 5 节。传给查询函数的 `all` 选项设为 `true`，套接字会尝试连接取得的所有 IPv6 和 IPv4 地址，直到建立连接。先尝试第一个有效地址，随后交替尝试两个地址族中的地址，并各自保持原有顺序。经过 `autoSelectFamilyAttemptTimeout` 毫秒或当前尝试失败后，开始下一次尝试，此时不取消待定尝试。第一个成功的 TCP 连接胜出，其他尝试会被取消。如果最后一次尝试失败时仍有其他待定尝试，则再等待一个 `autoSelectFamilyAttemptTimeout`，之后才判定连接失败。当设置了 `localPort` 时，各次连接尝试会依次进行，因为跨平台不保证多个连接能绑定同一个本地端口。如果 `family` 不为 `0` 或设置了 `localAddress`，则忽略此选项。只要至少一个连接成功，就不会发出连接错误。如果所有连接尝试都失败，则按尝试顺序将所有失败合并在一个 `AggregateError` 中发出。
+  **默认值：** [`net.getDefaultAutoSelectFamily()`][]。
+* `autoSelectFamilyAttemptTimeout` {number}：使用 `autoSelectFamily` 选项时，如果前一次连接尝试仍处于待定状态，开始下一次尝试前的等待毫秒数。尝试失败时立即开始下一次尝试。等待到期时不会取消待定尝试，除非 `localPort` 要求依次尝试。设为小于 `10` 的正整数时，改用值 `10`。
+  **默认值：** [`net.getDefaultAutoSelectFamilyAttemptTimeout()`][]。
 * `family` {number}：IP 栈版本。必须是 `4`、`6` 或 `0`。值 `0` 表示允许 IPv4 和 IPv6 地址。**默认值：** `0`。
 * `hints` {number} 可选的 [`dns.lookup()` 提示][]。
 * `host` {string} Socket 应连接的主机。**默认值：** `'localhost'`。
@@ -1415,12 +1415,18 @@ added: v0.9.1
 
 <!-- YAML
 added: v0.5.10
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67402
+    description: The peer path is now reported for Unix domain sockets.
 -->
 
 * 类型：{string}
 
 远程 IP 地址的字符串表示。例如，
 `'74.125.127.100'` 或 `'2001:4860:a005::68'`。如果 Socket 已销毁（例如，如果客户端断开连接），值可能为 `undefined`。
+
+对于 [Unix 域套接字][IPC]，此属性为对端绑定的路径。从连接端看，这是对端的监听路径。从接受端看，这是客户端在连接前绑定的路径（参见 [`BoundSocket`][]）。如果对端未绑定路径（大多数客户端如此），则为 `undefined`。这些连接的 [`socket.remoteFamily`][] 和 [`socket.remotePort`][] 始终为 `undefined`，Windows 命名管道的 `socket.remoteAddress` 也是如此。
 
 ### `socket.remoteFamily`
 
@@ -2248,7 +2254,7 @@ net.isIPv6('fhqwhgads'); // returns false
 ## `net/promises` API
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.0.0
 -->
 
 > 稳定性：1 - 实验性
@@ -2263,7 +2269,7 @@ added: REPLACEME
 ### `netPromises.connect(port[, host])`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.0.0
 -->
 
 * `options` {Object} 接受与 [`net.connect()`][] 相同的参数。可以包含一个
@@ -2285,7 +2291,7 @@ socket.end();
 ### `netPromises.listen([options])`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.0.0
 -->
 
 * `options` {Object} 接受与 [`net.createServer()`][] 和
@@ -2361,6 +2367,8 @@ console.log('listening on', server.address().port);
 [`socket.end()`]: #socketenddata-encoding-callback
 [`socket.localAddress`]: #socketlocaladdress
 [`socket.pause()`]: #socketpause
+[`socket.remoteFamily`]: #socketremotefamily
+[`socket.remotePort`]: #socketremoteport
 [`socket.resume()`]: #socketresume
 [`socket.setEncoding()`]: #socketsetencodingencoding
 [`socket.setKeepAlive()`]: #socketsetkeepalive
@@ -2380,3 +2388,4 @@ console.log('listening on', server.address().port);
 [stream_writable_write]: stream.md#writablewritechunk-encoding-callback
 [未指定的 IPv4 地址]: https://en.wikipedia.org/wiki/0.0.0.0
 [未指定的 IPv6 地址]: https://en.wikipedia.org/wiki/IPv6_address#Unspecified_address
+[half-closed]: https://tools.ietf.org/html/rfc1122

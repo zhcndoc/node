@@ -1044,7 +1044,7 @@ stream.respond({
 
 <!-- YAML
 added: v8.4.0
-deprecated: REPLACEME
+deprecated: v27.0.0-alpha.0.0.0
 -->
 
 > 稳定性：0 - 已弃用。请改用 `'close'` 和 `'error'`，再加上 `stream.destroyed`。
@@ -1066,7 +1066,7 @@ added: v8.4.0
 <!-- YAML
 added: v8.4.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63249
     description: >-
       也会在对端发起的重置在 `END_STREAM` 之前到达时发出（对于干净代码使用
@@ -1139,7 +1139,7 @@ added: v10.0.0
 
 <!-- YAML
 added: v8.4.0
-deprecated: REPLACEME
+deprecated: v27.0.0-alpha.0.0.0
 -->
 
 * 类型：{boolean}
@@ -1453,7 +1453,7 @@ stream.on('push', (headers, flags) => {
 <!-- YAML
 added: v8.4.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63249
     description: >-
       如果在响应头到达时未附加 `'response'` 监听器，则响应体现在会被静默丢弃——这与 `lib/http` 客户端行为一致。
@@ -1498,13 +1498,20 @@ added: v8.4.0
 提供额外的方法，例如 `http2stream.pushStream()` 和
 `http2stream.respond()`，这些方法仅与服务器相关。
 
-#### `http2stream.additionalHeaders(headers)`
+#### `http2stream.additionalHeaders(headers[, callback])`
 
 <!-- YAML
 added: v8.4.0
+changes:
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67470
+    description: Added the `callback` argument.
 -->
 
 * `headers` {HTTP/2 Headers Object}
+
+* `callback` {Function} 可选回调，`HEADERS` 帧写入套接字后调用，无法写入时则传入错误调用。
+  * `err` {Error|null}
 
 向连接的 HTTP/2 对等方发送一个额外的信息性 `HEADERS` 帧。
 
@@ -2489,7 +2496,7 @@ added:
 <!-- YAML
 added: v8.4.0
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/65619
     description: 添加了 `connectionWindowSize` 选项。
   - version:
@@ -2551,12 +2558,7 @@ changes:
 * `options` {Object}
   * `maxDeflateDynamicTableSize` {number} 设置压缩头字段时动态表的最大大小。**默认值：** `4Kib`。
   * `maxSettings` {number} 设置每个 `SETTINGS` 帧的最大设置条目数。允许的最小值为 `1`。**默认值：** `32`。
-  * `maxSessionMemory`{number} 设置 `Http2Session` 允许使用的最大内存。该值以兆字节数表示，
-    例如，`1` 等于 1 兆字节。允许的最小值为 `1`。
-    这是一个基于额度的限制，现有的 `Http2Stream` 可能会导致超出此限制，但当超出此限制时，
-    新的 `Http2Stream` 实例将被拒绝。当前 `Http2Stream` 会话数、头压缩表当前使用的内存、
-    打开流保留的头块、当前排队待发送的数据，以及尚未确认的 `PING` 和 `SETTINGS` 帧
-    都计入当前限制。**默认值：** `10`。
+  * `maxSessionMemory`{number} 设置 `Http2Session` 可使用的最大内存，以兆字节为单位，例如 `1` 表示 1 兆字节。最小允许值为 `1`。此限制基于额度，现有 `Http2Stream` 可以超出限制，但超出期间将拒绝创建新的 `Http2Stream` 实例。当前 `Http2Stream` 会话数量、标头压缩表所用的内存、打开的流保留的标头块、排队待发送的数据、未排空的流保留的入站 DATA 帧，以及未确认的 `PING` 和 `SETTINGS` 帧均计入当前用量。超出限制时，会话将停止从套接字读取（施加背压），直到应用程序消费排队的数据。**默认值：** `10`。
   * `maxHeaderListPairs` {number} 设置头条目的最大数量。
     这类似于 `node:http` 模块中的 [`server.maxHeadersCount`][] 或
     [`request.maxHeadersCount`][]。最小值为 `4`。**默认值：** `128`。
@@ -2655,7 +2657,7 @@ server.listen(8000);
 <!-- YAML
 added: v8.4.0
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/65619
     description: 添加了 `connectionWindowSize` 选项。
   - version:
@@ -2712,8 +2714,7 @@ changes:
     **默认值：** `false`。
   * `maxDeflateDynamicTableSize` {number} 设置用于压缩头字段的最大动态表大小。**默认值：** `4Kib`。
   * `maxSettings` {number} 设置每个 `SETTINGS` 帧中设置项的最大数量。允许的最小值为 `1`。**默认值：** `32`。
-  * `maxSessionMemory`{number} 设置 `Http2Session` 允许使用的最大内存。该值以兆字节数表示，
-    例如，`1` 等于 1 兆字节。允许的最小值为 `1`。这是一个基于额度的限制，现有的 `Http2Stream` 可能会导致超出此限制，但超出限制期间会拒绝新的 `Http2Stream` 实例。当前 `Http2Stream` 会话的数量、头部压缩表当前使用的内存、打开的流保留的头部块、当前排队等待发送的数据，以及未确认的 `PING` 和 `SETTINGS` 帧都会计入当前限制。**默认值：** `10`。
+  * `maxSessionMemory`{number} 设置 `Http2Session` 可使用的最大内存，以兆字节为单位，例如 `1` 表示 1 兆字节。最小允许值为 `1`。此限制基于额度，现有 `Http2Stream` 可以超出限制，但超出期间将拒绝创建新的 `Http2Stream` 实例。当前 `Http2Stream` 会话数量、标头压缩表所用的内存、打开的流保留的标头块、排队待发送的数据、未排空的流保留的入站 DATA 帧，以及未确认的 `PING` 和 `SETTINGS` 帧均计入当前用量。超出限制时，会话将停止从套接字读取（施加背压），直到应用程序消费排队的数据。**默认值：** `10`。
   * `maxHeaderListPairs` {number} 设置头部项的最大数量。
     这类似于 `node:http` 模块中的 [`server.maxHeadersCount`][] 或
     [`request.maxHeadersCount`][]。允许的最小值为 `4`。**默认值：** `128`。
@@ -2808,7 +2809,7 @@ server.listen(8443);
 <!-- YAML
 added: v8.4.0
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/65619
     description: Added the `connectionWindowSize` option.
   - version:
@@ -2843,13 +2844,9 @@ changes:
 * `options` {Object}
   * `maxDeflateDynamicTableSize` {number} 设置用于压缩头字段的最大动态表大小。**默认值：** `4Kib`。
   * `maxSettings` {number} 设置每个 `SETTINGS` 帧中的最大设置项数量。允许的最小值是 `1`。**默认值：** `32`。
-  * `maxSessionMemory`{number} 设置 `Http2Session` 允许使用的最大内存。该值以兆字节数表示，
-    例如 `1` 等于 1 兆字节。允许的最小值是 `1`。
-    这是一个基于额度的限制，现有的 `Http2Stream`s 可能会导致此
-    限制被超过，但在超过该限制时，新的 `Http2Stream` 实例将被拒绝。
-    当前 `Http2Stream` 会话数量、头部压缩表当前使用的内存、由打开的流保留的头部块、
-    当前排队等待发送的数据，以及未确认的 `PING` 和 `SETTINGS` 帧都会计入
-    当前限制。**默认值：** `10`。
+  * `maxSessionMemory`{number} 设置 `Http2Session` 可使用的最大内存，以兆字节为单位，例如 `1` 表示 1 兆字节。最小允许值为 `1`。此限制基于额度，现有 `Http2Stream` 可以超出限制，但超出期间将拒绝创建新的 `Http2Stream` 实例。当前 `Http2Stream` 会话数量、标头压缩表所用的内存、打开的流保留的标头块、排队待发送的数据、未排空的流保留的入站 DATA 帧，以及未确认的 `PING` 和 `SETTINGS` 帧均计入当前用量。超出限制时，会话将停止从套接字读取（施加背压），直到应用程序消费排队的数据。
+    对于本地发起的流上收到的标头（包括信息性响应和尾部标头），内存检查不计入整个会话中排队的出站数据。保留的标头仍计入用量。此例外不适用于服务器推送流。
+    **默认值：** `10`。
   * `maxHeaderListPairs` {number} 设置头部项的最大数量。
     这类似于 `server.maxHeadersCount`[] 或
     `request.maxHeadersCount`[] 模块中的 `node:http`。允许的最小值
@@ -3139,16 +3136,7 @@ stream.respond(headers);
 对于传入的头部：
 
 * `:status` 头部被转换为 `number`。
-* `:status`、`:method`、`:authority`、`:scheme`、`:path`、
-  `:protocol`、`age`、`authorization`、`access-control-allow-credentials`、
-  `access-control-max-age`、`access-control-request-method`、`content-encoding`、
-  `content-language`、`content-length`、`content-location`、`content-md5`、
-  `content-range`、`content-type`、`date`、`dnt`、`etag`、`expires`、`from`、
-  `host`、`if-match`、`if-modified-since`、`if-none-match`、`if-range`、
-  `if-unmodified-since`、`last-modified`、`location`、`max-forwards`、
-  `proxy-authorization`、`range`、`referer`、`retry-after`、`tk`、
-  `upgrade-insecure-requests`、`user-agent` 或 `x-content-type-options` 的重复项被
-  丢弃。
+* 丢弃重复的 `:status`、`:method`、`:authority`、`:scheme`、`:path`、`:protocol`、`age`、`authorization`、`access-control-allow-credentials`、`access-control-max-age`、`access-control-request-method`、`content-language`、`content-length`、`content-location`、`content-md5`、`content-range`、`content-type`、`date`、`dnt`、`etag`、`expires`、`from`、`host`、`if-match`、`if-modified-since`、`if-none-match`、`if-range`、`if-unmodified-since`、`last-modified`、`location`、`max-forwards`、`proxy-authorization`、`range`、`referer`、`retry-after`、`tk`、`upgrade-insecure-requests`、`user-agent` 或 `x-content-type-options`。
 * `set-cookie` 始终是一个数组。重复项被添加到数组中。
 * 对于重复的 `cookie` 头部，值用 '; ' 连接在一起。
 * 对于所有其他头部，值用 ', ' 连接在一起。
@@ -3588,7 +3576,7 @@ added: v8.4.0
 
 <!-- YAML
 added: v8.4.0
-deprecated: REPLACEME
+deprecated: v27.0.0-alpha.0.0.0
 -->
 
 > 稳定性：0 - 已弃用
@@ -3608,7 +3596,7 @@ added: v8.4.0
 
 <!-- YAML
 added: v10.1.0
-deprecated: REPLACEME
+deprecated: v27.0.0-alpha.0.0.0
 -->
 
 * 类型：{boolean}
@@ -3772,6 +3760,49 @@ added: v8.4.0
 
 如果没有向请求、响应或服务器添加 `'timeout'` 监听器，则 [`Http2Stream`][] 在超时时会被销毁。如果为请求、响应或服务器的 `'timeout'` 事件分配了处理程序，则必须显式处理超时的 socket。
 
+#### `request.signal`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* 类型：{AbortSignal}
+
+当底层 [`Http2Stream`][] 在响应发送完毕前关闭时，此 {AbortSignal} 会中止。同一会话上的其他流不会影响此信号。
+信号在首次访问时延迟创建，从未使用此属性的请求不会分配 {AbortController}。
+
+当客户端取消请求时，可用它取消数据库查询或 `fetch` 调用等下游异步操作。
+
+```mjs
+import http2 from 'node:http2';
+
+http2.createServer(async (req, res) => {
+  try {
+    const data = await fetch('https://example.com/api', { signal: req.signal });
+    res.end(JSON.stringify(await data.json()));
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    res.statusCode = 500;
+    res.end('Internal Server Error');
+  }
+}).listen(3000);
+```
+
+```cjs
+const http2 = require('node:http2');
+
+http2.createServer(async (req, res) => {
+  try {
+    const data = await fetch('https://example.com/api', { signal: req.signal });
+    res.end(JSON.stringify(await data.json()));
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    res.statusCode = 500;
+    res.end('Internal Server Error');
+  }
+}).listen(3000);
+```
+
 #### `request.socket`
 
 <!-- YAML
@@ -3881,6 +3912,20 @@ added: v8.4.0
 当响应已发送时发出。更具体地说，当响应头和主体的最后一段被交给 HTTP/2 多路复用以便通过网络传输时，会发出此事件。这并不意味着客户端已经收到任何内容。
 
 在此事件之后，响应对象上将不再发出更多事件。
+
+<a id="event-sendingheaders"></a>
+
+#### 事件：`'sendingHeaders'`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+就在响应头序列化和发送 `HEADERS` 帧之前同步发出，且只发出一次。调用监听器时，`this` 绑定到响应对象，且 `response.headersSent` 仍为 `false`。监听器可以对出站消息做最后的更改，例如读取标头，或通过 [`response.setHeader()`][]、`response.appendHeader()` 和 `response.removeHeader()` 修改标头，也可更改 `response.statusCode`。
+
+任何发送响应头的方式都会触发此事件（[`response.writeHead()`][]、首次调用 [`response.write()`][] 或 [`response.end()`][] 时发送的隐式标头，以及 `response.flushHeaders()`），因此各个独立的中间件都可以注册监听器，无需相互协调。监听器按注册顺序运行，且须同步执行。推迟到 `await` 之后的更改发生在标头发送之后，不会生效。
+
+这是 HTTP/1 [`'sendingHeaders'`](http.md#event-sendingheaders) 事件的 HTTP/2 对应事件。
 
 #### `response.addTrailers(headers)`
 
@@ -4141,6 +4186,42 @@ const server = http2.createServer((req, res) => {
 });
 ```
 
+#### `response.setHeaders(headers)`
+
+<!-- YAML
+added: v27.0.0-alpha.0.2.0
+-->
+
+* `headers` {Headers|Map}
+
+为隐式标头设置多个标头值。
+`headers` 必须是 [`Headers`][] 或 `Map` 实例。
+如果待发送标头中已存在某个标头，则替换它的值。
+
+```js
+const headers = new Headers({ foo: 'bar' });
+response.setHeaders(headers);
+```
+
+或
+
+```js
+const headers = new Map([['foo', 'bar']]);
+response.setHeaders(headers);
+```
+
+通过 [`response.setHeaders()`][] 设置的标头会与传给 [`response.writeHead()`][] 的所有标头合并，其中传给 [`response.writeHead()`][] 的标头优先。
+
+```js
+// Returns content-type = text/plain
+const server = http2.createServer((req, res) => {
+  const headers = new Headers({ 'Content-Type': 'text/html' });
+  res.setHeaders(headers);
+  res.writeHead(200, { 'Content-Type': 'text/plain' });
+  res.end('ok');
+});
+```
+
 #### `response.setTimeout(msecs[, callback])`
 
 <!-- YAML
@@ -4264,21 +4345,35 @@ added: v8.4.0
 
 如果整个数据成功刷新到内核缓冲区，则返回 `true`。如果全部或部分数据排队在用户内存中，则返回 `false`。当缓冲区再次空闲时，将发出 `'drain'`。
 
-#### `response.writeContinue()`
+#### `response.writeContinue([callback])`
 
 <!-- YAML
 added: v8.4.0
+changes:
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67470
+    description: Added the `callback` argument.
 -->
+
+* `callback` {Function} 可选回调，信息性标头写入套接字后调用，无法写入时则传入错误调用。如果未发送任何内容，则不调用。
+  * `err` {Error|null}
 
 向客户端发送状态 `100 Continue`，指示应发送请求主体。请参阅 `Http2Server` 和 `Http2SecureServer` 上的 [`'checkContinue'`][] 事件。
 
-#### `response.writeEarlyHints(hints)`
+#### `response.writeEarlyHints(hints[, callback])`
 
 <!-- YAML
 added: v18.11.0
+changes:
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67470
+    description: Added the `callback` argument.
 -->
 
 * `hints` {Object}
+
+* `callback` {Function} 可选回调，信息性标头写入套接字后调用，无法写入时则传入错误调用。如果未发送任何内容，则不调用。
+  * `err` {Error|null}
 
 向客户端发送状态 `103 Early Hints` 及 Link 头，指示用户代理可以预加载/预连接链接的资源。`hints` 是一个对象，包含要随早期提示消息发送的头的值。
 
@@ -4299,12 +4394,16 @@ response.writeEarlyHints({
 });
 ```
 
-#### `response.writeInformation(statusCode[, headers])`
+#### `response.writeInformation(statusCode[, headers[, callback]])`
 
 <!-- YAML
 added:
   - v26.2.0
   - v24.18.0
+changes:
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67470
+    description: Added the `callback` argument.
 -->
 
 * `statusCode` {number} 一个 HTTP 1xx 信息性状态码，范围为 `100`
@@ -4313,13 +4412,15 @@ added:
 * `headers` {Object} 一个可选的响应头对象，用于与
   信息性响应一起发送。
 
+* `callback` {Function} 可选回调，信息性标头写入套接字后调用，无法写入时则传入错误调用。如果未发送任何内容，则不调用。
+  * `err` {Error|null}
+
 发送一个任意的 HTTP 1xx 信息性响应；在 HTTP/2 中等同于一个
 `HEADERS` 帧，其 `:status` 伪头字段为 1xx 状态码。可在
 最终响应之前多次调用。最终响应头
 发送后，此方法将不执行任何操作并返回 `false`。
 
-这是 [`response.writeContinue()`][] 和
-[`response.writeEarlyHints()`][] 的通用等价形式。
+这是 [`response.writeContinue()`][]、[`response.writeProcessing()`][] 和 [`response.writeEarlyHints()`][] 对应的通用方法。
 
 ```js
 response.writeInformation(110, { 'X-Progress': '50%' });
@@ -4375,6 +4476,17 @@ const server = http2.createServer((req, res) => {
 ```
 
 尝试设置包含无效字符的头字段名称或值将导致抛出 [`TypeError`][]。
+
+#### `response.writeProcessing([callback])`
+
+<!-- YAML
+added: v27.0.0-alpha.0.2.0
+-->
+
+* `callback` {Function} 可选回调，信息性标头写入套接字后调用，无法写入时则传入错误调用。如果未发送任何内容，则不调用。
+  * `err` {Error|null}
+
+向客户端发送 `102 Processing` 状态，表示已收到请求且仍在处理。
 
 ## 收集 HTTP/2 性能指标
 
@@ -4467,6 +4579,7 @@ HTTP/2 要求请求具有 `:authority` 伪头部或 `host` 头部。直接构建
 [`Duplex`]: stream.md#class-streamduplex
 [`ERR_HTTP2_STREAM_ABORTED`]: errors.md#err_http2_stream_aborted
 [`ERR_HTTP2_STREAM_ERROR`]: errors.md#err_http2_stream_error
+[`Headers`]: globals.md#class-headers
 [`Http2ServerRequest`]: #class-http2http2serverrequest
 [`Http2ServerResponse`]: #class-http2http2serverresponse
 [`Http2Session` 和 Socket]: #http2session-and-sockets
@@ -4495,13 +4608,15 @@ HTTP/2 要求请求具有 `:authority` 伪头部或 `host` 头部。直接构建
 [`request.socket`]: #requestsocket
 [`response.end()`]: #responseenddata-encoding-callback
 [`response.setHeader()`]: #responsesetheadername-value
+[`response.setHeaders()`]: #responsesetheadersheaders
 [`response.socket`]: #responsesocket
 [`response.writableEnded`]: #responsewritableended
 [`response.write()`]: #responsewritechunk-encoding-callback
 [`response.write(data, encoding)`]: http.md#responsewritechunk-encoding-callback
-[`response.writeContinue()`]: #responsewritecontinue
-[`response.writeEarlyHints()`]: #responsewriteearlyhintshints
+[`response.writeContinue()`]: #responsewritecontinuecallback
+[`response.writeEarlyHints()`]: #responsewriteearlyhintshints-callback
 [`response.writeHead()`]: #responsewriteheadstatuscode-statusmessage-headers
+[`response.writeProcessing()`]: #responsewriteprocessingcallback
 [`server.close()`]: #serverclosecallback
 [`server.maxHeadersCount`]: http.md#servermaxheaderscount
 [`tls.Server.close()`]: tls.md#serverclosecallback
@@ -4510,3 +4625,6 @@ HTTP/2 要求请求具有 `:authority` 伪头部或 `host` 头部。直接构建
 [`tls.createServer()`]: tls.md#tlscreateserveroptions-secureconnectionlistener
 [`writable.writableFinished`]: stream.md#writablewritablefinished
 [错误代码]: #error-codes-for-rst_stream-and-goaway
+[HTTP/2 Headers Object]: #headers-object
+[HTTP/2 Raw Headers]: #raw-headers
+[HTTP/2 Unencrypted]: https://http2.github.io/faq/#does-http2-require-encryption

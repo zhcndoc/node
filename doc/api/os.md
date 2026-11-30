@@ -438,6 +438,28 @@ added:
 
 在 POSIX 系统上，操作系统版本通过调用 [`uname(3)`][] 确定。在 Windows 上，使用 `RtlGetVersion()`，如果不可用，则将使用 `GetVersionExW()`。有关更多信息，请参阅 <https://en.wikipedia.org/wiki/Uname#Examples>。
 
+## `os.guessFileDescriptorType(fd)`
+
+<!-- YAML
+added: v27.0.0-alpha.0.2.0
+-->
+
+* `fd` {integer} 要尝试推断类型的文件描述符编号。
+
+* 返回：{string}
+
+返回传入的文件描述符的类型。如果 `fd` 不是非负的 32 位整数，则抛出 [`ERR_INVALID_FD`][] 错误。如果 `fd` 未指向打开的文件描述符，则返回 `'UNKNOWN'`。
+常见用例是检查进程是否接收了标准输入，以及能否消费这些输入。例如，在 Unix 系统上，`TTY` 表示可在进程运行期间提示用户输入新数据，`FILE` 或 `PIPE` 表示有数据可读取，但不应再提示输入。
+
+目前，文件描述符可能返回以下类型：
+
+* `'TCP'`
+* `'TTY'`
+* `'UDP'`
+* `'FILE'`
+* `'PIPE'`
+* `'UNKNOWN'`
+
 ## OS 常量
 
 以下常量由 `os.constants` 导出。
@@ -1263,6 +1285,7 @@ added: v10.10.0
 
 [Android building]: https://github.com/nodejs/node/blob/HEAD/BUILDING.md#android
 [EUID]: https://en.wikipedia.org/wiki/User_identifier#Effective_user_ID
+[`ERR_INVALID_FD`]: errors.md#err_invalid_fd
 [`SystemError`]: errors.md#class-systemerror
 [`process.arch`]: process.md#processarch
 [`process.platform`]: process.md#processplatform

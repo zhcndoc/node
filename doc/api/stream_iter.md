@@ -15,6 +15,8 @@
 
 数据以**批次**（每次迭代一个 {Uint8Array\[]}）的形式流动，以分摊异步操作的开销。
 
+此模块实现了 WinterTC 的[可迭代流 API][Iterable Streams API]草案。传统流互操作函数（[`fromReadable()`][]、[`fromWritable()`][]、[`toReadable()`][]、[`toReadableSync()`][] 和 [`toWritable()`][]）、[`Broadcast.from()`][]、[`Share.from()`][]、[`SyncShare.fromSync()`][] 以及 `Stream` 导出的协议符号属于 Node.js 扩展，未纳入该草案。
+
 ```mjs
 import { from, pull, text } from 'node:stream/iter';
 import { compressGzip, decompressGzip } from 'node:zlib/iter';
@@ -83,6 +85,8 @@ run().catch(console.error);
 `pipeTo()` 时，字符串会自动进行 UTF-8 编码。这消除了编码方面的歧义，并支持在流与
 原生代码之间进行零拷贝传输。
 
+与处理字符串的 [`Buffer.from()`][] 一样，短字符串被编码到共享池中。所得 {Uint8Array} 是较大 {ArrayBuffer} 的视图，无法转移。
+
 ### 批处理
 
 每次迭代都会产生一个**批次**——由 {Uint8Array} 块组成的 {Array}
@@ -107,6 +111,8 @@ async function run() {
 }
 ```
 
+此模块的某些迭代器返回的迭代结果（`{ done, value }` 对象）不继承自 `Object.prototype`。与 `for await...of` 一样，代码只应依赖其 `done` 和 `value` 属性。
+
 ### 转换器
 
 转换器有两种形式：
@@ -120,6 +126,8 @@ async function run() {
 两种形式都接收一个带有以下属性的 `options` 参数：
 
 * `options.signal` {AbortSignal} 当管道被取消、遇到错误或消费者停止读取时触发的 AbortSignal。转换器可以检查 `signal.aborted` 或监听 `'abort'` 事件以执行早期清理。
+
+流水线中的每个转换都会收到自己的 `options` 对象，无状态转换的每次调用都收到同一个对象，因此转换可以修改自己的 `options` 而不影响其他转换。该对象不继承自 `Object.prototype`。信号在首次读取 `options.signal` 时创建，因此，如果转换从未读取它，流水线也不会创建信号。在信号创建之前，`signal` 是访问器属性。流水线的所有转换共享同一个信号。传给 [`pullSync()`][] 的转换不会收到 `options`。
 
 刷新信号（`null`）在源结束后发送，使转换器有机会发出尾部数据（例如，压缩尾部数据）。
 
@@ -356,6 +364,10 @@ writer 是任何符合 Writer 接口的对象。只需要 `write()`；所有其�
 Writer 参数使用 Web IDL 转换语义。非 `Uint8Array` 块会转换为 `USVString`，然后进行 UTF-8 编码。`writev()` 和
 `writevSync()` 接受值可以转换为块的任意可迭代对象。Writer 选项字典将 `null` 视为空字典，并忽略未知成员。
 
+参数在写入开始前转换。如果转换运行了向同一写入器写入的用户代码，例如 `toString()` 方法或 `writev()` 参数的迭代器，这些写入会排在参数正被转换的写入之前，并计入同一背压限制。
+
+调用 `end()` 或 `endSync()` 后，直到所有缓冲数据被消费，写入器都处于_关闭中_。关闭期间，`canWrite` 为 `null`，`write()` 和 `writev()` 以 `TypeError` 拒绝，`writeSync()` 和 `writevSync()` 返回 `false`，`endSync()` 返回 `-1`，再次调用 `end()` 会返回首次调用时的同一 Promise。
+
 每个异步方法都有一个同步的 `*Sync` 对应方法，专为尝试后回退模式而设计：先尝试快速同步路径，仅当同步调用表明无法完成时，才回退到异步版本：
 
 ```mjs
@@ -487,6 +499,8 @@ added:
 `toAsyncStreamable` 协议优先于 `toStreamable`，而 `toStreamable` 优先于迭代协议（`Symbol.asyncIterator`、
 `Symbol.iterator`）。
 
+无转换的 [`push()`][] 流的可读端、[`fromReadable()`][] 返回的可迭代对象和 `from()` 自身的结果都已产出标准化批次，因此 `from()` 会原样返回它们。
+
 ```mjs
 import { Buffer } from 'node:buffer';
 import { from, text } from 'node:stream/iter';
@@ -549,7 +563,7 @@ added:
 * `...transforms` {Function|Object} 零个或多个要应用的转换。
 * `writer` {Object} 具有 `write(chunk)` 方法的目标。
 * `options` {Object}
-  * `signal` {AbortSignal} 中止管道。除非 `preventFail` 为 `true`，否则中止会导致目标写入器失败。
+  * `signal` {AbortSignal} 中止流水线。除非 `preventFail` 为 `true`，否则中止会令目标写入器失败。信号通过选项对象传给写入器的 `write()`、`writev()` 和 `end()`，每次调用收到同一个对象。
   * `preventClose` {boolean} 如果为 `true`，则源结束时不调用 `writer.end()`。**默认值：** `false`。
   * `preventFail` {boolean} 如果为 `true`，则发生错误时不调用 `writer.fail()`。**默认值：** `false`。
 * 返回：{Promise} 成功时兑现为已写入的总字节数。
@@ -603,8 +617,10 @@ added:
 
 * `source` {Iterable} 同步数据源。
 * `...transforms` {Function|Object} 零个或多个同步转换。
-* `writer` {Object} 具有 `write(chunk)` 方法的目标。
+* `writer` {Object} 具有 `writeSync(chunk)` 方法的目标。
 * `options` {Object}
+  * `failOnIncompleteClose` {boolean} 如果为 `true`，且 `writer.endSync()` 无法同步关闭写入器，则调用 `writer.fail()`。`preventFail` 为 `true` 时忽略此选项。此选项是 Node.js 扩展。
+    **默认值：** `false`。
   * `preventClose` {boolean} **默认值：** `false`。
   * `preventFail` {boolean} **默认值：** `false`。
 * 返回：{number} 写入的总字节数。
@@ -612,8 +628,9 @@ added:
 [`pipeTo()`][] 的同步版本。`source`、所有转换和
 `writer` 必须是同步的。不能接受异步可迭代对象或 Promise。
 
-`writer` 必须具有 `*Sync` 方法（`writeSync`、`writevSync`、
-`endSync`）和 `fail()` 才能正常工作。
+`writer` 必须具有 `writeSync()` 方法。其他方法可选：存在 `writevSync()` 时，它用于含多个数据块的批次。调用 `endSync()` 关闭写入器（`preventClose` 为 `true` 时除外），管道失败时调用 `fail()`（`preventFail` 为 `true` 时除外）。没有 `endSync()` 的写入器不会被关闭。
+
+`pipeToSync()` 从不回退到异步写入器方法。如果 `writer.endSync()` 因为写入器无法同步关闭而返回 `-1`，例如 [`push()`][] 写入器中的数据尚未被使用方读完，则 `pipeToSync()` 抛出 `ERR_INVALID_STATE`。此时已经接受了所有数据，默认不会令写入器失败，仍可通过 `await writer.end()` 等方式将其关闭。如果无法通过其他方式关闭写入器（例如它没有 `end()` 方法），或调用方不会将其关闭，请设置 `failOnIncompleteClose`，以便使用抛出的错误令写入器失败。
 
 ### `pull(source[, ...transforms][, options])`
 
@@ -629,7 +646,9 @@ added:
   * `signal` {AbortSignal} 中止管道。
 * 返回：{AsyncIterable}，其数据块以 {Uint8Array\[]} 的形式完成
 
-创建惰性异步管道。源转换和 streamable 协议分派会在调用 `pull()` 时进行，但在消费返回的可迭代对象之前，不会从 `source` 读取数据。若信号已处于中止状态，则在源转换后同步抛出。转换按顺序应用。
+创建惰性异步流水线。调用 `pull()` 时执行源转换和可流化协议分派，直到消费返回的可迭代对象时才从 `source` 读取数据。各转换按顺序执行。
+
+`signal` 中止时，待处理的读取（或下一次读取）以 `signal.reason` 拒绝，后续每次读取亦然。如果 `signal` 已中止，`pull()` 仍会返回可迭代对象。读取它时会以 `signal.reason` 拒绝，且不会从 `source` 读取。
 
 ```mjs
 import { from, pull, text } from 'node:stream/iter';
@@ -713,7 +732,7 @@ added:
 
 * `...transforms` {Function|Object} 应用于可读侧的可选转换。
 * `options` {Object}
-  * `budget` {number} 应用背压前允许缓冲的最大字节数。必须 >= 16384。
+  * `budget` {number} 施加背压前可缓冲的最大字节数。必须为正整数。
     **默认值：** `16384`。
   * `backpressure` {string} 背压策略：`'strict'`、`'unbounded'`、
     `'drop-oldest'` 或 `'drop-newest'`。**默认值：** `'strict'`。
@@ -765,6 +784,8 @@ run().catch(console.error);
 
 `push()` 返回的写入器符合 \[Writer 接口]\[]。
 
+接受零长度数据块，但不将其缓冲。它们不会交付给使用方，即使已施加背压，`writeSync()` 和 `write()` 也会报告成功。
+
 ## 双工通道
 
 ### `duplex([options])`
@@ -776,8 +797,7 @@ added:
 -->
 
 * `options` {Object}
-  * `budget` {number} 两个方向的缓冲区大小（以字节为单位）。
-    必须 >= 16384。**默认值：** `16384`。
+  * `budget` {number} 两个方向的缓冲区大小，以字节为单位。必须为正整数。**默认值：** `16384`。
   * `backpressure` {string} 两个方向的策略。
     **默认值：** `'strict'`。
   * `signal` {AbortSignal} 两个通道的取消信号。
@@ -958,6 +978,69 @@ added:
 
 [`bytes()`][] 的同步版本。
 
+### `dump(source[, options])`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+* `source` {AsyncIterable|Iterable} 其数据块必须为 {Uint8Array\[]}
+* `options` {Object}
+  * `signal` {AbortSignal}
+  * `limit` {number} 消费的最大字节数。如果读取的总字节数超过此限制，则抛出 `ERR_OUT_OF_RANGE` 错误
+* 返回：{Promise} 兑现值为 `undefined`。
+
+读完一个源，并丢弃每个数据块。`dump()` 不保留数据，有别于其他使用方。无论源产出多少数据，内存中最多保留一个批次。
+
+在无需流内容时，可以用此方法消费该流。例如，QUIC 流只在消费数据时才向对端归还流量控制额度，因此即使接收方不需要载荷，也必须读到结束。
+
+如果源中途出错，返回的 Promise 将以该错误拒绝。
+
+`limit` 没有默认值。未指定限制时，`dump()` 会读取直到源耗尽。配置了限制且源超出限制时，Promise 会拒绝，源会被取消。只丢弃部分数据时不会报告成功。
+
+```mjs
+import { dump, from, pull, tap } from 'node:stream/iter';
+
+// Count the bytes flowing through a stream without retaining any of them.
+let bytesSeen = 0;
+const counter = tap((chunks) => {
+  for (const chunk of chunks) bytesSeen += chunk.byteLength;
+});
+
+await dump(pull(from('hello world'), counter));
+console.log(bytesSeen); // 11
+```
+
+```cjs
+const { dump, from, pull, tap } = require('node:stream/iter');
+
+async function run() {
+  // Count the bytes flowing through a stream without retaining any of them.
+  let bytesSeen = 0;
+  const counter = tap((chunks) => {
+    for (const chunk of chunks) bytesSeen += chunk.byteLength;
+  });
+
+  await dump(pull(from('hello world'), counter));
+  console.log(bytesSeen); // 11
+}
+
+run().catch(console.error);
+```
+
+### `dumpSync(source[, options])`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+* `source` {Iterable} 其数据块必须为 {Uint8Array\[]}
+* `options` {Object}
+  * `limit` {number} 消费的最大字节数。如果读取的总字节数超过此限制，则抛出 `ERR_OUT_OF_RANGE` 错误
+* 返回：{undefined}
+
+[`dump()`][] 的同步版本。如果 `source` 不可同步迭代，则抛出 `ERR_INVALID_ARG_TYPE`。
+
 ### `text(source[, options])`
 
 <!-- YAML
@@ -1081,7 +1164,9 @@ added:
   * `signal` {AbortSignal}
 * 返回：{AsyncIterable} 其块兑现为 {Uint8Array\[]}
 
-通过按时间顺序产生批次来合并多个异步可迭代对象（无论哪个源先产生数据）。所有源都被并发消费。
+通过按时间顺序产出批次来合并多个异步可迭代对象，先产出数据的源先交付。所有源都会并发消费，每个源最多有一个待处理的 `next()` 调用。
+
+如果某个源失败，返回的可迭代对象会以该源的错误拒绝。`merge()` 会对其他源调用 `return()`，但不会等其结束。暂停在 `await` 上的异步生成器源只会在该 `await` 完成后运行清理代码。
 
 ```mjs
 import { from, merge, text } from 'node:stream/iter';
@@ -1109,7 +1194,7 @@ added:
  - v24.20.0
 -->
 
-* `callback` {Function} `(chunks) => void` 每个批次以及源结束时的 `null` 都会传入此回调。
+* `callback` {Function} `(chunks, options) => void` 每个批次都会调用，源结束时以 `null` 调用。`options.signal` 是流水线的 {AbortSignal}。
 * 返回：{Function} 无状态转换。
 
 创建一个直通转换，用于观察批次而不修改它们。适用于日志记录、指标或调试。
@@ -1168,7 +1253,7 @@ added:
 -->
 
 * `options` {Object}
-  * `budget` {number} 以字节为单位的缓冲区大小。必须 >= 16384。
+  * `budget` {number} 缓冲区大小，以字节为单位。必须为正整数。
     **默认值：** `65536`。
   * `backpressure` {string} `'strict'`、`'unbounded'`、`'drop-oldest'` 或
     `'drop-newest'`。**默认值：** `'strict'`。
@@ -1231,6 +1316,8 @@ run().catch(console.error);
 
 取消广播。如果提供了 `reason`，所有消费者都会以该确切原因拒绝。如果省略该参数，消费者会正常完成。
 
+取消也会关闭配对的写入器，之后其 `canWrite` 为 `null`，`write()` 会以 `TypeError` 拒绝。这样 [`Broadcast.from()`][] 的传输循环就可以停止从源拉取数据。
+
 #### `broadcast.consumerCount`
 
 * {number}
@@ -1275,7 +1362,7 @@ added:
 
 * `source` {AsyncIterable} 要共享的源。
 * `options` {Object}
-  * `budget` {number} 以字节为单位的缓冲区大小。必须 >= 16384。
+  * `budget` {number} 缓冲区大小，以字节为单位。必须为正整数。
     **默认值：** `65536`。
   * `backpressure` {string} `'strict'`、`'unbounded'`、`'drop-oldest'` 或
     `'drop-newest'`。**默认值：** `'strict'`。
@@ -1283,6 +1370,12 @@ added:
 * 返回：{Share}
 
 创建一个拉模型多消费者共享流。与 `broadcast()` 不同，源仅在有消费者拉取时才会被读取。多个消费者共享单个缓冲区。
+
+通过 `share.pull()` 创建的使用方从缓冲区中尚存的最早条目开始读取。所有使用方都读取某个条目后，该条目即被释放。当所有使用方都已分离时，缓冲数据会保留给之后附加的使用方，且不会关闭源。不再需要源时，请调用 `share.cancel()`（或释放共享对象）来释放源。
+
+在 `'strict'` 背压模式下，如果使用方在缓冲区达到或超过 `budget` 时仍需从源拉取数据，该使用方会以 `ERR_OUT_OF_RANGE` 拒绝并被分离。它的后续读取以 `{ done: true }` 完成。分离可防止不会重试的使用方（例如通过 `for await...of` 读取，读取被拒绝时不会调用 `return()`）持有缓冲数据并阻塞其他使用方。
+
+使用 `'unbounded'` 时，这类使用方会等到最慢的使用方释放缓冲配额。使用 `'drop-newest'` 时，从源拉取的条目会被丢弃，使用方随后以相同方式等待。因此，这两种情况下，停滞的使用方也会阻塞进度更快的使用方。只有 `'drop-oldest'` 能让进度更快的使用方继续，它会丢弃最慢使用方尚未读取的最早缓冲条目。如果从源拉取的批次超过 `budget`，则先将其拆为更小的条目，以便淘汰时保留配额内最新的数据块。
 
 ```mjs
 import { from, share, text } from 'node:stream/iter';
@@ -1378,15 +1471,15 @@ added:
 
 * `source` {Iterable} 要共享的同步源。
 * `options` {Object}
-  * `budget` {number} 必须 >= 16384。
+  * `budget` {number} 必须为正整数。
     **默认值：** `65536`。
-  * `backpressure` {string} `'strict'`、`'drop-oldest'` 或 `'drop-newest'`。
+  * `backpressure` {string} `'strict'` 或 `'drop-oldest'`。
     **默认值：** `'strict'`。
 * 返回：{SyncShare}
 
 [`share()`][] 的同步版本。
 
-由于在同步上下文中无法等待，因此不支持 `'unbounded'`，并会抛出 `ERR_INVALID_ARG_VALUE`。使用 `'drop-newest'` 时，当消费者在预算耗尽的情况下到达缓冲区末尾，会从源中丢弃一个条目，然后返回 `{ done: true }`，且不带值；消费者不会被分离，因此在最慢的消费者前进并释放预算后，仍可继续读取。
+同步使用方无法等待最慢的使用方释放缓冲配额，另一个使用方正在读取时，最慢的使用方也无法前进。因此，不支持 `'unbounded'` 和 `'drop-newest'`，使用它们会抛出 `ERR_INVALID_ARG_VALUE`。
 
 ### 类：`SyncShare`
 
@@ -2084,20 +2177,32 @@ const stream = fromSync(new Greeting('world'));
 console.log(textSync(stream)); // 'hello world'
 ```
 
+[Iterable Streams API]: https://iter-streams.proposal.wintertc.org/
 [`--experimental-stream-iter`]: cli.md#--experimental-stream-iter
+[`Broadcast.from()`]: #broadcastfrominput-options
+[`Buffer.from()`]: buffer.md#static-method-bufferfromstring-encoding
+[`Share.from()`]: #static-method-sharefrominput-options
+[`SyncShare.fromSync()`]: #static-method-syncsharefromsyncinput-options
 [`array()`]: #arraysource-options
 [`arrayBuffer()`]: #arraybuffersource-options
 [`bytes()`]: #bytessource-options
+[`dump()`]: #drainsource-options
 [`from()`]: #frominput
+[`fromReadable()`]: #fromreadablereadable
 [`fromSync()`]: #fromsyncinput
+[`fromWritable()`]: #fromwritablewritable-options
 [`node:zlib/iter`]: zlib.md#iterable-compression
 [`ondrain()`]: #ondraindrainable
 [`pipeTo()`]: #pipetosource-transforms-writer-options
 [`pull()`]: #pullsource-transforms-options
 [`pullSync()`]: #pullsyncsource-transforms
+[`push()`]: #pushtransforms-options
 [`share()`]: #sharesource-options
 [`stream.Readable`]: stream.md#class-streamreadable
 [`stream.Writable`]: #class-streamwritable
 [`tap()`]: #tapcallback
 [`text()`]: #textsource-options
 [`toAsyncStreamable`]: #streamtoasyncstreamable
+[`toReadable()`]: #toreadablesource-options
+[`toReadableSync()`]: #toreadablesyncsource-options
+[`toWritable()`]: #towritablewriter

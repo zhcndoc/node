@@ -2,7 +2,9 @@
 
 <!-- YAML
 changes:
-  - version: v26.10.0
+  - version:
+    - v26.10.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65759
     description: 现已支持混合 KEM 算法。
   - version:
@@ -116,15 +118,15 @@ WICG 提案：
 
 算法：
 
-* `'AES-OCB'`[^openssl30]
+* `'AES-OCB'`[^noboringssl]
 * `'Argon2d'`[^openssl32]
 * `'Argon2i'`[^openssl32]
 * `'Argon2id'`[^openssl32]
 * `'ChaCha20-Poly1305'`
 * `'cSHAKE128'`
 * `'cSHAKE256'`
-* `'KMAC128'`[^openssl30]
-* `'KMAC256'`[^openssl30]
+* `'KMAC128'`[^noboringssl]
+* `'KMAC256'`[^noboringssl]
 * `'KT128'`
 * `'KT256'`
 * `'ML-DSA-44'`[^openssl35]
@@ -953,7 +955,7 @@ changes:
 
 使用 `algorithm` 标识的方法，此方法尝试生成 `data` 的摘要。如果成功，返回的 Promise 将兑现为一个包含计算摘要的 {ArrayBuffer}。
 
-如果 `algorithm` 作为 {string} 提供，它必须是以下之一：
+支持的算法名称如下：
 
 * `'cSHAKE128'`[^modern-algos]
 * `'cSHAKE256'`[^modern-algos]
@@ -970,6 +972,8 @@ changes:
 * `'TurboSHAKE256'`[^modern-algos]
 
 如果 `algorithm` 作为 {Object} 提供，它必须具有一个 `name` 属性，其值为上述之一。
+
+对于 cSHAKE、TurboSHAKE 和 KangarooTwelve 算法，`algorithm` 必须分别为 {CShakeParams}、{TurboShakeParams} 或 {KangarooTwelveParams} 对象，并含有必填的 `outputLength` 属性。
 
 ### `subtle.encapsulateBits(encapsulationAlgorithm, encapsulationKey)`
 
@@ -1054,7 +1058,9 @@ changes:
 <!-- YAML
 added: v15.0.0
 changes:
-  - version: v26.10.0
+  - version:
+    - v26.10.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65759
     description: 现已支持混合 KEM 算法。
   - version:
@@ -1117,7 +1123,9 @@ added: v24.7.0
 <!-- YAML
 added: v15.0.0
 changes:
-  - version: v26.10.0
+  - version:
+    - v26.10.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65759
     description: 现已支持混合 KEM 算法。
   - version: v24.8.0
@@ -1184,7 +1192,9 @@ changes:
 <!-- YAML
 added: v15.0.0
 changes:
-  - version: v26.10.0
+  - version:
+    - v26.10.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65759
     description: 现已支持混合 KEM 算法。
   - version:
@@ -1763,7 +1773,7 @@ added:
  - v24.15.0
 -->
 
-* 类型：{number} 表示请求的输出长度（位）。必须是 8 的倍数。
+* 类型：{number} 必填的输出位数。必须是 8 的倍数。
 
 #### `cShakeParams.functionName`
 
@@ -1779,7 +1789,7 @@ changes:
 
 * 类型：{ArrayBuffer|TypedArray|DataView|Buffer|undefined}
 
-`functionName` 成员表示用于对基于 cSHAKE 构建的函数进行域分离的 NIST 函数名称字节字符串。非空值需要 OpenSSL 4.0 或更高版本。接受的值包括：
+可选的 `functionName` 成员表示 NIST 函数名字节串，用于对基于 cSHAKE 的函数进行域分离。默认为空字节串。接受下列值：
 
 * 空值或 `undefined`
 * ASCII 字节序列 `'KMAC'`
@@ -1798,18 +1808,29 @@ changes:
     description: 现在支持非空的自定义字符串。
 -->
 
-如果你的目标是：
+* 类型：{ArrayBuffer|TypedArray|DataView|Buffer|undefined}
 
-`customization` 成员表示自定义数据。非空值需要 OpenSSL 4.0 或更高版本。接受的值包括：
+可选的 `customization` 成员是一个最长 512 字节且不含空字节的字节串。默认为空字节串。
 
-* 空值或 `undefined`
-* 最多 512 字节且不包含空字节的数据
+### 类：`HmacKeyGenParams`
 
-- “帮我还原占位符”
-- “帮我整理成完整中文文档”
-- “帮我说明这段内容讲的是什么”
+<!-- YAML
+added: v15.0.0
+-->
 
-如果你愿意，我也可以直接根据上下文推断出这些条目对应的 Node.js Crypto API 名称并补全。
+#### `hmacKeyGenParams.hash`
+
+<!-- YAML
+added: v15.0.0
+changes:
+  - version: v24.7.0
+    pr-url: https://github.com/nodejs/node/pull/59365
+    description: SHA-3 algorithms are now supported.
+-->
+
+* 类型：{string|Algorithm}
+
+如果表示为 {string}，值必须为以下之一：
 
 * `'SHA-1'`
 * `'SHA-256'`
@@ -1878,8 +1899,7 @@ changes:
 
 * 类型：{ArrayBuffer|TypedArray|DataView|Buffer|undefined}
 
-KangarooTwelve 的可选自定义字符串。不得超过 512
-字节。
+KangarooTwelve 的可选自定义字节串。长度不得超过 512 字节，默认为空字节串。
 
 #### `kangarooTwelveParams.name`
 
@@ -1899,7 +1919,7 @@ added:
  - v24.18.0
 -->
 
-* 类型：{number} 表示请求的输出长度（位）。
+* 类型：{number} 必填的输出位数。必须是 8 的非零倍数。
 
 ### 类：`KmacImportParams`
 
@@ -1986,7 +2006,7 @@ changes:
     description: "将 `kmacParams.length` 重命名为 `kmacParams.outputLength`。"
 -->
 
-#### `kmacParams.algorithm`
+#### `kmacParams.name`
 
 <!-- YAML
 added: v24.8.0
@@ -2002,7 +2022,7 @@ added:
  - v24.15.0
 -->
 
-* 类型：{number} 表示请求的输出长度（位）。必须是 8 的倍数。
+* 类型：{number} 必填的输出位数。必须是 8 的倍数。
 
 #### `kmacParams.customization`
 
@@ -2012,7 +2032,7 @@ added: v24.8.0
 
 * 类型：{ArrayBuffer|TypedArray|DataView|Buffer|undefined}
 
-`customization` 成员表示可选的自定义字符串。
+可选的自定义字节串。默认为空字节串。
 
 ### 类：`Pbkdf2Params`
 
@@ -2298,13 +2318,13 @@ added:
  - v24.18.0
 -->
 
-* 类型：{number} 表示请求的输出长度（位）。
+* 类型：{number} 必填的输出位数。必须是 8 的非零倍数。
 
 [^secure-curves]: 参见 [Web Cryptography API 中的安全曲线][]
 
 [^modern-algos]: 参见 [Web Cryptography API 中的现代算法][]
 
-[^openssl30]: 需要 OpenSSL >= 3.0
+[^noboringssl]: 使用 BoringSSL 构建 Node.js 时不可用
 
 [^openssl32]: 需要 OpenSSL >= 3.2
 

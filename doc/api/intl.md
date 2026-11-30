@@ -17,7 +17,7 @@ Node.js 拥有许多功能，使编写国际化程序变得更加容易。其中
 * [WHATWG URL 解析器][] 的 [国际化域名][] (IDNs) 支持
 * [`require('node:buffer').transcode()`][]
 * 更准确的 [REPL][] 行编辑
-* [`require('node:util').TextDecoder`][]
+* [`TextDecoder`][]
 * [`RegExp` Unicode 属性转义][]
 
 Node.js 和底层的 V8 引擎使用 [International Components for Unicode (ICU)][ICU] 在原生 C/C++ 代码中实现这些功能。Node.js 默认提供完整的 ICU 数据集。但是，由于 ICU 数据文件的大小，在构建或运行 Node.js 时提供了几个选项来自定义 ICU 数据集。
@@ -46,7 +46,7 @@ Node.js 和底层的 V8 引擎使用 [International Components for Unicode (ICU)
 | [WHATWG URL 解析器][]                    | 部分（无 IDN 支持）               | 完整                         | 完整                   | 完整       |
 | [`require('node:buffer').transcode()`][] | 无（函数不存在）                  | 完整                         | 完整                   | 完整       |
 | [REPL][]                                 | 部分（行编辑不准确）              | 完整                         | 完整                   | 完整       |
-| [`require('node:util').TextDecoder`][]   | 部分（支持基本编码）              | 部分/完整（取决于操作系统）  | 部分（仅 Unicode）     | 完整       |
+| [`TextDecoder`][] | 部分支持（基本编码） | 部分或完全支持（取决于操作系统） | 部分支持（仅 Unicode） | 完全支持 |
 | [`RegExp` Unicode 属性转义][]            | 无（无效的 `RegExp` 错误）        | 完整                         | 完整                   | 完整       |
 
 "(非区域感知)" 标识表示该函数执行的操作与其非 `Locale` 版本的操作相同（如果存在的话）。例如，在 `none` 模式下，`Date.prototype.toLocaleString()` 的操作与 `Date.prototype.toString()` 的操作相同。
@@ -175,8 +175,8 @@ const hasFullICU = (() => {
 [`String.prototype.normalize()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/normalize
 [`String.prototype.toLowerCase()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/toLowerCase
 [`String.prototype.toUpperCase()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/toUpperCase
+[`TextDecoder`]: globals.md#class-textdecoder
 [`require('node:buffer').transcode()`]: buffer.md#buffertranscodesource-fromenc-toenc
-[`require('node:util').TextDecoder`]: util.md#class-utiltextdecoder
 [btest402]: https://github.com/srl295/btest402
 [full-icu]: https://www.npmjs.com/package/full-icu
 [国际化域名]: https://en.wikipedia.org/wiki/Internationalized_domain_name

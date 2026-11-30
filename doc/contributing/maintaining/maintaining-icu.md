@@ -159,9 +159,15 @@ make clean
 tools/license-builder.sh
 ```
 
-* 更新 `tools/icu/current_ver.dep` 中完整 ICU 文件的 URL 和哈希。
-  它应与第一步中使用的 ICU URL 一致。完成后，
-  下面的命令应能使用 small ICU 构建。
+* 验证完整 ICU 文件的 PGP 签名：
+
+```bash
+gpgv --keyring tools/dep_updaters/icu.kbx \
+  icu4c-*-sources.tgz.asc icu4c-*-sources.tgz
+```
+
+* 如果发布由该密钥环中没有的密钥签名，请通过独立渠道确认新密钥后，从 [ICU `KEYS` 文件](https://github.com/unicode-org/icu/blob/HEAD/KEYS)更新密钥环。
+* 更新 `tools/icu/current_ver.dep` 中完整 ICU 文件的 URL 和 SHA-256 哈希。哈希应与第一步所用 URL 对应的文件匹配。完成后，应能使用 small ICU 构建以下内容。
 
 ```bash
 # 清理

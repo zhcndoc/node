@@ -1373,7 +1373,9 @@ TracingChannel 是若干 diagnostics_channels 的集合，表示单个可跟踪�
 #### Crypto
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 > 稳定性：1 - 实验性
@@ -1466,6 +1468,16 @@ diagnosticsChannel.subscribe('crypto.fips.indicator', (message) => {
 #### HTTP/2
 
 > 稳定性：1 - 实验性
+
+<a id="event-http2clientrequestheaders"></a>
+
+##### 事件：`'http2.client.request.headers'`
+
+* `headers` {HTTP/2 Headers Object | string\[]}
+* `session` {http2.ClientHttp2Session}
+
+调用 `ClientHttp2Session#request()` 时，在请求头验证和序列化之前发出。`headers` 对象是调用方传给 `request()` 的请求头副本（未传入请求头时则新建一个对象），可在发送前就地修改，以添加或更改请求头。修改它不会影响调用方传入的请求头对象。因此，跟踪插桩等订阅者可以向出站 HTTP/2 请求注入上下文标头（例如 `traceparent`）。
+以此方式注入的请求头采用与直接传给 `request()` 的请求头相同的验证规则。要使更改生效，必须就地修改请求头。`'http2.client.stream.created'` 在请求头序列化之后发布，而订阅者在此通道上做的修改会影响实际发送的请求头。
 
 ##### 事件：`'http2.client.stream.created'`
 
@@ -1696,6 +1708,18 @@ added: v16.18.0
 
 当调用 [`process.execve()`][] 时发出。
 
+<a id="test-runner"></a>
+
+#### 测试运行器
+
+<!-- YAML
+added:
+ - v26.1.0
+ - v24.16.0
+-->
+
+详情请参阅[测试插桩与 OpenTelemetry][Test instrumentation and OpenTelemetry]。
+
 #### Web 锁
 
 > 稳定性：1 - 实验性
@@ -1753,10 +1777,22 @@ added: v16.18.0
 
 当创建新线程时发出。
 
+<a id="event-worker_threadsmainregistry"></a>
+
+##### 事件：`'worker_threads.main.registry'`
+
+* `threadIds` {number\[]} 已注册的 Worker 线程 ID 快照。
+
+仅在主线程上发出，每当 Worker 线程注册表变化时触发，包括由其他 Worker 创建的线程。每个事件都包含已注册的 Worker 线程 ID 快照，不含主线程的 ID（`0`）。
+
+注册表通过 Worker 的内部消息端口跟踪它们。Worker 上线前可能已经注册。父线程处理 Worker 退出时才会将它移出注册表，如果父线程阻塞，移除可能延迟。因此，快照无法保证列出的所有 Worker 均已就绪或仍在运行。
+
 #### SQLite
 
 <!-- YAML
-added: v26.8.0
+added:
+  - v26.8.0
+  - v24.22.0
 -->
 
 > 稳定性：1 - 实验性
@@ -1773,7 +1809,56 @@ added: v26.8.0
 
 对于在迭代中途被放弃并随后终结的语句，不会发出事件；无论是通过 [`statement.close()`][] 显式终结，还是语句被垃圾回收。事件送达期间，数据库和语句仍在使用中，订阅者不得关闭它们；请参阅 [`database.close()`][] 和 [`statement.close()`][]。
 
+<a id="libuv-thread-pool"></a>
+
+#### libuv 线程池
+
+<!-- YAML
+added: v27.0.0-alpha.0.2.0
+-->
+
+> 稳定性：1 - 实验性
+
+<a id="event-uvthreadpoolwork"></a>
+
+##### 事件：`'uv.threadpool.work.<type>'`
+
+提交给 [libuv 线程池][libuv thread pool]的每种任务都有单独的通道，通道名为 `'uv.threadpool.work.'` 后接其 `type`。
+
+`<type>` 支持以下值：
+
+* `'crypto'`
+
+* `'fs.cp'`
+
+* `'fs.readfile'`
+
+* `'fs.writefile'`
+
+* `'glob'`
+
+* `'histogram.qrde'`
+
+* `'node_api'`
+
+* `'readdir_recursive'`
+
+* `'node_sqlite3.BackupJob'`
+
+* `'zlib'`
+
+消息包含：
+
+* `enqueued` {number} 任务提交到线程池的时间。
+
+* `started` {number|null} 任务开始执行的时间，若已取消则为 `null`。
+
+* `ended` {number|null} 任务执行结束的时间，若已取消则为 `null`。
+
+在任务结束之后、完成回调之前发出。时间戳使用 [`performance.now()`][] 的时间基准。`started - enqueued` 为排队时间，`ended - started` 为执行时间。
+
 [BoundedChannel Channels]: #boundedchannel-channels
+[Test instrumentation and OpenTelemetry]: test.md#test-instrumentation-and-opentelemetry
 [TracingChannel Channels]: #tracingchannel-channels
 [`'uncaughtException'`]: process.md#event-uncaughtexception
 [`--enable-fips-indicator-events`]: cli.md#--enable-fips-indicator-events
@@ -1798,9 +1883,11 @@ added: v26.8.0
 [`error` 事件]: #errorevent
 [`locks.request()`]: worker_threads.md#locksrequestname-options-callback
 [`net.Server.listen()`]: net.md#serverlisten
+[`performance.now()`]: perf_hooks.md#performancenow
 [`process.execve()`]: process.md#processexecvefile-args-env
 [`start` event]: #startevent
 [`statement.close()`]: sqlite.md#statementclose
 [`worker_threads.locks`]: worker_threads.md#worker_threadslocks
 [上下文丢失]: async_context.md#troubleshooting-context-loss
+[libuv thread pool]: https://docs.libuv.org/en/v1.x/threadpool.html
 [thenable 对象]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#thenables

@@ -393,9 +393,10 @@ changes:
 <!-- YAML
 added: v0.3.6
 changes:
-  - version: REPLACEME
-    pr-url: https://github.com/nodejs/node/pull/63966
-    description: "`clientCertEngine` 选项在运行时已弃用。"
+  - version: v27.0.0-alpha.0.0.0
+    pr-url: https://github.com/nodejs/node/pull/64777
+    description: Using the `clientCertEngine` option now throws
+                 `ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED`.
   - version:
     - v22.4.0
     - v20.16.0
@@ -432,11 +433,7 @@ changes:
 
 向安全 Web 服务器发出请求。
 
-还接受来自 [`tls.connect()`][] 的以下附加 `options`：
-`ca`, `cert`, `ciphers`, `clientCertEngine` (已弃用), `crl`, `dhparam`, `ecdhCurve`,
-`honorCipherOrder`, `key`, `passphrase`, `pfx`, `rejectUnauthorized`,
-`secureOptions`, `secureProtocol`, `servername`, `sessionIdContext`,
-`highWaterMark`。
+还接受 [`tls.connect()`][] 的以下 `options`：`ca`、`cert`、`ciphers`、`crl`、`dhparam`、`ecdhCurve`、`honorCipherOrder`、`key`、`passphrase`、`pfx`、`rejectUnauthorized`、`secureOptions`、`secureProtocol`、`servername`、`sessionIdContext`、`highWaterMark`、`allowRenegotiation`。
 
 `options` 可以是一个对象、一个字符串或一个 [`URL`][] 对象。如果 `options` 是字符串，它将使用 [`new URL()`][] 自动解析。如果它是 [`URL`][] 对象，它将自动转换为普通 `options` 对象。
 

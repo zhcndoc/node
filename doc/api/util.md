@@ -338,7 +338,9 @@ fn2(); // 不发出弃用警告，因为它具有相同的代码
 ## `util.debounce(fn, wait[, options])`
 
 <!-- YAML
-added: v26.10.0
+added:
+  - v26.10.0
+  - v24.22.0
 -->
 
 * `fn` {Function} 要防抖的函数。
@@ -405,7 +407,9 @@ onInactivity();
 ## `util.throttle(fn, limit, interval[, options])`
 
 <!-- YAML
-added: v26.10.0
+added:
+  - v26.10.0
+  - v24.22.0
 -->
 
 * `fn` {Function} 要节流的函数。
@@ -1587,14 +1591,14 @@ inspect.defaultOptions.maxArrayLength = null;
 console.log(arr); // 记录完整数组
 ```
 
-## `util.isDeepStrictEqual(val1, val2[, options])`
+## `util.isDeepStrictEqual(val1, val2[, skipPrototype])`
 
 <!-- YAML
 added: v9.0.0
 changes:
   - version: v24.9.0
     pr-url: https://github.com/nodejs/node/pull/59762
-    description: "添加了 `options` 参数以允许跳过原型比较。"
+    description: Added `skipPrototype` parameter to allow skipping prototype comparison.
 -->
 
 * `val1` {any}
@@ -1638,7 +1642,7 @@ console.log(util.isDeepStrictEqual(foo, bar, true));
 ## `util.isPartialDeepStrictEqual(val1, val2)`
 
 <!-- YAML
-added: REPLACEME
+added: v26.11.0
 -->
 
 * `val1` {any}
@@ -1654,7 +1658,9 @@ added: REPLACEME
 ## `util.markPromiseAsHandled(promise)`
 
 <!-- YAML
-added: v26.10.0
+added:
+  - v26.10.0
+  - v24.22.0
 -->
 
 * `promise` {Promise} 要标记为已处理的 promise
@@ -2487,8 +2493,7 @@ changes:
     description: 尊重 isTTY 和环境变量，例如 NO_COLOR、NODE_DISABLE_COLORS 和 FORCE_COLOR。
 -->
 
-* `format` {string | Array} 文本格式或 `util.inspect.colors` 中定义的文本格式数组，或 `#RGB`
-  或 `#RRGGBB` 形式的十六进制颜色。
+* `format` {string | Array} `util.inspect.colors` 中定义的文本格式、`#RGB` 或 `#RRGGBB` 形式的十六进制颜色，或由文本格式、十六进制颜色组成的数组。
 * `text` {string} 要格式化的文本。
 * `options` {Object}
   * `validateStream` {boolean} 为 `true` 时，会检查 `stream` 是否可以处理颜色。**默认：** `true`。
@@ -2556,6 +2561,9 @@ console.log(styleText('#ff5733', 'Orange text'));
 
 // 3 位十六进制颜色（简写）
 console.log(styleText('#f00', 'Red text'));
+
+// Hex color combined with other modifiers
+console.log(styleText(['#00f', 'bold'], 'Bold blue text'));
 ```
 
 ```cjs
@@ -2566,6 +2574,9 @@ console.log(styleText('#ff5733', 'Orange text'));
 
 // 3 位十六进制颜色（简写）
 console.log(styleText('#f00', 'Red text'));
+
+// Hex color combined with other modifiers
+console.log(styleText(['#00f', 'bold'], 'Bold blue text'));
 ```
 
 完整的格式列表可以在 [修饰符][] 中找到。
@@ -2574,174 +2585,27 @@ console.log(styleText('#f00', 'Red text'));
 
 <!-- YAML
 added: v8.3.0
+deprecated: v27.0.0-alpha.0.2.0
 changes:
   - version: v11.0.0
     pr-url: https://github.com/nodejs/node/pull/22281
-    description: 该类现在在全局对象上可用。
+    description: The class is now available on the global object.
 -->
 
-[WHATWG 编码标准][] `TextDecoder` API 的实现。
-
-```js
-const decoder = new TextDecoder();
-const u8arr = new Uint8Array([72, 101, 108, 108, 111]);
-console.log(decoder.decode(u8arr)); // 你好
-```
-
-### WHATWG 支持的编码
-
-根据 [WHATWG 编码标准][]，`TextDecoder` API 支持的编码在下表中列出。对于每种编码，可以使用一个或多个别名。
-
-不同的 Node.js 构建配置支持不同的编码集。（参见 [国际化][]）
-
-#### 默认支持的编码（带有完整 ICU 数据）
-
-| 编码               | 别名                                                                                                                                                                                                                             |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `'ibm866'`         | `'866'`, `'cp866'`, `'csibm866'`                                                                                                                                                                                                    |
-| `'iso-8859-2'`     | `'csisolatin2'`, `'iso-ir-101'`, `'iso8859-2'`, `'iso88592'`, `'iso_8859-2'`, `'iso_8859-2:1987'`, `'l2'`, `'latin2'`                                                                                                               |
-| `'iso-8859-3'`     | `'csisolatin3'`, `'iso-ir-109'`, `'iso8859-3'`, `'iso88593'`, `'iso_8859-3'`, `'iso_8859-3:1988'`, `'l3'`, `'latin3'`                                                                                                               |
-| `'iso-8859-4'`     | `'csisolatin4'`, `'iso-ir-110'`, `'iso8859-4'`, `'iso88594'`, `'iso_8859-4'`, `'iso_8859-4:1988'`, `'l4'`, `'latin4'`                                                                                                               |
-| `'iso-8859-5'`     | `'csisolatincyrillic'`, `'cyrillic'`, `'iso-ir-144'`, `'iso8859-5'`, `'iso88595'`, `'iso_8859-5'`, `'iso_8859-5:1988'`                                                                                                              |
-| `'iso-8859-6'`     | `'arabic'`, `'asmo-708'`, `'csiso88596e'`, `'csiso88596i'`, `'csisolatinarabic'`, `'ecma-114'`, `'iso-8859-6-e'`, `'iso-8859-6-i'`, `'iso-ir-127'`, `'iso8859-6'`, `'iso88596'`, `'iso_8859-6'`, `'iso_8859-6:1987'`                |
-| `'iso-8859-7'`     | `'csisolatingreek'`, `'ecma-118'`, `'elot_928'`, `'greek'`, `'greek8'`, `'iso-ir-126'`, `'iso8859-7'`, `'iso88597'`, `'iso_8859-7'`, `'iso_8859-7:1987'`, `'sun_eu_greek'`                                                          |
-| `'iso-8859-8'`     | `'csiso88598e'`, `'csisolatinhebrew'`, `'hebrew'`, `'iso-8859-8-e'`, `'iso-ir-138'`, `'iso8859-8'`, `'iso88598'`, `'iso_8859-8'`, `'iso_8859-8:1988'`, `'visual'`                                                                   |
-| `'iso-8859-8-i'`   | `'csiso88598i'`, `'logical'`                                                                                                                                                                                                        |
-| `'iso-8859-10'`    | `'csisolatin6'`, `'iso-ir-157'`, `'iso8859-10'`, `'iso885910'`, `'l6'`, `'latin6'`                                                                                                                                                  |
-| `'iso-8859-13'`    | `'iso8859-13'`, `'iso885913'`                                                                                                                                                                                                       |
-| `'iso-8859-14'`    | `'iso8859-14'`, `'iso885914'`                                                                                                                                                                                                       |
-| `'iso-8859-15'`    | `'csisolatin9'`, `'iso8859-15'`, `'iso885915'`, `'iso_8859-15'`, `'l9'`                                                                                                                                                             |
-| `'koi8-r'`         | `'cskoi8r'`, `'koi'`, `'koi8'`, `'koi8_r'`                                                                                                                                                                                          |
-| `'koi8-u'`         | `'koi8-ru'`                                                                                                                                                                                                                         |
-| `'macintosh'`      | `'csmacintosh'`, `'mac'`, `'x-mac-roman'`                                                                                                                                                                                           |
-| `'windows-874'`    | `'dos-874'`, `'iso-8859-11'`, `'iso8859-11'`, `'iso885911'`, `'tis-620'`
-| `'windows-1250'`   | `'cp1250'`, `'x-cp1250'`                                                                                                                                                                                                            |
-| `'windows-1251'`   | `'cp1251'`, `'x-cp1251'`                                                                                                                                                                                                            |
-| `'windows-1252'`   | `'ansi_x3.4-1968'`, `'ascii'`, `'cp1252'`, `'cp819'`, `'csisolatin1'`, `'ibm819'`, `'iso-8859-1'`, `'iso-ir-100'`, `'iso8859-1'`, `'iso88591'`, `'iso_8859-1'`, `'iso_8859-1:1987'`, `'l1'`, `'latin1'`, `'us-ascii'`, `'x-cp1252'` |
-| `'windows-1253'`   | `'cp1253'`, `'x-cp1253'`                                                                                                                                                                                                            |
-| `'windows-1254'`   | `'cp1254'`, `'csisolatin5'`, `'iso-8859-9'`, `'iso-ir-148'`, `'iso8859-9'`, `'iso88599'`, `'iso_8859-9'`, `'iso_8859-9:1989'`, `'l5'`, `'latin5'`, `'x-cp1254'`                                                                     |
-| `'windows-1255'`   | `'cp1255'`, `'x-cp1255'`                                                                                                                                                                                                            |
-| `'windows-1256'`   | `'cp1256'`, `'x-cp1256'`                                                                                                                                                                                                            |
-| `'windows-1257'`   | `'cp1257'`, `'x-cp1257'`                                                                                                                                                                                                            |
-| `'windows-1258'`   | `'cp1258'`, `'x-cp1258'`                                                                                                                                                                                                            |
-| `'x-mac-cyrillic'` | `'x-mac-ukrainian'`                                                                                                                                                                                                                 |
-| `'gbk'`            | `'chinese'`, `'csgb2312'`, `'csiso58gb231280'`, `'gb2312'`, `'gb_2312'`, `'gb_2312-80'`, `'iso-ir-58'`, `'x-gbk'`                                                                                                                   |
-| `'gb18030'`        |                                                                                                                                                                                                                                     |
-| `'big5'`           | `'big5-hkscs'`, `'cn-big5'`, `'csbig5'`, `'x-x-big5'`                                                                                                                                                                               |
-| `'euc-jp'`         | `'cseucpkdfmtjapanese'`, `'x-euc-jp'`                                                                                                                                                                                               |
-| `'iso-2022-jp'`    | `'csiso2022jp'`                                                                                                                                                                                                                     |
-| `'shift_jis'`      | `'csshiftjis'`, `'ms932'`, `'ms_kanji'`, `'shift-jis'`, `'sjis'`, `'windows-31j'`, `'x-sjis'`                                                                                                                                       |
-| `'euc-kr'`         | `'cseuckr'`, `'csksc56011987'`, `'iso-ir-149'`, `'korean'`, `'ks_c_5601-1987'`, `'ks_c_5601-1989'`, `'ksc5601'`, `'ksc_5601'`, `'windows-949'`                                                                                      |
-
-#### 当 Node.js 使用 `small-icu` 选项构建时支持的编码
-
-| 编码         | 别名                          |
-| ------------ | ------------------------------- |
-| `'utf-8'`    | `'unicode-1-1-utf-8'`, `'utf8'` |
-| `'utf-16le'` | `'utf-16'`                      |
-| `'utf-16be'` |                                 |
-
-#### 当 ICU 被禁用时支持的编码
-
-| 编码         | 别名                          |
-| ------------ | ------------------------------- |
-| `'utf-8'`    | `'unicode-1-1-utf-8'`, `'utf8'` |
-| `'utf-16le'` | `'utf-16'`                      |
-
-[WHATWG 编码标准][] 中列出的 `'iso-8859-16'` 编码不受支持。
-
-### `new TextDecoder([encoding[, options]])`
-
-* `encoding` {字符串} 标识此 `TextDecoder` 实例支持的 `encoding`。**默认：** `'utf-8'`。
-* `options` {对象}
-  * `fatal` {布尔值} 如果解码失败是致命的则为 `true`。当 ICU 被禁用时不支持此选项（参见 [国际化][]）。**默认：** `false`。
-  * `ignoreBOM` {布尔值} 为 `true` 时，`TextDecoder` 将在解码结果中包含字节顺序标记。为 `false` 时，字节顺序标记将从输出中移除。此选项仅在 `encoding` 为 `'utf-8'`、`'utf-16be'` 或 `'utf-16le'` 时使用。**默认：** `false`。
-
-创建一个新的 `TextDecoder` 实例。`encoding` 可以指定支持的编码之一或别名。
-
-`TextDecoder` 类也可在全局对象上使用。
-
-### `textDecoder.decode([input[, options]])`
-
-* `input` {ArrayBuffer|DataView|TypedArray} 包含编码数据的 `ArrayBuffer`、`DataView` 或 `TypedArray` 实例。
-* `options` {对象}
-  * `stream` {布尔值} 如果预期有更多数据块则为 `true`。**默认：** `false`。
-* 返回：{字符串}
-
-解码 `input` 并返回一个字符串。如果 `options.stream` 为 `true`，出现在 `input` 末尾的任何不完整字节序列将在内部缓冲，并在下次调用 `textDecoder.decode()` 后发出。
-
-如果 `textDecoder.fatal` 为 `true`，发生的解码错误将导致抛出 `TypeError`。
-
-### `textDecoder.encoding`
-
-* 类型：{字符串}
-
-`TextDecoder` 实例支持的编码。
-
-### `textDecoder.fatal`
-
-* 类型：{布尔值}
-
-如果解码错误导致抛出 `TypeError`，则值为 `true`。
-
-### `textDecoder.ignoreBOM`
-
-* 类型：{布尔值}
-
-如果解码结果包含字节顺序标记，则值为 `true`。
+全局 [`TextDecoder`][] 的已弃用别名。
 
 ## 类：`util.TextEncoder`
 
 <!-- YAML
 added: v8.3.0
+deprecated: v27.0.0-alpha.0.2.0
 changes:
   - version: v11.0.0
     pr-url: https://github.com/nodejs/node/pull/22281
-    description: 此类现在可用于全局对象。
+    description: The class is now available on the global object.
 -->
 
-[WHATWG 编码标准][] `TextEncoder` API 的实现。`TextEncoder` 的所有实例仅支持 UTF-8 编码。
-
-```js
-const encoder = new TextEncoder();
-const uint8array = encoder.encode('this is some data');
-```
-
-`TextEncoder` 类也可用于全局对象。
-
-### `textEncoder.encode([input])`
-
-* `input` {string} 要编码的文本。**默认：** 空字符串。
-* 返回：{Uint8Array}
-
-对 `input` 字符串进行 UTF-8 编码，并返回一个包含编码字节的 `Uint8Array`。
-
-### `textEncoder.encodeInto(src, dest)`
-
-<!-- YAML
-added: v12.11.0
--->
-
-* `src` {string} 要编码的文本。
-* `dest` {Uint8Array} 用于保存编码结果的数组。
-* 返回：{Object}
-  * `read` {number} 已读取的 src 的 Unicode 代码单元。
-  * `written` {number} 已写入的 dest 的 UTF-8 字节。
-
-将 `src` 字符串以 UTF-8 编码到 `dest` Uint8Array 中，并返回一个对象，其中包含已读取的 Unicode 代码单元和已写入的 UTF-8 字节。
-
-```js
-const encoder = new TextEncoder();
-const src = 'this is some data';
-const dest = new Uint8Array(10);
-const { read, written } = encoder.encodeInto(src, dest);
-```
-
-### 字符串
-
-* 类型：{string}
-
-此实例支持的编码。始终设置为 utf8。
+全局 [`TextEncoder`][] 的已弃用别名。
 
 ## 规范化
 
@@ -3745,9 +3609,7 @@ npx codemod@latest @nodejs/util-is
 [对象上的自定义检查函数]: #custom-inspection-functions-on-objects
 [自定义 Promise 化函数]: #custom-promisified-functions
 [自定义 `util.inspect` 颜色]: #customizing-utilinspect-colors
-[国际化]: intl.md
 [模块命名空间对象]: https://tc39.github.io/ecma262/#sec-module-namespace-exotic-objects
-[WHATWG 编码标准]: https://encoding.spec.whatwg.org/
 [`'uncaughtException'`]: process.md#event-uncaughtexception
 [`'warning'`]: process.md#event-warning
 [`Array.isArray()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/isArray
@@ -3758,6 +3620,8 @@ npx codemod@latest @nodejs/util-is
 [`Object.assign()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/assign
 [`Object.freeze()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/freeze
 [`Runtime.ScriptId`]: https://chromedevtools.github.io/devtools-protocol/1-3/Runtime/#type-ScriptId
+[`TextDecoder`]: globals.md#class-textdecoder
+[`TextEncoder`]: globals.md#class-textencoder
 [`assert.deepStrictEqual()`]: assert.md#assertdeepstrictequalactual-expected-message
 [`assert.partialDeepStrictEqual()`]: assert.md#assertpartialdeepstrictequalactual-expected-message
 [`console.error()`]: console.md#consoleerrordata-args
@@ -3785,3 +3649,4 @@ npx codemod@latest @nodejs/util-is
 [领域]: https://tc39.es/ecma262/#realm
 [语义不兼容]: https://github.com/nodejs/node/issues/4179
 [util.inspect.custom]: #utilinspectcustom
+[global symbol registry]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/for

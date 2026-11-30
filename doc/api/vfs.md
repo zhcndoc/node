@@ -23,8 +23,7 @@ import vfs from 'node:vfs';
 const vfs = require('node:vfs');
 ```
 
-该模块仅在 `node:` 方案下可用，并且仅当 Node.js 以
-`--experimental-vfs` 标志启动时可用。
+此模块仅可通过 `node:` 方案使用。加载模块时会发出 `ExperimentalWarning`。
 
 ## 安全
 
@@ -68,8 +67,7 @@ added: v26.4.0
 * `provider` {VirtualProvider} 要使用的提供者。**默认值：**
   `new MemoryProvider()`。
 * `options` {Object}
-  * `emitExperimentalWarning` {boolean} 在创建实例时是否发出实验性
-    警告。**默认值：** `true`。
+  * `emitExperimentalWarning` {boolean} 创建实例时是否发出实验性警告。**默认值：** `true`。无论此选项如何设置，加载 `node:vfs` 都会发出警告。
 * 返回：{VirtualFileSystem}
 
 便捷工厂函数，等价于 `new VirtualFileSystem(provider, options)`。
@@ -130,14 +128,14 @@ vfs.registerProvider({
 ```
 
 ```console
-$ node --experimental-vfs --require ./provider.js \
+$ node --require ./provider.js \
        --vfs-load archive.customfmt
 ```
 
 ## `vfs.vfsBase()`
 
 <!-- YAML
-added: REPLACEME
+added: v26.11.0
 -->
 
 * 返回：{string} [保留的根目录][]的绝对路径。
@@ -173,7 +171,7 @@ added: v26.4.0
 * `provider` {VirtualProvider} 要使用的提供程序。**默认值：**  
   `new MemoryProvider()`。
 * `options` {Object}
-  * `emitExperimentalWarning` {boolean} 是否发出实验性警告。**默认值：** `true`。
+  * `emitExperimentalWarning` {boolean} 创建实例时是否发出实验性警告。**默认值：** `true`。无论此选项如何设置，加载 `node:vfs` 都会发出警告。
 
 ### `vfs.mount()`
 
@@ -195,7 +193,7 @@ const fs = require('node:fs');
 const myVfs = vfs.create();
 myVfs.writeFileSync('/data.txt', 'Hello');
 const mountPoint = myVfs.mount();
-// e.g. '/dev/null/vfs/0'
+// e.g. '/dev/null/vfs/1'
 
 fs.readFileSync(`${mountPoint}/data.txt`, 'utf8'); // 'Hello'
 ```
@@ -332,6 +330,7 @@ added: v26.4.0
 * `utimesSync(path, atime, mtime)`
 * `lutimesSync(path, atime, mtime)`
 * `mkdtempSync(prefix)`
+* `mkstempSync(prefix)`
 * `opendirSync(path[, options])`
 * `openAsBlob(path[, options])`
 * 文件描述符操作：`openSync`、`closeSync`、`readSync`、`writeSync`、
@@ -341,10 +340,7 @@ added: v26.4.0
 
 #### 回调 API
 
-`readFile`、`writeFile`、`stat`、`lstat`、`readdir`、`realpath`、`readlink`、
-`access`、`open`、`close`、`read`、`write`、`rm`、`fstat`、`truncate`、
-`ftruncate`、`link`、`mkdtemp`、`opendir`。每个方法都接受 Node.js 风格的
-回调 `(err, ...result) => {}`。
+`readFile`、`writeFile`、`stat`、`lstat`、`readdir`、`realpath`、`readlink`、`access`、`open`、`close`、`read`、`write`、`rm`、`fstat`、`truncate`、`ftruncate`、`link`、`mkdtemp`、`mkstemp`、`opendir`。每个方法都接受 Node.js 风格的回调 `(err, ...result) => {}`。
 
 #### Promise API
 
@@ -362,11 +358,7 @@ async function example() {
 example();
 ```
 
-此 Promise 命名空间对应于 `fs.promises`，包含 `readFile`、
-`writeFile`、`appendFile`、`stat`、`lstat`、`readdir`、`mkdir`、`rmdir`、
-`unlink`、`rename`、`copyFile`、`realpath`、`readlink`、`symlink`、
-`access`、`rm`、`truncate`、`link`、`mkdtemp`、`chmod`、`chown`、`lchown`、
-`utimes`、`lutimes`、`open`、`lchmod` 和 `watch`。
+Promise 命名空间与 `fs.promises` 对应，包括 `readFile`、`writeFile`、`appendFile`、`stat`、`lstat`、`readdir`、`mkdir`、`rmdir`、`unlink`、`rename`、`copyFile`、`realpath`、`readlink`、`symlink`、`access`、`rm`、`truncate`、`link`、`mkdtemp`、`mkstemp`、`chmod`、`chown`、`lchown`、`utimes`、`lutimes`、`open`、`lchmod` 和 `watch`。
 
 ## 保留的根目录
 
@@ -471,7 +463,7 @@ const template = fs.readFileSync(
 
 支持 ESM 入口点（`"mainFormat": "module"`）：主模块通过 ESM 加载器从挂载内加载，且 `import.meta.dirname` 指向挂载根目录。
 
-`"useVfs"` 不能与 `"useSnapshot"` 或 `"useCodeCache"` 一起使用。如果检测到任一组合，SEA 配置解析器会报错。
+`"useVfs"` 不能与 `"useSnapshot"` 一同使用。如果检测到这种组合，SEA 配置解析器将报错。使用 `"useCodeCache"` 时，挂载点中的每个模块都会在构建时编译，其代码缓存会嵌入可执行文件中。
 
 与其列出单个 `"assets"`，SEA 配置可以将 `"vfsArchive"` 指向预先构建的 ZIP 存档；此时挂载由嵌入式存档上的 [`ZipProvider`][] 提供支持，每个文件在读取时都会解压缩。详情请参阅[从 ZIP 存档提供资源][]。
 
@@ -538,6 +530,45 @@ provider.setReadOnly();
 
 myVfs.writeFileSync('/x.txt', 'fail'); // 抛出 EROFS
 ```
+
+<a id="class-composableprovider"></a>
+
+## 类：`ComposableProvider`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+[`ComposableProvider`][] 按优先顺序组合一个或多个提供程序。第一个提供程序是可写层，读取时从头到尾搜索。目录会合并，高优先级层的条目会遮蔽低优先级层的同名条目。写入低层中的文件时，会先将其复制到第一个提供程序，再进行修改。移除文件会隐藏低层中的副本，无需删除它们。要更改组合后的文件系统，第一个提供程序必须可写。
+
+### `new ComposableProvider(providers)`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+* `providers` {VirtualProvider\[]} 非空的提供程序数组，按优先级从高到低排序。
+
+```cjs
+const vfs = require('node:vfs');
+
+const memory = new vfs.MemoryProvider();
+const disk = new vfs.RealFSProvider('/tmp/vfs-root');
+const combined = vfs.create(new vfs.ComposableProvider([memory, disk]));
+combined.writeFileSync('/config.json', '{"debug":true}');
+// The file in memory shadows /tmp/vfs-root/config.json.
+```
+
+### `composableProvider.providers`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+* {VirtualProvider\[]}
+
+有序提供程序列表的副本。更改此数组不会影响组合。已打开的文件句柄继续引用其打开时所在的层。侦听某条路径时，仅侦听当前选中的提供程序，无法侦听整个组合的变化。符号链接由包含它的提供程序解析，无法跨提供程序解析。组合不支持遍历指向目录的符号链接，也不支持通过重命名覆盖仅存在于较低层的目录。
+层选择和向上复制均使用同步提供程序操作，即使通过异步 VFS API 调用也是如此。
 
 ## 类：`RealFSProvider`
 
@@ -628,6 +659,7 @@ VFS `Stats` 对象是一个真正的 [`fs.Stats`][] 实例（如果请求 `{ big
 [`--import`]: cli.md#--importmodule
 [`--require`]: cli.md#-r---require-module
 [`--vfs-load`]: cli.md#--vfs-loadsource
+[`ComposableProvider`]: #class-composableprovider
 [`MemoryProvider`]: #class-memoryprovider
 [`RealFSProvider`]: #class-realfsprovider
 [`VirtualFileSystem`]: #class-virtualfilesystem

@@ -117,20 +117,14 @@ test('顶级测试', async (t) => {
 
 ## 重新运行失败的测试
 
-测试运行器支持将运行状态持久化到文件，允许
-测试运行器重新运行失败的测试，而不必重新运行整个测试套件。
-使用 [`--test-rerun-failures`][] 命令行选项指定一个文件路径，用于
-存储运行状态。如果状态文件不存在，测试运行器将
-创建它。
-状态文件是一个包含运行尝试数组的 JSON 文件。
-每次运行尝试是一个对象，将成功的测试映射到它们通过的尝试。
-此映射中识别测试的键是测试文件路径，以及定义测试的行和列。
-如果在特定位置定义的测试被运行多次，
-例如在函数或循环内，
-计数器将附加到键上，以消除测试运行的歧义。
-注意，更改测试执行顺序或测试位置可能导致测试运行器
-将测试视为在之前的尝试中已通过，
-意味着 `--test-rerun-failures` 应在测试以确定顺序运行时使用。
+测试运行器支持将运行状态持久化到文件，方便重跑失败的测试，无需重跑整个测试套件。
+使用 [`--test-rerun-failures`][] 命令行选项可指定保存运行状态的文件路径。如果状态文件不存在，测试运行器会创建它。
+状态文件是一个 JSON 文件，其中包含运行尝试的数组。
+每次运行尝试都用一个对象表示，将成功的测试映射到其通过的尝试。
+此映射中用于标识测试的键由测试文件路径及测试定义所在的行号和列号组成。
+采用进程隔离运行测试时，如果测试定义在正在运行的测试文件之外，例如定义在多个测试文件共用的辅助模块中，该键会加上正在运行的测试文件路径作为前缀。
+如果在同一位置定义的测试运行了多次，例如在函数或循环中运行，该键会附加一个计数值来区分各次运行。
+请注意，更改测试执行的顺序或测试的位置可能导致测试运行器将测试视为已在之前的尝试中通过，因此应在测试运行顺序确定时使用 `--test-rerun-failures`。
 
 状态文件示例：
 
@@ -149,7 +143,7 @@ test('顶级测试', async (t) => {
 在此示例中，有两次运行尝试，`test.js` 中定义了两个测试，
 第一个测试在第一次尝试时成功，第二个测试在第二次尝试时成功。
 
-当使用 `--test-rerun-failures` 选项时，测试运行器将只运行尚未通过的测试。
+使用 `--test-rerun-failures` 选项时，测试运行器只运行尚未通过的测试。失败的 `todo` 测试视为尚未通过，也会重跑，尽管其失败不会导致整个测试运行失败。
 
 ```bash
 node --test-rerun-failures /path/to/state/file
@@ -343,6 +337,8 @@ it.todo('应该做这件事', { expectFailure: true }, () => {
 
 ## `only` 测试
 
+为避免 CI 中的独占测试意外排除其他测试，请使用 [`--test-forbid-only`][] 或 [`run()`][] 的 `forbidOnly` 选项。启用后，如果声明测试或套件时设置了 `only: true`，或调用了 `testContext.runOnly(true)`，则运行失败。这也涵盖 `.only()` 简写，并适用于两种隔离模式，包括同时启用 `--test-only` 时。按名称过滤、TODO 标记和预期失败均无法抑制检测到的违规。不会检查从未执行的回调中的声明。
+
 如果 Node.js 使用 [`--test-only`][] 命令行选项启动，或者测试隔离被禁用，则可以通过向应该运行的测试传递 `only` 选项来跳过除选定子集之外的所有测试。当设置了带有 `only` 选项的测试时，所有子测试也会运行。
 如果套件设置了 `only` 选项，则运行套件内的所有测试，除非它有设置了 `only` 选项的后代，在这种情况下，只运行那些测试。
 
@@ -450,17 +446,13 @@ added:
 
 > 稳定性：1.0 - 早期开发
 
-标签使用任意字符串为测试和套件添加标注。[`--experimental-test-tag-filter`][] CLI 标志（或 [`run`][] 上的 `testTagFilters` 选项）根据这些标签的布尔表达式选择测试。
+标签为测试和套件提供字符串标记。[`--experimental-test-tag-filter`][] CLI 标志（或 [`run()`][] 的 `testTagFilters` 选项）使用针对这些标签的过滤表达式选择测试。
 
-标签是将元数据编码到测试名称之外的一种替代方式。它们
-适用于诸如子系统、速度等级、易波动性
-或环境等横切维度，因为名称模式在这些场景下会比较脆弱。
+有了标签，无需将子系统、速度或环境等元数据写进测试名称。
 
 ### 编写带标签的测试
 
-在 `test()`、`it()`、`suite()` 或 `describe()` 任一函数上传入 `tags` 数组。
-标签通过并集从套件继承到其子测试——套件中带有 `['db']` 标签的测试如果声明了自己的 `tags: ['integration']`
-，则实际上同时拥有这两个标签。
+向 `test()`、`it()`、`suite()` 或 `describe()` 传入 `tags` 数组。子测试会继承套件的标签。例如，如果套件有 `tags: ['db']`，其中某个测试有 `tags: ['integration']`，则该测试同时具有 `db` 和 `integration` 标签。
 
 ```mjs
 import { describe, it } from 'node:test';
@@ -482,17 +474,15 @@ describe('database', { tags: ['db'] }, () => {
 });
 ```
 
-标签值必须是非空字符串，且不能包含空白字符或运算符字符（`& | ! ( ) *`），也不能是任何大小写形式的保留字 `'and'`、`'or'` 或 `'not'`。标签匹配时不区分大小写；规范形式为小写。同一个 `tags` 数组中的重复标签会按小写形式合并，并保留首次声明的顺序。
+标签值必须是非空字符串。不得包含空白字符或运算符字符（`&`、`|`、`!`、`(`、`)`、`*`），也不得使用保留字 `'and'`、`'or'` 或 `'not'`（不区分大小写）。匹配标签时不区分大小写，并将标签规范化为小写。同一数组中的重复标签会被移除，保留原始顺序。
 
-钩子（`before`、`after`、`beforeEach`、`afterEach`）不会声明它们自己的
-标签。它们作为其所属套件的一部分运行，而该套件承载
-套件的标签。
+钩子（`before`、`after`、`beforeEach`、`afterEach`）不接受 `tags` 选项。它们随所属套件的标签运行。
 
 ### 过滤语法
 
 过滤表达式支持：
 
-* 标识符——任何非空白、非运算符字符。字面标识符匹配值相同的标签（不区分大小写）。
+* 标识符：非空白且非运算符的字符，与标签名匹配（不区分大小写）。
 * 标识符内的 `*` 通配符匹配任意字符序列。单独的 `*` 匹配任何带标签的测试。
 * 两种等价形式的布尔运算符：
   * `and` / `&&`
@@ -500,7 +490,7 @@ describe('database', { tags: ['db'] }, () => {
   * `not` / `!`
 * 用于分组的括号。
 
-单词形式（`and`、`or`、`not`）要求用空白分隔；标点形式不要求。
+单词运算符（`and`、`or`、`not`）必须以空白分隔。符号运算符（`&&`、`||`、`!`）不要求空白。
 
 #### 运算符优先级
 
@@ -514,40 +504,37 @@ describe('database', { tags: ['db'] }, () => {
 使用括号改变优先级：
 
 | 表达式                         | 选择                                       |
-| ------------------------------ | ------------------------------------------ |
-| `(unit or smoke) and not slow` | 不属于 slow 的 unit 或 smoke 测试         |
-| `db && !flaky`                 | 不属于 flaky 的 db 测试                    |
-| `*`                            | 每个带标签的测试                           |
+| ------------------------------ | ---------------------------------------- |
+| `(unit or smoke) and not slow` | 标记为 unit 或 smoke 且未标记为 slow 的测试 |
+| `db && !flaky` | 标记为 db 且未标记为 flaky 的测试 |
+| `*` | 至少有一个标签的所有测试 |
 
 #### 未加标签的测试
 
 未加标签的测试视为具有空标签集。因此：
 
 | 过滤表达式             | 未加标签的测试 | 原因                                           |
-| ---------------------- | -------------- | ---------------------------------------------- |
-| `db`                   | 排除           | 对空标签集进行正向匹配的结果为 false          |
-| `*`                    | 排除           | 裸通配符要求至少有一个标签                     |
-| `db or unit`           | 排除           | 两个分支对空标签集的结果都为 false             |
-| `not flaky`            | 包含           | 对空标签集取反的结果为 true                    |
-| `not flaky and not slow` | 包含         | 两个取反的结果对空标签集都为 true              |
-| `db or not flaky`      | 包含           | 取反的分支结果为 true                          |
+| ------------------------ | ------------- | ----------------------------------- |
+| `db` | 排除 | 无标签的测试没有匹配的标签 |
+| `*` | 排除 | 通配符要求至少有一个标签 |
+| `db or unit` | 排除 | 两个标签均不匹配 |
+| `not flaky` | 包含 | 测试未标记为 flaky |
+| `not flaky and not slow` | 包含 | 测试既未标记为 flaky，也未标记为 slow |
+| `db or not flaky` | 包含 | 否定条件匹配 |
 
 例如，`--experimental-test-tag-filter='not flaky'` 会运行所有未标记为 `flaky` 的测试，包括所有未加标签的测试。
 
 #### 组合多个过滤器
 
-[`--experimental-test-tag-filter`][] 可在命令行中指定多次。多个表达式以 AND 组合——测试必须满足每个表达式才能运行。将数组传递给 [`run`][] 中的 `testTagFilters` 时也同样如此。标签筛选还会与 [`--test-name-pattern`][]、[`--test-skip-pattern`][] 和 `.only` 筛选进行 AND 运算。
+多次指定 [`--experimental-test-tag-filter`][]，或给 [`run()`][] 的 `testTagFilters` 传入数组时，表达式会按 `AND` 组合。测试必须满足全部表达式才会运行。标签过滤器也会与 [`--test-name-pattern`][]、[`--test-skip-pattern`][] 和 `.only` 结合使用。
 
 #### 在测试内部读取标签
 
-[`TestContext`][] 对象通过 [`context.tags`][] 将测试的标签作为一个冻结数组暴露，
-因此测试可以根据自己的元数据进行分支。
+[`TestContext`][] 对象通过 [`context.tags`][] 将测试的标签公开为冻结的数组。
 
 #### 错误
 
-违反上述验证规则的标签值会在注册位置抛出
-`ERR_INVALID_ARG_VALUE`，此时尚未运行任何测试。非数组的
-`tags` 值会抛出 `ERR_INVALID_ARG_TYPE`。CLI 中格式错误的筛选表达式会导致测试运行器以非零状态退出，且不会运行任何测试文件。
+注册时，无效的标签值会抛出 `ERR_INVALID_ARG_VALUE`。`tags` 值不是数组时抛出 `ERR_INVALID_ARG_TYPE`。CLI 上指定无效的过滤表达式会使测试运行器在运行测试之前出错退出。
 
 ## 多余的异步活动
 
@@ -579,9 +566,13 @@ test('一个创建异步活动的测试', (t) => {
 added:
   - v19.2.0
   - v18.13.0
+changes:
+  - version: v27.0.0-alpha.0.0.0
+    pr-url: https://github.com/nodejs/node/pull/66708
+    description: Watch mode is now stable.
 -->
 
-> 稳定性：1 - 实验性
+> 稳定性：2 - 稳定
 
 Node.js 测试运行器支持通过传递 `--watch` 标志以监视模式运行：
 
@@ -777,10 +768,9 @@ describe('math', () => {
 * `--experimental-test-coverage` - 由测试运行器管理
 * `--experimental-test-tag-filter` - 筛选表达式由父进程验证并重新发送给子进程
 * `--watch` - 监视模式在父进程级别处理
-* `--experimental-default-config-file` - 配置文件加载由父进程处理
 * `--test-reporter` - 报告由父进程管理
 * `--test-reporter-destination` - 输出目标由父进程控制
-* `--experimental-config-file` - 配置文件路径由父进程管理
+* `--config-file` - 配置文件路径由父进程管理
 * `--test-randomize` - 随机化由父进程管理并传递给子进程
 * `--test-random-seed` - 随机化种子由父进程管理并传递给子进程
 
@@ -1518,6 +1508,9 @@ added:
   - v18.9.0
   - v16.19.0
 changes:
+  - version: v27.0.0-alpha.0.0.0
+    pr-url: https://github.com/nodejs/node/pull/66578
+    description: Added the `forbidOnly` option.
   - version:
      - v26.2.0
      - v24.19.0
@@ -1568,6 +1561,8 @@ changes:
   * `files` {Array} 包含要运行的文件列表的数组。
     **默认：** 与[通过命令行运行测试][]相同。
   * `forceExit` {boolean} 配置测试运行器在所有已知测试执行完毕后退出进程，即使事件循环仍会保持活动状态也是如此。**默认：** `false`。
+  * `forbidOnly` {boolean} 声明测试或套件时设置了 `only: true`，或调用了 `testContext.runOnly(true)`，则运行失败。请参阅 [`only` 测试](#only-tests)。
+    **默认值：** [`--test-forbid-only`][] 的值。
   * `globPatterns` {Array} 包含用于匹配测试文件的 glob 模式列表的数组。此选项不能与 `files` 一起使用。
     **默认：** 与[通过命令行运行测试][]相同。
   * `inspectPort` {number|Function} 设置测试子进程的检查器端口。可以是一个数字，也可以是不接受参数并返回数字的函数。如果提供的是 nullish 值，每个进程都会获得自己的端口，端口从主进程的 `process.debugPort` 开始递增。如果 `isolation` 选项设置为 `'none'`，则会忽略此选项，因为不会生成子进程。**默认：** `undefined`。
@@ -2134,6 +2129,83 @@ test('只更改一次 mock 行为', (t) => {
 });
 ```
 
+### `ctx.mockRejectedValue(reason)`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+* `reason` {any} 返回的 Promise 拒绝时使用的值。
+
+将模拟的实现改为返回一个以 `reason` 拒绝的 Promise 的函数。这是 `ctx.mockImplementation(() => Promise.reject(reason))` 的简写。
+
+```js
+test('mocks a rejected value', async (t) => {
+  const fn = t.mock.fn();
+
+  fn.mock.mockRejectedValue(new Error('boom'));
+  await assert.rejects(fn(), { message: 'boom' });
+});
+```
+
+### `ctx.mockResolvedValue(value)`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+* `value` {any} 返回的 Promise 兑现时使用的值。
+
+将模拟的实现改为返回一个以 `value` 兑现的 Promise 的函数。这是 `ctx.mockImplementation(() => Promise.resolve(value))` 的简写。
+
+```js
+test('mocks a resolved value', async (t) => {
+  const fn = t.mock.fn();
+
+  fn.mock.mockResolvedValue(42);
+  assert.strictEqual(await fn(), 42);
+});
+```
+
+### `ctx.mockReturnValue(value)`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+* `value` {any} 模拟函数返回的值。
+
+将模拟的实现改为返回 `value` 的函数。这是 `ctx.mockImplementation(() => value)` 的简写。
+
+```js
+test('mocks a return value', (t) => {
+  const fn = t.mock.fn();
+
+  fn.mock.mockReturnValue(42);
+  assert.strictEqual(fn(), 42);
+  assert.strictEqual(fn(), 42);
+});
+```
+
+### `ctx.mockThrownValue(value)`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+* `value` {any} 模拟函数抛出的值。
+
+将模拟的实现改为抛出 `value` 的函数。这是 `ctx.mockImplementation(() => { throw value; })` 的简写。
+
+```js
+test('mocks a thrown value', (t) => {
+  const fn = t.mock.fn();
+
+  fn.mock.mockThrownValue(new Error('boom'));
+  assert.throws(fn, { message: 'boom' });
+});
+```
+
 ### `ctx.resetCalls()`
 
 <!-- YAML
@@ -2402,8 +2474,7 @@ changes:
 Node.js 内置模块的导出。在 mock 之前对原始模块的任何引用都不会受到影响。要
 启用模块 mock，Node.js 必须使用 [`--experimental-test-module-mocks`][] 命令行标志运行。
 
-**注意**：[module customization hooks][] 通过 **同步** API 注册时会影响传递给 `mock.module` 的 `specifier` 的解析。
-通过 **异步** API 注册的 customization hooks 当前会被忽略（因为 test runner 的 loader 是同步的，并且 Node 不支持 multi-chain/cross-chain loaders）。
+**注意**：使用 `module.registerHooks()` 注册的[模块自定义钩子][module customization hooks]会影响传给 `mock.module` 的 `specifier` 的解析。
 
 下面的示例演示如何为模块创建 mock。
 
@@ -3773,6 +3844,46 @@ test('test', (t) => {
 });
 ```
 
+#### `context.assert.callCount(fn, times[, message])`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+* `fn` {Function} 由测试运行器的模拟 API 创建的模拟函数。
+* `times` {integer} 预期调用次数。
+* `message` {string} 可选的错误消息。
+
+断言模拟函数 `fn` 恰好被调用了 `times` 次。
+
+```js
+test('mock was called twice', (t) => {
+  const fn = t.mock.fn();
+  fn();
+  fn();
+  t.assert.callCount(fn, 2);
+});
+```
+
+#### `context.assert.called(fn[, message])`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+* `fn` {Function} 由测试运行器的模拟 API 创建的模拟函数。
+* `message` {string} 可选的错误消息。
+
+断言模拟函数 `fn` 至少被调用过一次。
+
+```js
+test('mock was called', (t) => {
+  const fn = t.mock.fn();
+  fn();
+  t.assert.called(fn);
+});
+```
+
 #### `context.assert.fileSnapshot(value, path[, options])`
 
 <!-- YAML
@@ -3801,6 +3912,47 @@ test('使用默认序列化的快照测试', (t) => {
 * 测试运行器不执行额外的转义。
 
 这些差异使得快照文件能够更好地支持诸如语法高亮之类的功能。
+
+#### `context.assert.lastCalledWith(fn[, ...args])`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+* `fn` {Function} 由测试运行器的模拟 API 创建的模拟函数。
+* `...args` {any} 预期参数。
+
+断言最近一次调用模拟函数 `fn` 时收到的参数与 `args` 深度严格相等，采用与 [`assert.deepStrictEqual()`][] 相同的比较方式。
+
+```js
+test('mock was last called with arguments', (t) => {
+  const fn = t.mock.fn();
+  fn(1);
+  fn(2);
+  t.assert.lastCalledWith(fn, 2);
+});
+```
+
+#### `context.assert.nthCalledWith(fn, n[, ...args])`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+* `fn` {Function} 由测试运行器的模拟 API 创建的模拟函数。
+* `n` {integer} 要检查的调用索引，从 1 开始。
+* `...args` {any} 预期参数。
+
+断言模拟函数 `fn` 第 `n` 次调用收到的参数与 `args` 深度严格相等，采用与 [`assert.deepStrictEqual()`][] 相同的比较方式。`n` 从 `1` 开始，因此 `t.assert.nthCalledWith(fn, 1)` 检查的是 `fn.mock.calls[0]`。
+
+```js
+test('mock was called with arguments on the second call', (t) => {
+  const fn = t.mock.fn();
+  fn(1);
+  fn(2);
+  t.assert.nthCalledWith(fn, 2, 2);
+});
+```
 
 #### `context.assert.snapshot(value[, options])`
 
@@ -3958,7 +4110,7 @@ added:
 
 ```mjs
 import { test } from 'node:test';
-import { process } from 'node:process';
+import process from 'node:process';
 
 test('数据库操作', async (t) => {
   // 可通过 context 获取 Worker ID
@@ -4279,6 +4431,28 @@ added:
 
 套件的尝试次数。该值从零开始，因此第一次尝试是 `0`，第二次尝试是 `1`，依此类推。此属性与 `--test-rerun-failures` 选项结合使用很有用，可确定当前运行的尝试次数。
 
+### `context.tags`
+
+<!-- YAML
+added: v27.0.0-alpha.0.2.0
+-->
+
+> 稳定性：1.0 - 早期开发
+
+* 类型：{string\[]}
+
+冻结的数组，按声明顺序包含套件展平后的小写标签，包括从祖先套件继承的标签。当套件没有标签时为空。请参阅[测试标签][Test tags]。
+
+### `context.workerId`
+
+<!-- YAML
+added: v27.0.0-alpha.0.2.0
+-->
+
+* 类型：{number|undefined}
+
+运行当前测试文件的 Worker 的唯一标识符。此值派生自 `NODE_TEST_WORKER_ID` 环境变量，未在测试上下文中运行时为 `undefined`。
+
 ### `context.diagnostic(message)`
 
 <!-- YAML
@@ -4343,6 +4517,7 @@ test.describe('my suite', (suite) => {
 [`--test-concurrency`]: cli.md#--test-concurrency
 [`--test-coverage-exclude`]: cli.md#--test-coverage-exclude
 [`--test-coverage-include`]: cli.md#--test-coverage-include
+[`--test-forbid-only`]: cli.md#--test-forbid-only
 [`--test-name-pattern`]: cli.md#--test-name-pattern
 [`--test-only`]: cli.md#--test-only
 [`--test-reporter-destination`]: cli.md#--test-reporter-destination
@@ -4360,6 +4535,7 @@ test.describe('my suite', (suite) => {
 [`SuiteContext`]: #class-suitecontext
 [`TestContext`]: #class-testcontext
 [`TracingChannel`]: diagnostics_channel.md#class-tracingchannel
+[`assert.deepStrictEqual()`]: assert.md#assertdeepstrictequalactual-expected-message
 [`assert.throws`]: assert.md#assertthrowsfn-error-message
 [`context.diagnostic`]: #contextdiagnosticmessage
 [`context.log`]: #contextlogmessage-data
@@ -4374,7 +4550,7 @@ test.describe('my suite', (suite) => {
 [`suite()`]: #suitename-options-fn
 [`test()`]: #testname-options-fn
 [代码覆盖率]: #collecting-code-coverage
-[配置文件]: cli.md#--experimental-config-filepath---experimental-config-file
+[configuration files]: cli.md#--config-filepath---config-file
 [describe 选项]: #describename-options-fn
 [it 选项]: #testname-options-fn
 [模块自定义钩子]: module.md#customization-hooks
@@ -4384,3 +4560,9 @@ test.describe('my suite', (suite) => {
 [套件选项]: #suitename-options-fn
 [测试报告器]: #test-reporters
 [测试运行器执行模型]: #test-runner-execution-model
+[describe options]: #describename-options-fn
+[it options]: #testname-options-fn
+[module customization hooks]: module.md#customization-hooks
+[suite options]: #suitename-options-fn
+[Test tags]: #test-tags
+[配置文件]: cli.md#--config-filepath---config-file

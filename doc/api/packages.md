@@ -541,6 +541,7 @@ Node.js 实现了以下条件，按条件应定义的从最具体到最不具体
 * `"import"` - 当包通过 `import` 或 `import()` 加载，或通过 ECMAScript 模块加载器的任何顶级导入或解析操作加载时匹配。适用于目标文件的模块格式。_始终与 `"require"` 互斥。_
 * `"require"` - 当包通过 `require()` 加载时匹配。引用的文件应该可用 `require()` 加载，尽管条件匹配不管目标文件的模块格式。预期格式包括 CommonJS、JSON、原生插件和 ES 模块。_始终与 `"import"` 互斥。_
 * `"module-sync"` - 无论包是通过 `import`、`import()` 还是 `require()` 加载都匹配。格式预期为不包含其模块图中顶级等待的 ES 模块 - 如果包含，当模块被 `require()` 时将抛出 `ERR_REQUIRE_ASYNC_MODULE`。
+* `"worker"` - 匹配在 [Web Worker][] 线程中加载的包，包括 Worker 的入口点及其所有依赖项，以及 `import()`、`require()` 和 `import.meta.resolve()`。不适用于通过 [`node:worker_threads`][] 创建的线程，包括在 Web Worker 中创建的此类线程。
 * `"default"` - 始终匹配的通用回退。可以是 CommonJS 或 ES 模块文件。_此条件应始终放在最后。_
 
 在 [`"exports"`][] 对象内，键顺序很重要。在条件匹配期间，较早的条目具有较高优先级并优先于较后的条目。_一般规则是条件在对象顺序中应从最具体到最不具体_。
@@ -586,6 +587,31 @@ Node.js 实现了以下条件，按条件应定义的从最具体到最不具体
 ```
 
 条件会继续按顺序匹配，就像平面条件一样。如果嵌套条件没有任何映射，它将继续检查父条件的剩余条件。这样，嵌套条件的行为类似于嵌套的 JavaScript `if` 语句。
+
+<a id="target-fallback-arrays"></a>
+
+### 目标回退数组
+
+在 [`"exports"`][] 或 [`"imports"`][] 字段中，任何接受单个目标的位置也可以使用目标数组。Node.js 按顺序尝试各项，并使用第一个有效目标。仅在以下情况下跳过当前项并尝试下一项：
+
+* 该项不是有效目标，例如字符串不遵循[导出目标的路径规则][path rules for export targets]，或
+* 该项为条件对象，但其中没有匹配的条件。
+
+回退数组用于兼容性。包可以先列出仅部分环境或未来 Node.js 版本认为有效的目标，再列出所有环境均支持的目标。
+
+Node.js 不检查目标指向的文件是否存在。一旦某一项是有效目标，就会使用该项并忽略余下各项，即使随后因文件缺失而加载失败：
+
+```json
+{
+  "exports": {
+    "./feature": ["./src/feature.js", "./dist/feature.js"]
+  }
+}
+```
+
+这里 `./feature` 始终解析为 `./src/feature.js`。数组无法在文件缺失时回退到另一个文件。
+
+如果数组为空，则不导出此子路径。如果每一项均为无效目标，则抛出最后一项对应的错误。具体行为由[包解析算法][package resolution algorithm]中的 `PACKAGE_TARGET_RESOLVE` 定义。
 
 ### 解析用户条件
 
@@ -898,6 +924,8 @@ added:
 * [`"exports"`][] - 包导出和条件导出。存在时，限制可以从包内加载哪些子模块。
 * [`"imports"`][] - 包导入，供包内部的模块使用。
 
+* [`"private"`][] - 为 `true` 时，标记该包不用于发布。[`--experimental-strip-private-modules`][] 使用此字段来允许对 `node_modules` 下该包中的 TypeScript 文件进行类型剥离。
+
 ### `"name"`
 
 <!-- YAML
@@ -1084,6 +1112,26 @@ imports 字段中的条目必须是以 `#` 开头的字符串。
 
 此字段为当前包定义 [子路径导入][]。
 
+### `"private"`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+* 类型：{boolean}
+
+```json
+{
+  "private": true
+}
+```
+
+`"private"` 字段将包标记为私有，告知 _npm_ 等包管理器不得将其发布到公共注册表。
+默认情况下，Node.js 拒绝从 `node_modules` 内的 TypeScript 文件中剥离类型。启用 [`--experimental-strip-private-modules`][] 后，Node.js 允许对以下文件剥离类型：
+
+* 不在 `node_modules` 目录内的文件。
+* 位于 `node_modules` 中，且所属包设置了 `"private": true` 的文件。仅考虑每个包边界上的 `package.json`，即包根目录中的文件。包根目录直接位于 `node_modules` 下（有作用域的包位于 `node_modules/<@scope>` 下）。忽略嵌套的 `package.json` 文件。
+
 [CommonJS]: modules.md
 [条件导出]: #conditional-exports
 [ES 模块]: esm.md
@@ -1092,21 +1140,25 @@ imports 字段中的条目必须是以 `#` 开头的字符串。
 [运行时键]: https://runtime-keys.proposal.wintercg.org/
 [语法检测]: #syntax-detection
 [TypeScript]: typescript.md
+[Web Worker]: globals.md#class-worker
 [WebAssembly 模块]: esm.md#wasm-modules
 [WinterCG]: https://wintercg.org/
 [`"exports"`]: #exports
 [`"imports"`]: #imports
 [`"main"`]: #main
 [`"name"`]: #name
+[`"private"`]: #private
 [`"type"`]: #type
 [`--conditions` / `-C` 标志]: #resolving-user-conditions
 [`--experimental-addon-modules`]: cli.md#--experimental-addon-modules
 [`--experimental-package-map`]: cli.md#--experimental-package-mappath
+[`--experimental-strip-private-modules`]: cli.md#--experimental-strip-private-modules
 [`--no-addons` 标志]: cli.md#--no-addons
 [`ERR_PACKAGE_MAP_EXTERNAL_FILE`]: errors.md#err_package_map_external_file
 [`ERR_PACKAGE_PATH_NOT_EXPORTED`]: errors.md#err_package_path_not_exported
 [`ERR_UNKNOWN_FILE_EXTENSION`]: errors.md#err_unknown_file_extension
 [`URL`]: url.md#the-whatwg-url-api
+[`node:worker_threads`]: worker_threads.md
 [`package.json`]: #nodejs-packagejson-field-definitions
 [自定义钩子]: module.md#customization-hooks
 [入口点]: #package-entry-points
@@ -1114,7 +1166,9 @@ imports 字段中的条目必须是以 `#` 开头的字符串。
 [导入映射]: https://github.com/WICG/import-maps
 [从 CommonJS 模块加载 ECMAScript 模块]: modules.md#loading-ecmascript-modules-using-require
 [merve]: https://github.com/anonrig/merve
+[package resolution algorithm]: esm.md#resolution-algorithm-specification
 [包文件夹映射]: https://github.com/WICG/import-maps#packages-via-trailing-slashes
+[path rules for export targets]: #path-rules-and-validation-for-export-targets
 [解析算法伪代码]: modules.md#all-together
 [使用包名自引用]: #self-referencing-a-package-using-its-name
 [子路径导出]: #subpath-exports
@@ -1122,3 +1176,5 @@ imports 字段中的条目必须是以 `#` 开头的字符串。
 [双重 CommonJS/ES 模块包部分]: #dual-commonjses-module-packages
 [完整的说明符路径]: esm.md#mandatory-file-extensions
 [包示例仓库]: https://github.com/nodejs/package-examples
+[ES module]: esm.md
+[Runtime Keys]: https://runtime-keys.proposal.wintercg.org/

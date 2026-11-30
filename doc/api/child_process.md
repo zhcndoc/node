@@ -163,7 +163,7 @@ exec('echo "The \\$HOME variable is $HOME"');
 
 **切勿将未清理的用户输入传递给此函数。任何包含 shell 元字符的输入都可能被用于触发任意命令执行。**
 
-如果提供了 `callback` 函数，它将使用参数 `(error, stdout, stderr)` 调用。成功时，`error` 将为 `null`。出错时，`error` 将是 [`Error`][] 的实例。`error.code` 属性将是进程的退出码。按照惯例，任何非 `0` 的退出码都表示错误。`error.signal` 将是终止进程的信号。
+如果提供了 `callback` 函数，会用参数 `(error, stdout, stderr)` 调用它。成功时，`error` 为 `null`。出错时，`error` 为 [`Error`][] 的实例。`error.code` 属性为进程退出码。按惯例，任何非 `0` 的退出码都表示出错。`error.signal` 是终止进程的信号。如果因 `timeout` 选项指定的时间已到而终止进程，`error.timedOut` 为 `true`。
 
 传递给回调的 `stdout` 和 `stderr` 参数将包含子进程的 stdout 和 stderr 输出。默认情况下，Node.js 会将输出解码为 UTF-8 并将字符串传递给回调。`encoding` 选项可用于指定用于解码 stdout 和 stderr 输出的字符编码。如果 `encoding` 为 `'buffer'` 或无法识别的字符编码，则会将 `Buffer` 对象传递给回调。
 
@@ -284,7 +284,7 @@ changes:
   * `gid` {number} 设置进程的组身份（参见 setgid(2)）。
   * `windowsHide` {boolean} 隐藏 Windows 系统上通常创建的子进程控制台窗口。**默认值：** `false`。
   * `windowsVerbatimArguments` {boolean} 在 Windows 上不对参数进行引号或转义。在 Unix 上忽略。**默认值：** `false`。
-  * `shell` {boolean|string} 如果为 `true`，则在 shell 内部运行 `command`。在 Unix 上使用 `'/bin/sh'`，在 Windows 上使用 `process.env.ComSpec`。可以将不同的 shell 指定为字符串。参见 [Shell 要求][] 和 [默认 Windows shell][]。**默认值：** `false`（无 shell）。
+  * `shell` {boolean|string} 如为 `true`，则在 shell 中运行 `file`。在 Unix 上使用 `'/bin/sh'`，在 Windows 上使用 `process.env.ComSpec`。可通过字符串指定其他 shell。请参阅 [Shell 要求][Shell requirements]和 [Windows 默认 shell][Default Windows shell]。**默认值：** `false`（不使用 shell）。
   * `signal` {AbortSignal} 允许使用 AbortSignal 中止子进程。
 * `callback` {Function} 进程终止时带着输出调用。
   * `error` {Error}
@@ -296,7 +296,7 @@ changes:
 
 > 将 `signal` 选项用作资源清理机制来销毁长时间运行的子进程已弃用。`signal` 选项仍适用于取消操作、外部传播的中止以及超时。参见 [DEP0209](deprecations.md#dep0209-using-abortsignal-to-dispose-of-resources)。
 
-支持与 [`child_process.exec()`][] 相同的选项。由于不会生成 shell，因此不支持 I/O 重定向和文件通配等行为。
+支持与 [`child_process.exec()`][] 相同的选项。如果未启动 shell，则不支持 I/O 重定向和文件通配符匹配等行为。
 
 ```cjs
 const { execFile } = require('node:child_process');
@@ -923,7 +923,7 @@ changes:
   * `maxBuffer` {number} stdout 或 stderr 允许的最大数据量（以字节为单位）。如果超出此值，子进程将被终止。参见 [`maxBuffer` 和 Unicode][] 中的注意事项。**默认值：** `1024 * 1024`。
   * `encoding` {string} 所有 stdio 输入和输出使用的编码。**默认值：** `'buffer'`。
   * `windowsHide` {boolean} 隐藏通常会在 Windows 系统上创建的子进程控制台窗口。**默认值：** `false`。
-  * `shell` {boolean|string} 如果为 `true`，则在 shell 内运行 `command`。Unix 上使用 `'/bin/sh'`，Windows 上使用 `process.env.ComSpec`。可以用字符串指定不同的 shell。参见 [Shell 要求][] 和 [Windows 默认 shell][]。**默认值：** `false`（不使用 shell）。
+  * `shell` {boolean|string} 如为 `true`，则在 shell 中运行 `file`。在 Unix 上使用 `'/bin/sh'`，在 Windows 上使用 `process.env.ComSpec`。可通过字符串指定其他 shell。请参阅 [Shell 要求][Shell requirements]和 [Windows 默认 shell][Default Windows shell]。**默认值：** `false`（不使用 shell）。
 * 返回值：{Buffer|string|null} 如果 `stdio` 为 `'pipe'`，则为命令的 stdout；否则为 null。
 
 `child_process.execFileSync()` 方法通常与
@@ -1490,7 +1490,9 @@ subprocess.ref();
 <!-- YAML
 added: v0.5.9
 changes:
-  - version: v26.10.0
+  - version:
+    - v26.10.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/64725
     description: '`net.BoundSocket` 实例现在可以发送。'
   - version: v5.8.0
@@ -1836,6 +1838,26 @@ subprocess.stdout.on('data', (data) => {
 
 如果无法成功生成子进程，`subprocess.stdout` 属性可以是 `null` 或 `undefined`。
 
+### `subprocess.timedOut`
+
+<!-- YAML
+added: v27.0.0-alpha.0.1.0
+-->
+
+* 类型：{boolean} 因 `timeout` 选项指定的时间已到而终止子进程时，设为 `true`。
+
+`subprocess.timedOut` 属性表明 [`child_process.spawn()`][]、[`child_process.exec()`][]、[`child_process.execFile()`][] 或 [`child_process.fork()`][] 的 `timeout` 选项是否到期，并因此向子进程发送了 `killSignal`。与 [`subprocess.killed`][] 一样，此属性不表明子进程已经退出。
+
+```js
+const { spawn } = require('node:child_process');
+
+const subprocess = spawn('sleep', ['10'], { timeout: 100 });
+
+subprocess.on('exit', (code, signal) => {
+  console.log(subprocess.timedOut); // true
+});
+```
+
 ### `subprocess.unref()`
 
 <!-- YAML
@@ -1926,6 +1948,7 @@ added:
 [`subprocess.disconnect()`]: #subprocessdisconnect
 [`subprocess.exitCode`]: #subprocessexitcode
 [`subprocess.kill()`]: #subprocesskillsignal
+[`subprocess.killed`]: #subprocesskilled
 [`subprocess.send()`]: #subprocesssendmessage-sendhandle-options-callback
 [`subprocess.signalCode`]: #subprocesssignalcode
 [`subprocess.stderr`]: #subprocessstderr
@@ -1936,3 +1959,5 @@ added:
 [`util.promisify()`]: util.md#utilpromisifyoriginal
 [同步对应方法]: #synchronous-process-creation
 [v8.serdes]: v8.md#serialization-api
+[Default Windows shell]: #default-windows-shell
+[Shell requirements]: #shell-requirements

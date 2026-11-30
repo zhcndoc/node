@@ -736,6 +736,8 @@ console.log(myPattern.test('https://nodejs.org/docs/latest/api/dns.html'));
 // 打印：true
 ```
 
+要查找多个模式中哪个与 URL 匹配，请参阅 [`URLPatternList`][]。
+
 #### `new URLPattern()`
 
 实例化一个新的空 `URLPattern` 对象。
@@ -824,6 +826,154 @@ console.log(myPattern.exec('https://nodejs.org/docs/latest/api/dns.html'));
 const myPattern = new URLPattern('https://nodejs.org/docs/latest/api/*.html');
 console.log(myPattern.test('https://nodejs.org/docs/latest/api/dns.html'));
 // 打印：true
+```
+
+<a id="class-urlpatternlist"></a>
+
+### 类：`URLPatternList`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> 稳定性：1.0 - 早期开发
+
+`URLPatternList` 将 URL 与一组有序的 {URLPattern} 对象匹配，并报告首个匹配的模式。`URLPatternList` 不是标准 API，目前尚不清楚它是否会成为标准。它实现了 [whatwg/urlpattern#166][] 提议的接口。
+
+结果等同于按列表顺序对每个模式调用 [`urlPattern.exec()`][]，并保留首个非 `null` 结果。`URLPatternList` 每次调用只处理一次输入，不必为每个模式重复处理，并使用模式的路径名索引跳过不可能匹配的模式。
+
+```mjs
+import { URLPattern, URLPatternList } from 'node:url';
+
+const patterns = [
+  new URLPattern('https://example.com/'),
+  new URLPattern('https://example.com/about'),
+  new URLPattern('https://example.com/blog/:slug'),
+];
+const list = new URLPatternList(patterns);
+
+const result = list.exec('https://example.com/blog/hello');
+console.log(patterns.indexOf(result.pattern));
+// Prints: 2
+console.log(result.pathname.groups.slug);
+// Prints: hello
+
+console.log(list.test('https://example.com/contact'));
+// Prints: false
+```
+
+```cjs
+const { URLPattern, URLPatternList } = require('node:url');
+
+const patterns = [
+  new URLPattern('https://example.com/'),
+  new URLPattern('https://example.com/about'),
+  new URLPattern('https://example.com/blog/:slug'),
+];
+const list = new URLPatternList(patterns);
+
+const result = list.exec('https://example.com/blog/hello');
+console.log(patterns.indexOf(result.pattern));
+// Prints: 2
+console.log(result.pathname.groups.slug);
+// Prints: hello
+
+console.log(list.test('https://example.com/contact'));
+// Prints: false
+```
+
+若要为每个模式关联路由处理程序等数据，请将数据保存在以 `URLPattern` 为键的 {Map} 中，并通过 `result.pattern` 查找。
+
+#### `new URLPatternList(patterns)`
+
+* `patterns` {Iterable} 要匹配的 {URLPattern} 对象，按匹配顺序排列。
+
+按迭代顺序从 `patterns` 中的值创建 `URLPatternList`。之后对 `patterns` 的更改不影响该列表。
+
+各值必须是 `URLPattern` 对象。不接受模式字符串、`URLPatternInit` 对象或 `ignoreCase` 等选项，请改为将它们传给 {URLPattern} 构造函数。每个模式保留各自的选项，因此列表中可以混用区分大小写和不区分大小写的模式。
+
+如果 `patterns` 不可迭代、为空、其中任一值并非 `URLPattern`，或同一个 `URLPattern` 对象出现多次，则抛出 `TypeError`。
+
+#### `urlPatternList.exec([input[, baseURL]])`
+
+* `input` {string|Object} URL 字符串或包含 URL 各组成部分的对象，与 [`urlPattern.exec()`][] 接受的值相同。**默认值：** `{}`。
+* `baseURL` {string} 在 `input` 为相对 URL 字符串时，用于解析它的基准 URL 字符串。
+* 返回：{Object|null}
+
+按列表顺序将 `input` 与各模式匹配。如果没有模式匹配，则返回 `null`，包括 `input` 或 `baseURL` 不是有效 URL 的情况。否则返回首个匹配模式的 [`urlPattern.exec()`][] 结果，并额外提供 `pattern` 属性，其中保存该 `URLPattern`。
+
+如果传入了 `baseURL`，但 `input` 不是字符串，则抛出 `TypeError`。
+
+以首个匹配的模式为准，即使后续模式更具体：
+
+```mjs
+import { URLPattern, URLPatternList } from 'node:url';
+
+const me = new URLPattern({ pathname: '/users/me' });
+const user = new URLPattern({ pathname: '/users/:id' });
+
+console.log(new URLPatternList([user, me]).exec({ pathname: '/users/me' })
+  .pattern === user);
+// Prints: true
+console.log(new URLPatternList([me, user]).exec({ pathname: '/users/me' })
+  .pattern === me);
+// Prints: true
+```
+
+```cjs
+const { URLPattern, URLPatternList } = require('node:url');
+
+const me = new URLPattern({ pathname: '/users/me' });
+const user = new URLPattern({ pathname: '/users/:id' });
+
+console.log(new URLPatternList([user, me]).exec({ pathname: '/users/me' })
+  .pattern === user);
+// Prints: true
+console.log(new URLPatternList([me, user]).exec({ pathname: '/users/me' })
+  .pattern === me);
+// Prints: true
+```
+
+#### `urlPatternList.test([input[, baseURL]])`
+
+* `input` {string|Object} URL 字符串或包含 URL 各组成部分的对象，与 [`urlPattern.test()`][] 接受的值相同。**默认值：** `{}`。
+* `baseURL` {string} 在 `input` 为相对 URL 字符串时，用于解析它的基准 URL 字符串。
+* 返回：{boolean}
+
+如果列表中任一模式匹配 `input`，则返回 `true`，否则返回 `false`，包括 `input` 或 `baseURL` 不是有效 URL 的情况。
+
+如果传入了 `baseURL`，但 `input` 不是字符串，则抛出 `TypeError`。
+
+```mjs
+import { URLPattern, URLPatternList } from 'node:url';
+
+const list = new URLPatternList([
+  new URLPattern({ pathname: '/about' }),
+  new URLPattern({ pathname: '/blog/:slug' }),
+]);
+
+console.log(list.test('https://example.com/blog/hello'));
+// Prints: true
+console.log(list.test('/about', 'https://example.com'));
+// Prints: true
+console.log(list.test({ pathname: '/contact' }));
+// Prints: false
+```
+
+```cjs
+const { URLPattern, URLPatternList } = require('node:url');
+
+const list = new URLPatternList([
+  new URLPattern({ pathname: '/about' }),
+  new URLPattern({ pathname: '/blog/:slug' }),
+]);
+
+console.log(list.test('https://example.com/blog/hello'));
+// Prints: true
+console.log(list.test('/about', 'https://example.com'));
+// Prints: true
+console.log(list.test({ pathname: '/contact' }));
+// Prints: false
 ```
 
 ### 类：`URLSearchParams`
@@ -1484,6 +1634,12 @@ added:
   - v15.7.0
   - v14.18.0
 changes:
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67454
+    description: The own enumerable properties of the `url` argument are now
+                 only carried over when `url` is a WHATWG `URL` instance created
+                 by this realm's `URL` constructor, rather than for any
+                 duck-typed object.
   - version:
     - v19.9.0
     - v18.17.0
@@ -1508,6 +1664,8 @@ changes:
     Authorization 头。
 
 此实用函数将 URL 对象转换为 [`http.request()`][] 和 [`https.request()`][] API 预期的普通选项对象。
+
+如果 `url` 是由当前 realm 的 `URL` 构造函数创建的 WHATWG `URL` 实例，返回对象也会包含其所有自有可枚举属性。这样可以通过 `url.headers = { 'X-Foo': 'bar' }` 等方式在 `URL` 对象上添加额外的请求选项。仅具有与 `URL` 相同结构的对象（`http.request()` 中鸭子类型的 `isURL()` 检查会接受这类对象）**不会**按此方式处理，因此无法借此将 `socketPath` 等连接或传输选项带入请求。
 
 ```mjs
 import { urlToHttpOptions } from 'node:url';
@@ -1961,6 +2119,7 @@ console.log(myURL.origin);
 [`Error`]: errors.md#class-error
 [`JSON.stringify()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify
 [`TypeError`]: errors.md#class-typeerror
+[`URLPatternList`]: #class-urlpatternlist
 [`URLSearchParams`]: #class-urlsearchparams
 [`array.toString()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/toString
 [`http.request()`]: http.md#httprequestoptions-callback
@@ -1976,6 +2135,8 @@ console.log(myURL.origin);
 [`url.search`]: #urlsearch
 [`url.toJSON()`]: #urltojson
 [`url.toString()`]: #urltostring
+[`urlPattern.exec()`]: #urlpatternexecinput-baseurl
+[`urlPattern.test()`]: #urlpatterntestinput-baseurl
 [`urlSearchParams.entries()`]: #urlsearchparamsentries
 [`urlSearchParamsSymbol.iterator()`]: #urlsearchparamssymboliterator
 [转换为字符串]: https://tc39.es/ecma262/#sec-tostring
@@ -1984,3 +2145,4 @@ console.log(myURL.origin);
 [遗留 `urlObject`]: #legacy-urlobject
 [百分号编码]: #percent-encoding-in-urls
 [稳定排序算法]: https://en.wikipedia.org/wiki/Sorting_algorithm#Stability
+[whatwg/urlpattern#166]: https://github.com/whatwg/urlpattern/pull/166

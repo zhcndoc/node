@@ -759,6 +759,8 @@ const stream = zlib.createZstdCompress({
 该值必须是非负安全整数。如果大小在输入结束时不匹配，
 压缩将失败，并返回代码 `ZSTD_error_srcSize_wrong`。
 
+[`zlib.zstdCompress()`][] 默认将 `opts.pledgedSrcSize` 设为输入的字节长度。
+
 #### 解压器选项
 
 这些高级选项可用于控制解压：
@@ -810,8 +812,7 @@ changes:
 * `dictionary` {Buffer|TypedArray|DataView|ArrayBuffer}（仅 deflate/inflate，
   默认为空字典）
 * `info` {boolean}（如果为 `true`，则返回一个包含 `buffer` 和 `engine` 的对象。）
-* `maxOutputLength` {integer} 使用
-  [便捷方法][] 时限制输出大小。**默认值:** [`buffer.kMaxLength`][]
+* `maxOutputLength` {integer} 使用[便捷方法][convenience methods]时限制输出大小。对于通过 `zlib.create*Decompress()` 创建的流式实例，此选项限制每个数据块的内部缓冲区增长，不限制流的累计输出。**默认值：** [`buffer.kMaxLength`][]
 * `rejectGarbageAfterEnd` {boolean} 如果为 `true`，则在压缩流结束后检测到尾随输入时，解压将失败。这
   包括不可读字节，以及在解压 gzip 时，紧随第一个成员之后的其他 gzip 成员。**默认值:** `false`
 
@@ -842,8 +843,7 @@ changes:
 * `finishFlush` {integer} **默认值：** `zlib.constants.BROTLI_OPERATION_FINISH`
 * `chunkSize` {integer} **默认值：** `16 * 1024`
 * `params` {Object} 包含已索引 [Brotli 参数][] 的键值对象。
-* `maxOutputLength` {integer} 在使用
-  [便捷方法][] 时限制输出大小。**默认值：** [`buffer.kMaxLength`][]
+* `maxOutputLength` {integer} 使用[便捷方法][convenience methods]时限制输出大小。对于通过 `zlib.create*Decompress()` 创建的流式实例，此选项限制每个数据块的内部缓冲区增长，不限制流的累计输出。**默认值：** [`buffer.kMaxLength`][]
 * `info` {boolean} 如果为 `true`，则返回一个包含 `buffer` 和 `engine` 的对象。**默认值：** `false`
 * `rejectGarbageAfterEnd` {boolean} 如果为 `true`，则当第一个完整压缩流之后输入仍有剩余时，解压会失败。**默认值：** `false`
 
@@ -1389,7 +1389,7 @@ added: v26.8.0
 
 由于流式处理是处理任意大型成员时限制内存使用的方式，因此它**不受** [`zlib.getMaxZipContentSize()`][] 限制，这一点不同于 [`zipEntry.content()`][]——该默认值用于防止单次大型分配，而流式处理不会进行此类分配。输出仍会根据声明的未压缩大小按块进行限制；传入 `maxSize` 可设置一个明确的上限。
 
-对于以无压缩方式存储的内存中条目，生成的块是条目所保留内容的零拷贝视图（参见 [`zipEntry.rawContent`][]）；请勿修改它们。
+对于未压缩存储在内存中的条目，产出的数据块是条目所保留内容的零拷贝视图，请勿修改它们。
 
 生成的块在迭代器完成之前都是**暂定的**。CRC-32 验证（以及最终的声明大小检查）只有在读取完每个字节后才能执行，因此损坏或截断的条目会在最后一个块之后由迭代器抛出异常来报告，而不是在第一个块之前报告。每个块仍受到限制，因此总大小不会超过声明的大小或 `maxSize`，但如果消费者不得处理未经验证的字节，则应先将它们缓冲起来（或使用 [`zipEntry.content()`][]，该方法会在返回任何内容之前完成验证），而不是在块到达时立即处理。
 
@@ -1502,18 +1502,42 @@ added: v26.8.0
 
 条目的原始名称字节，在进行任何字符解码之前的内容。当归档中的名称采用 UTF-8 或 CP437 以外的编码，且调用方希望自行对其进行解码时，此属性非常有用。
 
-### `zipEntry.rawContent`
+### `zipEntry.rawContent([options])`
 
 <!-- YAML
 added: v26.8.0
 -->
 
-* 类型：{Buffer|null}
+* `options` {Object}
+  * `maxSize` {number} 如果压缩后的字节数超过此值，则在任何分配之前拒绝该内容。**默认值：** [`zlib.getMaxZipContentSize()`][]。
+* 返回：{Promise} 兑现值为包含条目原始内容的 {Buffer}，即归档中存储的字节。如果 [`zipEntry.compressed`][] 为 `true`，这些字节仍处于压缩状态。该缓冲区是独立副本，与归档或创建该条目的数据均不共享内存。
 
-条目在内存中保存时的原始内容（如果适用，仍为压缩状态）；如果没有可供公开的内存缓冲区，则为
-`null`——例如，对于使用 [`zlib.ZipEntry.createStream()`][] 创建的条目，或由
-[`zipFile.get()`][] 返回的文件支持条目，其字节数据会按需从磁盘读取，而不是保留在内存中。使用
-[`zipEntry.content()`][] 或 [`zipEntry.contentIterator()`][] 来读取文件支持条目。
+不会解压内容，也不会使用 [`zipEntry.crc32`][] 校验。该校验值对应的是未压缩的字节。
+
+如果条目压缩后的大小超过 `maxSize`，则抛出 [`ERR_ZIP_ENTRY_TOO_LARGE`][] 错误。如果流式条目（[`zlib.ZipEntry.createStream()`][]）的内容尚不可用，则抛出 [`ERR_INVALID_STATE`][] 错误。
+
+### `zipEntry.rawContentSync([options])`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+* `options` {Object} 请参阅 [`zipEntry.rawContent()`][]。
+* 返回：{Buffer} 条目的原始内容。
+
+[`zipEntry.rawContent()`][] 的同步版本。
+
+### `zipEntry.rawContentIterator([options])`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+* `options` {Object}
+  * `maxSize` {number} 如果压缩后的字节数超过此值，则在任何读取之前拒绝该内容。**默认值：** 无限制。
+* 返回：{AsyncIterator}，产出包含条目原始内容的 {Buffer} 数据块。
+
+与 [`zipEntry.rawContent()`][] 不同，此方法不会将整个条目缓存在内存中。对于以文件为后备存储的条目（由 [`zipFile.get()`][] 返回的条目），消费迭代器时从磁盘读取字节，不保留数据。只有在其 `ZipFile` 打开时，条目才有效。对于内存中的条目，产出的数据块是条目所保留内容的零拷贝视图，请勿修改它们。
 
 ### `zipEntry.size`
 
@@ -1949,7 +1973,7 @@ added: v0.11.4
 <!-- YAML
 added: v0.7.0
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/66157
     description: Brotli streams preserve parameters and dictionary on reset.
 -->
@@ -1997,7 +2021,7 @@ changes:
 * `chunkSize` {integer} **默认值：** `16 * 1024`
 * `params` {Object} 包含带索引的 [Zstd 参数][] 的键值对象。
 * `pledgedSrcSize` {number} 预期的未压缩输入总大小。它必须是非负安全整数，并且必须与压缩完成时的输入大小一致。仅适用于 Zstd 压缩器。
-* `maxOutputLength` {integer} 使用[便捷方法][]时限制输出大小。**默认值：** [`buffer.kMaxLength`][]
+* `maxOutputLength` {integer} 使用[便捷方法][convenience methods]时限制输出大小。对于通过 `zlib.create*Decompress()` 创建的流式实例，此选项限制每个数据块的内部缓冲区增长，不限制流的累计输出。**默认值：** [`buffer.kMaxLength`][]
 * `info` {boolean} 如果为 `true`，则返回包含 `buffer` 和 `engine` 的对象。**默认值：** `false`
 * `dictionary` {Buffer|TypedArray|DataView|ArrayBuffer} 可选字典，用于在压缩或解压缩与字典具有相同常见模式的数据时提高压缩效率。
 * `rejectGarbageAfterEnd` {boolean} 如果为 `true`，则在完整的 Zstd 帧序列之后仍有输入时，解压缩会失败。**默认值：** `false`
@@ -2089,6 +2113,38 @@ crc = zlib.crc32('world', crc);  // 4192936109
 
 crc = zlib.crc32(Buffer.from('hello', 'utf16le'));  // 1427272415
 crc = zlib.crc32(Buffer.from('world', 'utf16le'), crc);  // 4150509955
+```
+
+## `zlib.crc32c(data[, value])`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+* `data` {字符串|Buffer|TypedArray|DataView} 当 `data` 是字符串时，它将在用于计算之前被编码为 UTF-8。
+* `value` {整数} 可选的起始值。它必须是 32 位无符号整数。**默认：** `0`
+* 返回：{整数} 一个包含校验和的 32 位无符号整数。
+
+使用 Castagnoli 多项式（CRC-32C，[RFC 3720][] 第 12.1 节）计算 `data` 的 32 位[循环冗余校验][Cyclic Redundancy Check]值。如果指定 `value`，则将它用作校验和的初始值，否则使用 0。与 [`zlib.crc32()`][] 一样，将上次调用的结果作为 `value` 传入即可继续计算校验和。
+
+CRC-32C 与 [`zlib.crc32()`][] 计算的 CRC-32 是不同的校验和，对同一输入会产生不同的结果。iSCSI、SCTP、ext4、Btrfs 和 Snappy 帧格式等协议和格式使用 CRC-32C，其错误检测能力优于 CRC-32。
+
+CRC 算法旨在计算校验和并检测数据传输中的错误。它不适用于加密身份验证。
+
+字符串使用 UTF-8 编码，与 [`zlib.crc32()`][] 相同。
+
+```mjs
+import zlib from 'node:zlib';
+
+let crc = zlib.crc32c('hello');  // 2591144780
+crc = zlib.crc32c('world', crc);  // 1456190592
+```
+
+```cjs
+const zlib = require('node:zlib');
+
+let crc = zlib.crc32c('hello');  // 2591144780
+crc = zlib.crc32c('world', crc);  // 1456190592
 ```
 
 ## `zlib.createBrotliCompress([options])`
@@ -2394,6 +2450,71 @@ ZIP 归档 API 仍处于实验阶段。首次使用其中的任何部分（包�
 所有这些方法接受一个 {Buffer}、{TypedArray}、{DataView}、{ArrayBuffer} 或字符串作为第一个参数，一个可选的第二个参数用于向 `zlib` 类提供选项，并将使用 `callback(error, result)` 调用提供的回调。
 
 每个方法都有一个 `*Sync` 对应方法，它接受相同的参数，但不带回调。
+
+与[便捷方法][convenience methods]不同，流式解压器（`zlib.createGunzip()`、`zlib.createBrotliDecompress()`、`zlib.createZstdDecompress()` 及相关类）不会通过 `maxOutputLength` 限制累计输出。要限制整个流的解码字节总数，请在 [`pipeline()`][] 的 [`stream.Transform`][] 阶段统计数据块的长度：
+
+```mjs
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { createGunzip } from 'node:zlib';
+
+function createDecodedByteLimit(maxTotalBytes) {
+  let total = 0;
+  return new Transform({
+    transform(chunk, _encoding, callback) {
+      total += chunk.length;
+      if (total > maxTotalBytes) {
+        const err = new RangeError(
+          `Decoded output exceeded ${maxTotalBytes} bytes`,
+        );
+        callback(err);
+        return;
+      }
+      callback(null, chunk);
+    },
+  });
+}
+
+await pipeline(
+  source,
+  createGunzip(),
+  createDecodedByteLimit(64 * 1024),
+  destination,
+);
+```
+
+```cjs
+const { Transform } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
+const { createGunzip } = require('node:zlib');
+
+function createDecodedByteLimit(maxTotalBytes) {
+  let total = 0;
+  return new Transform({
+    transform(chunk, _encoding, callback) {
+      total += chunk.length;
+      if (total > maxTotalBytes) {
+        const err = new RangeError(
+          `Decoded output exceeded ${maxTotalBytes} bytes`,
+        );
+        callback(err);
+        return;
+      }
+      callback(null, chunk);
+    },
+  });
+}
+
+pipeline(
+  source,
+  createGunzip(),
+  createDecodedByteLimit(64 * 1024),
+  destination,
+).catch((err) => {
+  console.error('An error occurred:', err);
+  process.exitCode = 1;
+});
+```
 
 ### `zlib.brotliCompress(buffer[, options], callback)`
 
@@ -2737,6 +2858,11 @@ changes:
 added:
   - v23.8.0
   - v22.15.0
+changes:
+  - version: v26.11.0
+    pr-url: https://github.com/nodejs/node/pull/66358
+    description: The `pledgedSrcSize` option defaults to the byte length of
+                 `buffer`.
 -->
 
 * `buffer` {Buffer|TypedArray|DataView|ArrayBuffer|string}
@@ -3005,6 +3131,7 @@ added: v25.9.0
 [Brotli 参数]: #brotli-constants
 [循环冗余校验]: https://en.wikipedia.org/wiki/Cyclic_redundancy_check
 [内存使用调优]: #memory-usage-tuning
+[RFC 3720]: https://www.rfc-editor.org/rfc/rfc3720.html
 [RFC 7932]: https://www.rfc-editor.org/rfc/rfc7932.html
 [Streams API]: stream.md
 [Zstd 压缩器选项]: #compressor-options-1
@@ -3048,15 +3175,17 @@ added: v25.9.0
 [`zipBuffer.comment`]: #zipbuffercomment
 [`zipBuffer.toBuffer()`]: #zipbuffertobufferoptions
 [`zipBuffer.toBufferSync()`]: #zipbuffertobuffersyncoptions
+[`zipEntry.compressed`]: #zipentrycompressed
 [`zipEntry.content()`]: #zipentrycontentoptions
 [`zipEntry.contentIterator()`]: #zipentrycontentiteratoroptions
 [`zipEntry.contentSync()`]: #zipentrycontentsyncoptions
+[`zipEntry.crc32`]: #zipentrycrc32
 [`zipEntry.isDirectory`]: #zipentryisdirectory
 [`zipEntry.isSymlink`]: #zipentryissymlink
 [`zipEntry.modified`]: #zipentrymodified
 [`zipEntry.nameBuffer`]: #zipentrynamebuffer
 [`zipEntry.name`]: #zipentryname
-[`zipEntry.rawContent`]: #zipentryrawcontent
+[`zipEntry.rawContent()`]: #zipentryrawcontentoptions
 [`zipFile.add()`]: #zipfileaddfilename-data-options
 [`zipFile.addEntry()`]: #zipfileaddentryentry
 [`zipFile.close()`]: #zipfileclose
@@ -3074,9 +3203,14 @@ added: v25.9.0
 [`zlib.ZipEntry.createSymlink()`]: #static-method-zlibzipentrycreatesymlinkfilename-target-options
 [`zlib.ZipEntry.createSync()`]: #static-method-zlibzipentrycreatesyncfilename-data-options
 [`zlib.ZipFile.open()`]: #static-method-zlibzipfileopenfilename-options
+[`zlib.crc32()`]: #zlibcrc32data-value
 [`zlib.createZipArchive()`]: #zlibcreateziparchiveentries-options
 [`zlib.createZipArchiveSync()`]: #zlibcreateziparchivesyncentries-options
 [`zlib.getMaxZipContentSize()`]: #zlibgetmaxzipcontentsize
+[`zlib.zstdCompress()`]: #zlibzstdcompressbuffer-options-callback
 [便捷方法]: #convenience-methods
 [zlib 文档]: https://zlib.net/manual.html#Constants
 [zlib.createGzip 示例]: #zlib
+[convenience methods]: #convenience-methods
+[Cyclic redundancy check]: https://en.wikipedia.org/wiki/Cyclic_redundancy_check
+[zlib.createGzip example]: #zlib

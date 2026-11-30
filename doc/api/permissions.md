@@ -60,6 +60,8 @@ Error: Access to this API has been restricted
 要允许使用 OpenSSL STORE 加载器（例如，从传递给 [`crypto.createPrivateKey()`][] 的 {URL} 中加载私钥），请使用 [`--allow-openssl-store`][] 标志。
 此标志会向已配置的 OpenSSL STORE 加载器授予广泛权限；这些加载器可能会访问文件、设备、令牌或网络。加载器执行的访问不受 `fs.read`、`fs.write` 或 `net` 权限范围的限制。
 
+除非传入 [`--allow-fs-vfs`][] 标志，否则通过 [`vfs.mount()`][] 挂载[虚拟文件系统][virtual file system]会抛出 `ERR_INVALID_STATE`。已挂载的 VFS 提供文件系统权限未涵盖的路径，因此不受 [`--allow-fs-read`][] 或 [`--allow-fs-write`][] 限制。
+
 #### 运行时 API
 
 通过 [`--permission`][] 或 [`--permission-audit`][] 标志启用权限模型时，
@@ -81,7 +83,8 @@ process.permission.has('fs.read', '/home/rafaelgss/protected-folder'); // false
 
 在运行时撤销权限的 API 调用。此操作是**不可逆**的。
 
-如果不传入 reference，则会撤销整个作用域；如果传入 reference，则只会撤销该特定资源的权限。撤销权限只会影响未来的访问检查。它不会关闭或撤销已经打开的资源的访问权限，例如文件描述符、网络套接字、子进程或工作线程。应用程序负责在不再需要这些资源时关闭或终止它们。
+调用时省略引用会撤销整个作用域。传入引用时，只撤销该资源的权限。引用不得为空字符串或空 `Uint8Array`，否则会抛出 `ERR_INVALID_ARG_VALUE` 错误。
+撤销权限仅影响后续的访问检查，不会关闭文件描述符、网络套接字、子进程或 Worker 线程等已打开的资源，也不会撤销对这些资源的访问。应用程序应在不再需要时关闭或终止这些资源。
 
 您只能撤销明确授予的精确资源。传递给 `drop()` 的 reference 必须与原始授予内容匹配。如果权限是使用通配符（`*`）授予的，则只能通过不传入 reference 调用 `drop()` 来撤销整个作用域。如果授予的是目录（例如 `--allow-fs-read=/my/folder`），则不能撤销其中的单个文件——必须撤销最初授予的同一个目录。
 
@@ -106,7 +109,7 @@ process.permission.drop('child');
 [`--permission-audit`][] 标志会为权限模型启用审计模式。
 在审计模式下，会执行权限检查，但**不会**拒绝访问——不会抛出 `ERR_ACCESS_DENIED` 错误。相反，每次权限违规都会通过 `node:diagnostics_channel` 模块发布，使应用程序能够观察并记录在强制模式下会被拒绝的操作。执行会正常继续。
 
-审计模式有助于在使用 [`--permission`][] 部署之前，发现应用程序所需的权限。它也可以与 [`--allow-fs-read`][]、[`--allow-fs-write`][]、[`--allow-net`][]、[`--allow-env`][]、[`--allow-child-process`][]、[`--allow-worker`][]、[`--allow-addons`][]、[`--allow-wasi`][] 和 [`--allow-ffi`][] 标志组合使用，以审计部分权限，同时授予其他权限。
+审计模式有助于在使用 [`--permission`][] 部署前发现应用程序所需的权限。也可与 [`--allow-fs-read`][]、[`--allow-fs-write`][]、[`--allow-fs-vfs`][]、[`--allow-net`][]、[`--allow-env`][]、[`--allow-child-process`][]、[`--allow-worker`][]、[`--allow-addons`][]、[`--allow-wasi`][]、[`--allow-ffi`][]、[`--allow-inspector`][] 和 [`--allow-openssl-store`][] 标志结合使用，在授予部分权限的同时审计其他权限。
 
 当审计模式下的权限检查失败时，会向与被拒绝作用域相对应的诊断通道发布消息。通道名称如下：
 
@@ -118,12 +121,15 @@ process.permission.drop('child');
 * `node:permission-model:wasi` — WASI
 * `node:permission-model:addon` — 原生插件
 * `node:permission-model:ffi` — FFI
+* `node:permission-model:openssl-store` — OpenSSL STORE 加载器
 * `node:permission-model:env` — 环境变量
 
 每条消息都是一个包含以下属性的对象：
 
 * `permission` {string} 被拒绝的权限作用域名称。
 * `resource` {string} 被拒绝访问的资源（例如文件路径或主机）。
+
+* `drop` {boolean|undefined} 如果消息由 [`permission.drop()`][] 发布而非由权限检查失败触发，则为 `true`。
 
 ```js
 const diagnostics_channel = require('node:diagnostics_channel');
@@ -168,6 +174,8 @@ $ node -r /path/to/custom-require.js --permission index.js
 * `/path/to/custom-require.js` 将包含在允许的文件系统读取列表中。
 * `index.js` 将包含在允许的文件系统读取列表中。
 
+入口点会按命令行传入的路径获得权限，模块加载器不会对该路径进行解析。如果入口点是目录，例如 `node --permission .`，则递归授予目录中所有内容的读取权限。如果省略文件扩展名，例如 `node --permission index`，则不会授予解析后 `index.js` 的读取权限。请传入文件的完整路径，或使用 [`--allow-fs-read`][]，仅授予应用程序所需的权限。
+
 这两个标志的有效参数为：
 
 * `*` - 分别允许所有 `FileSystemRead` 或 `FileSystemWrite` 操作。
@@ -189,7 +197,9 @@ $ node -r /path/to/custom-require.js --permission index.js
 
 当权限模型初始化时，如果指定的目录存在，它将自动添加通配符 (\*)。例如，如果 `/home/test/files` 存在，它将被视为 `/home/test/files/*`。但是，如果目录不存在，则不会添加通配符，访问将限制为 `/home/test/files`。如果要允许访问尚不存在的文件夹，请确保显式包含通配符：`/my-path/folder-do-not-exist/*`。
 
-某些 `node:fs` 操作针对已打开的文件描述符而非路径执行，因此无法与 `--allow-fs-read` 或 `--allow-fs-write` 授权关联。启用权限模型时，这些操作会被禁用并抛出 `ERR_ACCESS_DENIED`，无论文件描述符是通过何种方式获取的。这既适用于顶层的 `node:fs` 函数，也适用于对应的 `FileHandle` 方法，目前包括 `fsync`／`fdatasync`、`fchmod` 和 `fchown`（以及它们的同步版本）。
+部分 `node:fs` 操作使用已打开的文件描述符而非路径，因此无法关联到 `--allow-fs-read` 或 `--allow-fs-write` 授权。启用权限模型时，这些操作会被禁用，并抛出 `ERR_ACCESS_DENIED`，无论描述符如何获取。这既适用于顶层 `node:fs` 函数，也适用于等效的 `FileHandle` 方法，目前包括 `fsync`/`fdatasync`、`fchmod`、`fchown` 和 `futimes`（及其同步版本）。
+
+在[审计模式](#audit-mode)下，这些操作不会被禁用，仍可正常运行。不会为这些操作发布诊断通道消息。
 
 #### 环境变量权限
 
@@ -237,6 +247,8 @@ const databaseUrl = process.env.DATABASE_URL;
 process.permission.drop('env', 'DATABASE_URL');
 ```
 
+不能使用通配符撤销环境变量权限。`process.permission.drop('env', 'APP_*')` 和 `process.permission.drop('env', '*')` 会抛出 `ERR_INVALID_ARG_VALUE`。若要移除所有变量，请撤销整个 `env` 作用域。
+
 强制执行权限模型的进程生成子进程时，子进程会以 `--allow-env=*` 启动：它继承的环境中只包含父进程有权访问的变量。子进程仍可在 Linux 上读取自己的 `/proc/<pid>/environ`，但不能读取任何其他进程的该文件，详见下文。
 
 在审计模式下，不会移除任何变量。对 `--allow-env` 未授权访问的变量进行访问时，会向 `node:permission-model:env` 诊断通道发布消息。
@@ -249,7 +261,7 @@ process.permission.drop('env', 'DATABASE_URL');
 
 #### 配置文件支持
 
-除了在命令行上传递权限标志外，在使用实验性 [`--experimental-config-file`][] 标志时，也可以在 Node.js 配置文件中声明它们。权限选项必须放在 `permission` 顶层对象内。
+除了在命令行传入权限标志，也可以使用 [`--config-file`][] 标志在 Node.js 配置文件中声明这些权限。权限选项必须放在顶级 `permission` 对象中。
 
 示例 `node.config.json`：
 
@@ -271,13 +283,13 @@ process.permission.drop('env', 'DATABASE_URL');
 当配置文件中存在 `permission` 命名空间时，Node.js 会自动启用 `--permission` 标志。运行方式：
 
 ```console
-$ node --experimental-default-config-file app.js
+$ node --config-file app.js
 ```
 
 配置文件（如 [`--env-file`][] 文件中定义的 `NODE_OPTIONS`）可能由正在运行的项目控制，而非由启动 Node.js 的人控制。当命令行或 `NODE_OPTIONS` 环境变量启用权限模型时，这些文件所定义的 `allow-env` 值只能缩小 [`--allow-env`][] 授予的访问范围，而不能扩大：
 
 ```console
-$ node --permission --allow-env=APP_* --experimental-config-file=node.config.json app.js
+$ node --permission --allow-env=APP_* --config-file=node.config.json app.js
 ```
 
 如果 `node.config.json` 中包含 `"allow-env": ["*"]`，则只会保留以 `APP_` 开头的变量。如果包含 `"allow-env": ["APP_DATABASE_URL", "OTHER"]`，则只会保留 `APP_DATABASE_URL`。
@@ -328,10 +340,11 @@ npx --node-options="--permission" package-name
   * WASI
   * FFI
   * OpenSSL STORE 加载器
+  * 挂载虚拟文件系统
 * 权限模型会在 Node.js 环境设置完成后初始化。不过，某些标志（例如 `--env-file` 或 `--openssl-config`）会在环境初始化前读取文件。因此，这些标志不受权限模型规则约束。通过 `v8.setFlagsFromString` 在运行时设置的 V8 标志也同样如此。
 * Node.js 自身在由操作员标志选定的位置创建、写入或读取的文件，可能不会始终受到权限模型检查，特别是在该标志接受会展开为多个路径的模板或模式时。例如，即使展开后的路径不在 `--allow-fs-write` 的授权范围内，`--trace-event-file-pattern`（`${rotation}`）轮换生成的跟踪文件仍可能被写入。由于位置由操作员选择，此类疏漏被视为常规 bug，而非漏洞。请通过常规问题跟踪器报告。
-* 启用权限模型时，无法在运行时请求 OpenSSL 引擎，这会影响内置的 crypto、https 和 tls 模块。
 * 启用权限模型时，无法加载运行时可加载扩展，这会影响 sqlite 模块。
+* 启用权限模型时，SQLite 的 [URI 文件名][URI filenames]会被禁用。`node:sqlite` 模块拒绝 {URL} 对象和以 `file:` 开头的路径，`ATTACH DATABASE` 将此类名称视为普通文件路径。
 * 通过 `node:fs` 模块使用已有的文件描述符会绕过权限模型。
 
 #### `process._debugProcess()` 和跨进程 Inspector 激活
@@ -357,16 +370,20 @@ npx --node-options="--permission" package-name
 * 符号链接将被跟随，即使指向未授予访问权限的路径位置。相对符号链接可能允许访问任意文件和目录。当启用权限模型启动应用程序时，必须确保授予访问权限的路径不包含相对符号链接。
 
 [安全策略]: https://github.com/nodejs/node/blob/main/SECURITY.md
+[URI filenames]: https://www.sqlite.org/uri.html
 [`--allow-addons`]: cli.md#--allow-addons
 [`--allow-child-process`]: cli.md#--allow-child-process
 [`--allow-env`]: cli.md#--allow-env
 [`--allow-ffi`]: cli.md#--allow-ffi
 [`--allow-fs-read`]: cli.md#--allow-fs-read
+[`--allow-fs-vfs`]: cli.md#--allow-fs-vfs
 [`--allow-fs-write`]: cli.md#--allow-fs-write
+[`--allow-inspector`]: cli.md#--allow-inspector
 [`--allow-net`]: cli.md#--allow-net
 [`--allow-openssl-store`]: cli.md#--allow-openssl-store
 [`--allow-wasi`]: cli.md#--allow-wasi
 [`--allow-worker`]: cli.md#--allow-worker
+[`--config-file`]: cli.md#--config-filepath---config-file
 [`--env-file-if-exists`]: cli.md#--env-file-if-existsfile
 [`--env-file`]: cli.md#--env-filefile
 [`--permission-audit`]: cli.md#--permission-audit
@@ -377,3 +394,5 @@ npx --node-options="--permission" package-name
 [`permission.drop()`]: process.md#processpermissiondropscope-reference
 [`permission.has()`]: process.md#processpermissionhasscope-reference
 [`process.loadEnvFile()`]: process.md#processloadenvfilepath
+[`vfs.mount()`]: vfs.md#vfsmount
+[virtual file system]: vfs.md

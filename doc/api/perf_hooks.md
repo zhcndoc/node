@@ -749,7 +749,7 @@ setImmediate(() => {
 ### `performanceNodeTiming.uvMetricsInfoBigInt`
 
 <!-- YAML
-added: REPLACEME
+added: v26.11.0
 -->
 
 * 类型：{Object}
@@ -964,7 +964,9 @@ changes:
 ### `performanceResourceTiming.finalResponseHeadersStart`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 * 类型：{number}
@@ -975,7 +977,9 @@ added: v26.9.0
 ### `performanceResourceTiming.firstInterimResponseStart`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 * 类型：{number}
@@ -990,7 +994,9 @@ added:
   - v18.2.0
   - v16.17.0
 changes:
-  - version: v26.9.0
+  - version:
+    - v26.9.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65017
     description: This property now returns `firstInterimResponseStart`
                  when it is non-zero.
@@ -1071,7 +1077,9 @@ changes:
 ### `performanceResourceTiming.renderBlockingStatus`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 * 类型：{string}
@@ -1081,7 +1089,9 @@ added: v26.9.0
 ### `performanceResourceTiming.contentType`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 * 类型：{string}
@@ -1091,7 +1101,9 @@ added: v26.9.0
 ### `performanceResourceTiming.contentEncoding`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 * 类型：{string}
@@ -1534,7 +1546,9 @@ added:
 ## `perf_hooks.createSlidingWindowHistogram(options)`
 
 <!-- YAML
-added: v26.10.0
+added:
+  - v26.10.0
+  - v24.22.0
 -->
 
 * `options` {Object}
@@ -1570,9 +1584,11 @@ console.log(snapshot.percentile(99));
 ## `perf_hooks.importHistogram(data)`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/66098
     description: 支持格式版本 2。忽略版本 2 数据中的未知键。
 -->
@@ -1656,7 +1672,7 @@ setImmediate(() => {
 <!-- YAML
 added: v11.10.0
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/66115
     description: 新增了 `lowest`、`highest` 和 `figures` 选项。
   - version:
@@ -1911,7 +1927,7 @@ added:
 ### `histogram.diff(other)`
 
 <!-- YAML
-added: REPLACEME
+added: v26.11.0
 -->
 
 * `other` {Histogram} 此直方图的较早快照。
@@ -1971,7 +1987,7 @@ added:
 <!-- YAML
 added: v26.9.0
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/66098
     description: The output uses format version 2.
 -->
@@ -2154,7 +2170,9 @@ added: v11.10.0
 ### `histogram.meanCI([options])`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 * `options` {Object}
@@ -2295,7 +2313,9 @@ added:
 ### `histogram.qrde([options])`
 
 <!-- YAML
-added: v26.10.0
+added:
+  - v26.10.0
+  - v24.22.0
 -->
 
 * `options` {Object}
@@ -2343,7 +2363,7 @@ added: v11.10.0
 ### `histogram.resetCount`
 
 <!-- YAML
-added: REPLACEME
+added: v26.11.0
 -->
 
 * 类型：{number}
@@ -2366,7 +2386,7 @@ added:
 ### `histogram.snapshot()`
 
 <!-- YAML
-added: REPLACEME
+added: v26.11.0
 -->
 
 * 返回：{Histogram}
@@ -2495,7 +2515,7 @@ added:
   - v15.9.0
   - v14.18.0
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/66114
     description: Recording `0` is now supported.
 -->
@@ -2521,7 +2541,7 @@ added:
  - v26.8.0
  - v24.21.0
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/66114
     description: Recording `0` is now supported.
 -->
@@ -2546,7 +2566,9 @@ added:
 ## 类：`SlidingWindowHistogram`
 
 <!-- YAML
-added: v26.10.0
+added:
+  - v26.10.0
+  - v24.22.0
 -->
 
 将值记录到一个按需轮换的直方图分块环中。实例通过 [`perf_hooks.createSlidingWindowHistogram()`][] 创建，不能直接构造。`SlidingWindowHistogram` 不继承 {Histogram}；调用 `snapshot()` 可将当前窗口实例化为 {Histogram}。
@@ -2556,7 +2578,9 @@ added: v26.10.0
 ### `slidingWindowHistogram.record(val)`
 
 <!-- YAML
-added: v26.10.0
+added:
+  - v26.10.0
+  - v24.22.0
 -->
 
 * `val` {number|bigint} 要记录的数值。必须是大于或等于 `0` 的整数。
@@ -2566,7 +2590,9 @@ added: v26.10.0
 ### `slidingWindowHistogram.reset()`
 
 <!-- YAML
-added: v26.10.0
+added:
+  - v26.10.0
+  - v24.22.0
 -->
 
 使当前窗口中的所有分块失效。已分配的分块会在重复使用时按需重置。
@@ -2574,7 +2600,9 @@ added: v26.10.0
 ### `slidingWindowHistogram.snapshot()`
 
 <!-- YAML
-added: v26.10.0
+added:
+  - v26.10.0
+  - v24.22.0
 -->
 
 * 返回：{Histogram}

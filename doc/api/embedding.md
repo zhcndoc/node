@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
 ### 限制对环境变量的访问
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.0.0
 -->
 
 当传递给 `node::InitializeOncePerProcess()` 的参数启用了[权限模型][]，但未指定 `--allow-env=*` 时，进程环境中不得包含任何未由 [`--allow-env`][] 授权访问的变量。否则，`node::InitializeOncePerProcess()` 会失败。与 `node` 可执行文件不同，嵌入器拥有进程环境，因此 Node.js 不会自行移除这些变量。
@@ -112,7 +112,7 @@ Node.js 有一个“Node.js 实例”的概念，通常被称为 `node::Environm
 * 若干个 `v8::Context`，但恰好一个主 `v8::Context`，以及
 * 一个 `node::IsolateData` 实例，其中包含可由多个 `node::Environment` 共享的信息。嵌入器应确保 `node::IsolateData` 仅在共享相同 `v8::Isolate` 的 `node::Environment` 之间共享，Node.js 不执行此检查。
 
-共享 `node::IsolateData` 的 `node::Environment` 也共享其 `uv_loop_t`。`node::FreeEnvironment()` 会运行该循环，直到要释放的 `node::Environment` 的句柄关闭为止；在此期间，整个 `v8::Isolate` 上都不允许执行 JavaScript，因此，同一循环上属于其他 `node::Environment` 的待处理计时器、I/O 回调和线程池任务完成回调都可能在该调用期间运行，但无法调用 JavaScript。相互独立地释放的 `node::Environment` 应各自使用自己的 `uv_loop_t` 和 `node::IsolateData`，或者嵌入器应确保释放其中一个时，其他实例没有待处理的工作。
+共享 `node::IsolateData` 的 `node::Environment` 也共享其中的 `uv_loop_t`。`node::FreeEnvironment()` 会运行该事件循环，直到待释放的 `node::Environment` 的各个句柄已关闭。在这些循环轮次中，其他 `node::Environment` 到期的定时器、I/O 回调和线程池完成回调仍会正常运行，包括其中的 JavaScript。只有待释放的 `node::Environment` 无法再调用 JavaScript。
 
 要设置 `v8::Isolate`，需要提供一个 `v8::ArrayBuffer::Allocator`。一种可能的选择是 Node.js 默认分配器，它可以通过 `node::ArrayBufferAllocator::Create()` 创建。当插件使用 Node.js C++ `Buffer` API 时，使用 Node.js 分配器可以进行一些小幅性能优化；此外，为了在 [`process.memoryUsage()`][] 中跟踪 `ArrayBuffer` 内存，也必须使用该分配器。
 

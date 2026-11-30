@@ -610,13 +610,6 @@ Node.js API 要求提供一个可迭代参数（即适用于 `for...of` 循环�
 
 尝试将某个不是函数的内容注册为 `AsyncHooks` 回调。
 
-<a id="ERR_ASYNC_LOADER_REQUEST_NEVER_SETTLED"></a>
-
-### `ERR_ASYNC_LOADER_REQUEST_NEVER_SETTLED`
-
-与模块加载相关的操作由异步加载器
-钩子自定义，该钩子在加载器线程退出前从未结算 promise。
-
 <a id="ERR_ASYNC_RESOURCE_DOMAIN_REMOVED"></a>
 
 ### `ERR_ASYNC_RESOURCE_DOMAIN_REMOVED`
@@ -787,9 +780,7 @@ added:
 
 ### `ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED`
 
-请求使用了 OpenSSL 引擎（例如通过 `clientCertEngine` 或
-`privateKeyEngine` TLS 选项），但正在使用的 OpenSSL 版本不支持该引擎，
-可能是因为编译时启用了 `OPENSSL_NO_ENGINE` 标志。
+Node.js 已终止对自定义 OpenSSL 引擎的支持，但仍使用了基于 OpenSSL 引擎的 TLS 或 HTTPS 选项。
 
 <a id="ERR_CRYPTO_ECDH_INVALID_FORMAT"></a>
 
@@ -805,13 +796,6 @@ added:
 将无效的 `key` 参数值传递给
 `crypto.ECDH()` 类 `computeSecret()` 方法。这意味着公钥
 位于椭圆曲线之外。
-
-<a id="ERR_CRYPTO_ENGINE_UNKNOWN"></a>
-
-### `ERR_CRYPTO_ENGINE_UNKNOWN`
-
-将无效的加密引擎标识符传递给
-[`require('node:crypto').setEngine()`][]。
 
 <a id="ERR_CRYPTO_FIPS_FORCED"></a>
 
@@ -957,7 +941,9 @@ added: v15.0.0
 ### `ERR_CRYPTO_INVALID_MAC`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 指定了无效的 MAC 算法。
@@ -999,6 +985,16 @@ added: v15.0.0
 
 提供了无效的身份验证标签长度。
 
+<a id="ERR_CRYPTO_INVALID_X509_CERTIFICATE"></a>
+
+### `ERR_CRYPTO_INVALID_X509_CERTIFICATE`
+
+<!-- YAML
+added: v27.0.0-alpha.0.1.0
+-->
+
+无法检查某个 X.509 证书字段。
+
 <a id="ERR_CRYPTO_JOB_INIT_FAILED"></a>
 
 ### `ERR_CRYPTO_JOB_INIT_FAILED`
@@ -1039,7 +1035,9 @@ added: v24.7.0
 ### `ERR_CRYPTO_MAC_FINALIZED`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 在尝试完成 `Mac` 对象或底层 MAC 更新失败后，仍尝试对其执行操作。
@@ -1049,7 +1047,9 @@ added: v26.9.0
 ### `ERR_CRYPTO_MAC_NOT_SUPPORTED`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 Node.js 构建时未包含对 OpenSSL `EVP_MAC` API 的支持。
@@ -1059,7 +1059,9 @@ Node.js 构建时未包含对 OpenSSL `EVP_MAC` API 的支持。
 ### `ERR_CRYPTO_MAC_UPDATE_FAILED`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 [`mac.update()`][] 因未指定的原因失败。
@@ -1393,6 +1395,12 @@ added: v16.7.0
 
 `fs.watch()` 的 `maxQueue` 中指定的大小超过了已排队但尚未处理的文件系统事件数量。
 
+<a id="ERR_HEAP_PROFILE_NOT_STARTED"></a>
+
+### `ERR_HEAP_PROFILE_NOT_STARTED`
+
+尝试操作尚未启动、已经停止或已经释放的堆分析。
+
 <a id="ERR_HTTP2_ALTSVC_INVALID_ORIGIN"></a>
 
 ### `ERR_HTTP2_ALTSVC_INVALID_ORIGIN`
@@ -1611,6 +1619,12 @@ HTTP/2 伪头使用不当。伪头是以 `:` 为前缀开头的头键名。
 ### `ERR_HTTP2_SESSION_ERROR`
 
 `Http2Session` 以非零错误代码关闭。
+
+<a id="ERR_HTTP2_SESSION_MEMORY_EXCEEDED"></a>
+
+### `ERR_HTTP2_SESSION_MEMORY_EXCEEDED`
+
+`Http2Session` 使用的内存超出 `maxSessionMemory` 限制，请求在发送前被拒绝。未向对端发送任何数据，因此可以重试请求。会话仍可使用。
 
 <a id="ERR_HTTP2_SETTINGS_CANCEL"></a>
 
@@ -2170,18 +2184,6 @@ changes:
 
 IP 被 `net.BlockList` 阻止。
 
-<a id="ERR_LOADER_CHAIN_INCOMPLETE"></a>
-
-### `ERR_LOADER_CHAIN_INCOMPLETE`
-
-<!-- YAML
-added:
-  - v18.6.0
-  - v16.17.0
--->
-
-ESM 加载器钩子返回时未调用 `next()` 且未显式指示短路。
-
 <a id="ERR_LOAD_SQLITE_EXTENSION"></a>
 
 ### `ERR_LOAD_SQLITE_EXTENSION`
@@ -2339,6 +2341,16 @@ added:
 ### `ERR_NO_ICU`
 
 尝试使用需要 [ICU][] 的功能，但 Node.js 在编译时未启用 ICU 支持。
+
+<a id="ERR_NO_SQLITE"></a>
+
+### `ERR_NO_SQLITE`
+
+<!-- YAML
+added: v27.0.0-alpha.0.2.0
+-->
+
+尝试使用 [`node:sqlite`][]，但 Node.js 构建时未启用 SQLite 支持。
 
 <a id="ERR_NO_TEMPORAL"></a>
 
@@ -2718,6 +2730,18 @@ added:
 
 当另一个 `import()` 调用已在异步加载某个 [ES 模块][] 时，尝试使用 `require()` 加载该模块。
 
+<a id="ERR_RX_MEMORY_NOT_SUPPORTED"></a>
+
+### `ERR_RX_MEMORY_NOT_SUPPORTED`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+尝试在无法于运行时分配可执行内存的环境中使用需要此能力的功能。例如，创建其他条件均满足的 FFI Fast API 函数，或在 libffi 无法提供闭包且可执行内存不可用时分配 FFI 回调。
+
+Node.js 不保证这些操作有无需生成代码的回退实现。可以捕获此错误而无需终止进程。
+
 <a id="ERR_SCRIPT_EXECUTION_INTERRUPTED"></a>
 
 ### `ERR_SCRIPT_EXECUTION_INTERRUPTED`
@@ -3059,7 +3083,7 @@ TLS 套接字必须已连接并安全建立。确保在继续之前发出 'secur
 
 ### `ERR_TLS_RENEGOTIATION_UNSUPPORTED`
 
-尝试重新协商 TLS，但 TLS 实现不支持由调用方发起的重新协商。
+尝试重新协商 TLS 或在服务器上允许重新协商，但 TLS 实现不支持此功能。
 
 <a id="ERR_TLS_REQUIRED_SERVER_NAME"></a>
 
@@ -3253,6 +3277,12 @@ added:
 
 `--vfs-load` 源不存在、既不是常规文件也不是目录，或没有提供程序认领该源。
 
+<a id="ERR_VFS_NOT_MOUNTED"></a>
+
+### `ERR_VFS_NOT_MOUNTED`
+
+尝试在线程中使用其尚未挂载的虚拟文件系统中的路径。每个线程都有独立的挂载点，通过 [`vfs.mount()`][] 挂载的虚拟文件系统不会挂载到 [`Worker`][] 线程，因此无法从其中的脚本启动 Worker。通过 [`--vfs-load`][] 挂载的源与[单可执行应用程序][single executable application]的虚拟文件系统会挂载到每个线程。
+
 <a id="ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING"></a>
 
 ### `ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING`
@@ -3280,12 +3310,6 @@ added:
 ### `ERR_VM_MODULE_CACHED_DATA_REJECTED`
 
 传递给模块构造函数的 `cachedData` 选项无效。
-
-<a id="ERR_VM_MODULE_CANNOT_CREATE_CACHED_DATA"></a>
-
-### `ERR_VM_MODULE_CANNOT_CREATE_CACHED_DATA`
-
-无法为已经求值的模块创建缓存数据。
 
 <a id="ERR_VM_MODULE_DIFFERENT_CONTEXT"></a>
 
@@ -3328,6 +3352,8 @@ WASI 实例尚未启动。
 ### `ERR_WEBASSEMBLY_NOT_SUPPORTED`
 
 使用了需要 WebAssembly 的功能，但当前环境不支持 WebAssembly，或者已将其禁用（例如在使用 `--jitless` 运行时）。
+
+WebAssembly 不可用时，解析 TypeScript 或导入 WebAssembly 模块（包括源码阶段导入）会报告此错误。Node.js 没有为这些操作提供替代实现。可以捕获此错误而无需终止进程。
 
 <a id="ERR_WEBASSEMBLY_RESPONSE"></a>
 
@@ -3545,6 +3571,17 @@ CommonJS 模块加载器在尝试 [`require()`][] 操作或加载程序入口点
 
 > 稳定性：0 - 已弃用。这些错误代码要么不一致，要么已被移除。
 
+<a id="ERR_ASYNC_LOADER_REQUEST_NEVER_SETTLED"></a>
+
+### `ERR_ASYNC_LOADER_REQUEST_NEVER_SETTLED`
+
+<!-- YAML
+removed: REPLACEME
+-->
+
+与模块加载相关的操作由异步加载器
+钩子自定义，该钩子在加载器线程退出前从未结算 promise。
+
 <a id="ERR_CANNOT_TRANSFER_OBJECT"></a>
 
 ### `ERR_CANNOT_TRANSFER_OBJECT`
@@ -3565,6 +3602,16 @@ removed: v15.0.0
 -->
 
 无法处理来自 `process.cpuUsage` 的原生调用。
+
+<a id="ERR_CRYPTO_ENGINE_UNKNOWN"></a>
+
+### `ERR_CRYPTO_ENGINE_UNKNOWN`
+
+<!-- YAML
+removed: v27.0.0-alpha.0.0.0
+-->
+
+向 `require('node:crypto').setEngine()` 传入了无效的加密引擎标识符。
 
 <a id="ERR_CRYPTO_HASH_DIGEST_NO_UTF16"></a>
 
@@ -3759,6 +3806,19 @@ changes:
 -->
 
 无效的传输对象被传递给 `postMessage()`。
+
+<a id="ERR_LOADER_CHAIN_INCOMPLETE"></a>
+
+### `ERR_LOADER_CHAIN_INCOMPLETE`
+
+<!-- YAML
+added:
+  - v18.6.0
+  - v16.17.0
+removed: REPLACEME
+-->
+
+ESM 加载器钩子返回时未调用 `next()` 且未显式指示短路。
 
 <a id="ERR_MANIFEST_ASSERT_INTEGRITY"></a>
 
@@ -4067,6 +4127,16 @@ removed: v10.0.0
 
 当给定值超出接受范围时使用。
 
+<a id="ERR_VM_MODULE_CANNOT_CREATE_CACHED_DATA"></a>
+
+### `ERR_VM_MODULE_CANNOT_CREATE_CACHED_DATA`
+
+<!-- YAML
+removed: REPLACEME
+-->
+
+无法为已经求值的模块创建缓存数据。
+
 <a id="ERR_VM_MODULE_LINKING_ERRORED"></a>
 
 ### `ERR_VM_MODULE_LINKING_ERRORED`
@@ -4330,6 +4400,7 @@ CRL nextUpdate 字段包含无效时间。
 [`--force-fips`]: cli.md#--force-fips
 [`--no-addons`]: cli.md#--no-addons
 [`--unhandled-rejections`]: cli.md#--unhandled-rejectionsmode
+[`--vfs-load`]: cli.md#--vfs-loadsource
 [`ABORT_ERR`]: #abort_err
 [`BoundSocket`]: net.md#class-netboundsocket
 [`Class: DOMException`]: globals.md#class-domexception
@@ -4348,6 +4419,7 @@ CRL nextUpdate 字段包含无效时间。
 [`REPL`]: repl.md
 [`ServerResponse`]: http.md#class-httpserverresponse
 [`Temporal`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal
+[`Worker`]: worker_threads.md#class-worker
 [`Writable`]: stream.md#class-streamwritable
 [`ZipBuffer`]: zlib.md#class-zlibzipbuffer
 [`ZipFile`]: zlib.md#class-zlibzipfile
@@ -4389,6 +4461,7 @@ CRL nextUpdate 字段包含无效时间。
 [`new URL(input)`]: url.md#new-urlinput-base
 [`new URLPattern(input)`]: url.md#new-urlpatternstring-baseurl-options
 [`new URLSearchParams(iterable)`]: url.md#new-urlsearchparamsiterable
+[`node:sqlite`]: sqlite.md
 [`package.json`]: packages.md#nodejs-packagejson-field-definitions
 [`postMessage()`]: worker_threads.md#portpostmessagevalue-transferlist
 [`postMessageToThread()`]: worker_threads.md#worker_threadspostmessagetothreadthreadid-value-transferlist-timeout
@@ -4396,7 +4469,6 @@ CRL nextUpdate 字段包含无效时间。
 [`process.send()`]: process.md#processsendmessage-sendhandle-options-callback
 [`process.setUncaughtExceptionCaptureCallback()`]: process.md#processsetuncaughtexceptioncapturecallbackfn
 [`readable._read()`]: stream.md#readable_readsize
-[`require('node:crypto').setEngine()`]: crypto.md#cryptosetengineengine-flags
 [`require()`]: modules.md#requireid
 [`server.close()`]: net.md#serverclosecallback
 [`server.listen()`]: net.md#serverlisten
@@ -4412,6 +4484,7 @@ CRL nextUpdate 字段包含无效时间。
 [`util.inspect()`]: util.md#utilinspectobject-options
 [`util.parseArgs()`]: util.md#utilparseargsconfig
 [`v8.startupSnapshot.setDeserializeMainFunction()`]: v8.md#v8startupsnapshotsetdeserializemainfunctioncallback-data
+[`vfs.mount()`]: vfs.md#vfsmount
 [`zlib`]: zlib.md
 [crypto digest algorithm]: crypto.md#cryptogethashes
 [调试器]: debugger.md
@@ -4422,9 +4495,12 @@ CRL nextUpdate 字段包含无效时间。
 [包映射]: packages.md#package-maps
 [相对 URL]: https://url.spec.whatwg.org/#relative-url-string
 [使用其名称自引用包]: packages.md#self-referencing-a-package-using-its-name
+[single executable application]: single-executable-applications.md#virtual-file-system-vfs-for-assets
 [特殊方案]: https://url.spec.whatwg.org/#special-scheme
 [基于流的]: stream.md
 [系统调用]: https://man7.org/linux/man-pages/man2/syscalls.2.html
 [try-catch]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/try...catch
 [类型剥离]: typescript.md#type-stripping
 [vm]: vm.md
+[domains]: domain.md
+[syscall]: https://man7.org/linux/man-pages/man2/syscalls.2.html

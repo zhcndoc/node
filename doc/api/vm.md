@@ -826,15 +826,19 @@ const contextifiedObject = vm.createContext({ secret: 42 });
 added:
  - v13.7.0
  - v12.17.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67508
+    description: This method can be called at any time.
 -->
 
 * 返回：{Buffer}
 
-创建一个代码缓存，可与 `SourceTextModule` 构造函数的 `cachedData` 选项一起使用。返回一个 `Buffer`。此方法可以在模块求值之前调用任意次数。
+创建可用于 `SourceTextModule` 构造函数的 `cachedData` 选项的代码缓存。返回 `Buffer`。此方法可随时调用，次数不限。
 
 `SourceTextModule` 的代码缓存不包含任何 JavaScript 可观察状态。代码缓存可以安全地与脚本源代码一起保存，并用于多次构造新的 `SourceTextModule` 实例。
 
-`SourceTextModule` 源代码中的函数可以标记为延迟编译，它们在 `SourceTextModule` 构造时不会编译。这些函数将在首次调用时编译。代码缓存序列化 V8 当前了解的关于 `SourceTextModule` 的元数据，可用于加速未来的编译。
+`SourceTextModule` 源码中的函数可标记为惰性编译。构造 `SourceTextModule` 时不会编译这些函数，而是在首次调用它们时编译。代码缓存将 V8 当前获知的 `SourceTextModule` 元数据序列化，以加快后续编译。如果在模块求值后创建代码缓存，缓存还可以包含模块运行时或后来调用时编译的函数。
 
 ```js
 // 创建一个初始模块
@@ -2262,3 +2266,4 @@ const { Script, SyntheticModule } = require('node:vm');
 [global object]: https://tc39.es/ecma262/#sec-global-object
 [indirect `eval()` call]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/eval#direct_and_indirect_eval
 [origin]: https://developer.mozilla.org/en-US/docs/Glossary/Origin
+[Support of dynamic `import()` in compilation APIs]: #support-of-dynamic-import-in-compilation-apis

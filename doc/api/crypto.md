@@ -129,8 +129,6 @@ JSON Web Key (JWK) 是 [RFC 7517][] 中定义的基于 JSON 的密钥表示。JW
 
 #### 原始密钥格式
 
-> 稳定性：1.1 - 积极开发中
-
 `'raw-public'`、`'raw-private'` 和 `'raw-seed'` 密钥格式允许导入和导出原始密钥材料而无需任何编码包装器。有关使用详情，请参阅 [`keyObject.export()`][]、[`crypto.createPublicKey()`][] 和 [`crypto.createPrivateKey()`][]。
 
 `'raw-public'` 通常是导入公钥的最快方式。`'raw-private'` 和 `'raw-seed'` 并不总是比其他格式快，因为它们仅包含私钥标量或种子——导入它们需要派生公钥组件（例如，椭圆曲线点乘法或种子扩展），这可能很昂贵。其他格式包括私钥和公钥组件，避免了该计算。
@@ -1632,81 +1630,15 @@ added: v0.11.14
 
 如果 `privateKey` 对于创建 `ECDH` 对象时指定的曲线无效，则会抛出错误。设置私钥后，关联的公点（密钥）也会生成并设置在 `ECDH` 对象中。
 
-### `ecdh.setPublicKey(publicKey[, encoding])`
-
-<!-- YAML
-added: v0.11.14
-deprecated: v5.2.0
--->
-
-> 稳定性：0 - 已弃用
-
-* `publicKey` {string|ArrayBuffer|Buffer|TypedArray|DataView}
-* `encoding` {string} `publicKey` 字符串的 [编码][]。
-
-设置 EC Diffie-Hellman 公钥。
-如果提供了 `encoding`，`publicKey` 应为字符串；否则应为 [`Buffer`][]、`TypedArray` 或 `DataView`。
-
-通常没有理由调用此方法，因为 `ECDH` 只需要私钥和另一方的公钥来计算共享秘密。通常会调用 [`ecdh.generateKeys()`][] 或 [`ecdh.setPrivateKey()`][]。[`ecdh.setPrivateKey()`][] 方法尝试生成与正在设置的私钥关联的公点/密钥。
-
-示例（获取共享秘密）：
-
-```mjs
-const {
-  createECDH,
-  createHash,
-} = await import('node:crypto');
-
-const alice = createECDH('secp256k1');
-const bob = createECDH('secp256k1');
-
-// 这是一种指定 Alice 之前的私钥之一的快捷方式。
-// 在实际应用程序中使用如此可预测的私钥是不明智的。
-alice.setPrivateKey(
-  createHash('sha256').update('alice', 'utf8').digest(),
-);
-
-// Bob 使用新生成的加密强度高的
-// 伪随机密钥对
-bob.generateKeys();
-
-const aliceSecret = alice.computeSecret(bob.getPublicKey(), null, 'hex');
-const bobSecret = bob.computeSecret(alice.getPublicKey(), null, 'hex');
-
-// aliceSecret 和 bobSecret 应该是相同的共享秘密值
-console.log(aliceSecret === bobSecret);
-```
-
-```cjs
-const {
-  createECDH,
-  createHash,
-} = require('node:crypto');
-
-const alice = createECDH('secp256k1');
-const bob = createECDH('secp256k1');
-
-// 这是一种指定 Alice 之前的私钥之一的快捷方式。
-// 在实际应用程序中使用如此可预测的私钥是不明智的。
-alice.setPrivateKey(
-  createHash('sha256').update('alice', 'utf8').digest(),
-);
-
-// Bob 使用新生成的加密强度高的
-// 伪随机密钥对
-bob.generateKeys();
-
-const aliceSecret = alice.computeSecret(bob.getPublicKey(), null, 'hex');
-const bobSecret = bob.computeSecret(alice.getPublicKey(), null, 'hex');
-
-// aliceSecret 和 bobSecret 应该是相同的共享秘密值
-console.log(aliceSecret === bobSecret);
-```
-
 ## 类：`Hash`
 
 <!-- YAML
 added: v0.1.92
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67490
+    description: Calling the `Hash` constructor directly now throws an
+                 `ERR_ILLEGAL_CONSTRUCTOR` error.
 -->
 
 * 继承：{stream.Transform}
@@ -1905,6 +1837,11 @@ changes:
 
 <!-- YAML
 added: v0.1.94
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67490
+    description: Calling the `Hmac` constructor directly now throws an
+                 `ERR_ILLEGAL_CONSTRUCTOR` error.
 -->
 
 * 继承自：{stream.Transform}
@@ -2080,7 +2017,7 @@ Node.js 使用 `KeyObject` 类来表示对称或非对称密钥，并且每种�
 <!-- YAML
 added: v15.0.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
     description: 不再支持将不可提取的 CryptoKey 作为 `key` 传递。
   - version: v26.0.0
@@ -2295,7 +2232,9 @@ added: v11.6.0
 ## Class: `Mac`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 * 继承自：{stream.Transform}
@@ -2328,7 +2267,9 @@ console.log(mac.final('hex'));
 ### `mac.final([outputEncoding])`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 * `outputEncoding` {string} 返回值的 [编码][]。
@@ -2343,7 +2284,9 @@ added: v26.9.0
 ### `mac.update(data[, inputEncoding])`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 * `data` {string|Buffer|TypedArray|DataView}
@@ -2470,7 +2413,7 @@ console.log(verify.verify(publicKey, signature));
 <!-- YAML
 added: v0.1.92
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
     description: 将 CryptoKey 作为 `privateKey` 传入已不再受支持。
   - version: v15.0.0
@@ -2580,7 +2523,7 @@ changes:
 <!-- YAML
 added: v0.1.92
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
     description: 不再支持将 CryptoKey 作为 `key` 传入。
   - version: v15.0.0
@@ -2640,6 +2583,11 @@ changes:
 
 <!-- YAML
 added: v15.6.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67408
+    description: Required field conversion, certificate encoding, fingerprint
+                 calculation, and AIA or EKU decoding failures now throw.
 -->
 
 封装一个 X509 证书并提供对其信息的只读访问。
@@ -2790,12 +2738,48 @@ if (!x509.verify(otherCert.publicKey)) {
 
 <!-- YAML
 added: v15.6.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67408
+    description: Unsupported key comparisons and comparison errors now throw.
 -->
 
 * `privateKey` {KeyObject} 一个私钥。
 * 返回：{boolean}
 
 检查此证书的公钥是否与给定的私钥一致。
+
+如果密钥不匹配，则返回 `false`。如果无法比较密钥，则抛出 `ERR_CRYPTO_UNSUPPORTED_OPERATION`。如果无法完成比较，则抛出 `ERR_CRYPTO_OPERATION_FAILED`。
+
+### `x509.extensions`
+
+<!-- YAML
+added: v27.0.0-alpha.0.1.0
+-->
+
+* 类型：{Object\[]}
+  * `oid` {string} 规范的点分十进制扩展 OID。
+  * `critical` {boolean} 扩展是否为关键扩展。
+  * `value` {Buffer} 扩展的 `extnValue` OCTET STRING 所包含的字节，不含 OCTET STRING 的标签和长度。
+
+按扩展在证书中的顺序为每个扩展返回一项，包括未知扩展和重复的 OID。不会根据 `oid` 解码 `value` 的内容。证书没有扩展时返回空数组。
+
+[`x509.subjectAltName`][]、[`x509.infoAccess`][] 和 [`x509.keyUsage`][]（扩展密钥用法）会解码或格式化特定类型的扩展，此属性则公开原始扩展内容。`value` 包含扩展值的确切字节，不含完整的 `Extension` 编码记录。不会验证特定扩展的语法。
+
+每次访问都会返回包含新对象和 `Buffer` 的新数组。修改它们不会影响证书或后续访问。
+
+例如，允许证书充当 CA 的基本约束扩展可表示为：
+
+```js
+console.log(x509.extensions[0]);
+// {
+//   oid: '2.5.29.19',
+//   critical: true,
+//   value: <Buffer 30 03 01 01 ff>
+// }
+```
+
+如果无法检查扩展，访问此属性会抛出 `ERR_CRYPTO_INVALID_X509_CERTIFICATE`。
 
 ### `x509.fingerprint`
 
@@ -2806,6 +2790,8 @@ added: v15.6.0
 * 类型：{string}
 
 此证书的 SHA-1 指纹。
+
+如果无法计算指纹，则抛出异常。
 
 因为 SHA-1 在密码学上已被破解，且其安全性显著低于常用于签署证书的算法，请考虑改用 [`x509.fingerprint256`][]。
 
@@ -2819,6 +2805,8 @@ added: v15.6.0
 
 此证书的 SHA-256 指纹。
 
+如果无法计算指纹，则抛出异常。
+
 ### `x509.fingerprint512`
 
 <!-- YAML
@@ -2830,6 +2818,8 @@ added:
 * 类型：{string}
 
 此证书的 SHA-512 指纹。
+
+如果无法计算指纹，则抛出异常。
 
 因为计算 SHA-256 指纹通常更快，且其大小仅为 SHA-512 指纹的一半，所以 [`x509.fingerprint256`][] 可能是更好的选择。虽然 SHA-512 通常提供更高级别的安全性，但 SHA-256 的安全性与常用于签署证书的大多数算法匹配。
 
@@ -2845,9 +2835,9 @@ changes:
     description: "作为对 CVE-2021-44532 的响应，此字符串的部分内容可能被编码为 JSON 字符串字面量。"
 -->
 
-* 类型：{string}
+* 类型：{string|undefined}
 
-证书授权信息访问扩展的文本表示。
+证书的权威信息访问扩展的文本表示。若缺少该扩展，则为 `undefined`。如果无法解码或格式化该扩展，则抛出异常。
 
 这是一个由换行符分隔的访问描述列表。每行以访问方法和访问位置的种类开头，后跟冒号和与访问位置关联的值。
 
@@ -2863,6 +2853,8 @@ added: v15.6.0
 
 此证书中包含的颁发者标识。
 
+如果无法格式化签发者名称，则抛出异常。
+
 ### `x509.issuerCertificate`
 
 <!-- YAML
@@ -2873,15 +2865,45 @@ added: v15.9.0
 
 颁发者证书，如果颁发者证书不可用则为 `undefined`。
 
+### `x509.issuerName`
+
+<!-- YAML
+added: v27.0.0-alpha.0.1.0
+-->
+
+* 类型：{Object}
+  * `raw` {Buffer} 完整的 DER 编码 `Name`。
+  * `rdns` {Array\<Object\[]>} 相对可分辨名称序列。
+    * `oid` {string} 规范的点分十进制对象标识符。
+    * `value` {string} 属性值的 UTF-8 表示。如果不支持将 ASN.1 值类型转换为文本，则省略此属性。
+
+签发者的可分辨名称，也可通过 [`x509.issuer`][] 获取格式化字符串。外层 `rdns` 数组按编码顺序包含各相对可分辨名称。每个内层数组代表一个相对可分辨名称，按编码顺序包含其属性。有效的空名称具有空的 `rdns` 数组。
+
+`rdns` 是解码后的视图，不含 ASN.1 值类型。使用 `raw` 可无损表示完整名称，包括在 `rdns` 中省略了 `value` 属性的属性值。
+
+每次访问都会返回新分配的对象、数组和一个 `Buffer`。修改它们不会影响证书或后续访问。
+
+例如：
+
+```js
+console.log(x509.issuerName.rdns);
+// [
+//   [ { oid: '2.5.4.6', value: 'US' } ],
+//   [ { oid: '2.5.4.10', value: 'Example CA' } ]
+// ]
+```
+
+如果无法检查签发者名称，访问此属性会抛出 `ERR_CRYPTO_INVALID_X509_CERTIFICATE`。
+
 ### `x509.keyUsage`
 
 <!-- YAML
 added: v15.6.0
 -->
 
-* 类型：{string\[]}
+* 类型：{string\[]|undefined}
 
-一个数组，详细说明此证书的密钥扩展用法。
+扩展密钥用法 OID 的数组。若缺少该扩展，则为 `undefined`。如果无法解码扩展或格式化其中的 OID，则抛出异常。
 
 ### `x509.publicKey`
 
@@ -2903,6 +2925,8 @@ added: v15.6.0
 
 一个包含此证书 DER 编码的 `Buffer`。
 
+如果无法对证书编码，则抛出异常。
+
 ### `x509.serialNumber`
 
 <!-- YAML
@@ -2912,6 +2936,8 @@ added: v15.6.0
 * 类型：{string}
 
 此证书的序列号。
+
+如果无法格式化序列号，则抛出异常。
 
 序列号由证书颁发机构分配，并不能唯一标识证书。请考虑改用 [`x509.fingerprint256`][] 作为唯一标识符。
 
@@ -2924,6 +2950,8 @@ added: v15.6.0
 * 类型：{string}
 
 此证书的完整主题。
+
+如果无法格式化使用者名称，则抛出异常。
 
 ### `x509.subjectAltName`
 
@@ -2947,6 +2975,54 @@ changes:
 
 在表示条目类型的前缀之后，每个条目的其余部分可能会用引号括起来，以表明该值是 JSON 字符串字面量。为了向后兼容，Node.js 仅在此属性内必要时使用 JSON 字符串字面量以避免歧义。第三方代码应准备好处理这两种可能的条目格式。
 
+### `x509.subjectName`
+
+<!-- YAML
+added: v27.0.0-alpha.0.1.0
+-->
+
+* 类型：{Object}
+  * `raw` {Buffer} 完整的 DER 编码 `Name`。
+  * `rdns` {Array\<Object\[]>} 相对可分辨名称序列。
+    * `oid` {string} 规范的点分十进制对象标识符。
+    * `value` {string} 属性值的 UTF-8 表示。如果不支持将 ASN.1 值类型转换为文本，则省略此属性。
+
+使用者的可分辨名称，也可通过 [`x509.subject`][] 获取格式化字符串。外层 `rdns` 数组按编码顺序包含各相对可分辨名称。每个内层数组代表一个相对可分辨名称，按编码顺序包含其属性。有效的空名称具有空的 `rdns` 数组。
+
+`rdns` 是解码后的视图，不含 ASN.1 值类型。使用 `raw` 可无损表示完整名称，包括在 `rdns` 中省略了 `value` 属性的属性值。
+
+每次访问都会返回新分配的对象、数组和一个 `Buffer`。修改它们不会影响证书或后续访问。
+
+例如，同一内层数组中的属性属于一个多值相对可分辨名称：
+
+```js
+console.log(x509.subjectName.rdns);
+// [
+//   [ { oid: '2.5.4.6', value: 'US' } ],
+//   [
+//     { oid: '2.5.4.11', value: 'Security' },
+//     { oid: '2.5.4.10', value: 'Example Corp' }
+//   ],
+//   [ { oid: '2.5.4.3', value: 'example.com' } ]
+// ]
+```
+
+如果无法检查使用者名称，访问此属性会抛出 `ERR_CRYPTO_INVALID_X509_CERTIFICATE`。
+
+### `x509.tbs`
+
+<!-- YAML
+added: v27.0.0-alpha.0.1.0
+-->
+
+* 类型：{Buffer}
+
+[`x509.raw`][] 包含完整证书，而此属性只包含完整编码的 `TBSCertificate`，即证书签名覆盖的确切字节。这些字节直接复制自证书编码，无需从解码后的字段重新构造。
+
+每次访问都会返回一个新的 `Buffer`。修改它不会影响证书或后续访问。
+
+如果无法检查 `TBSCertificate`，访问此属性会抛出 `ERR_CRYPTO_INVALID_X509_CERTIFICATE`。
+
 ### `x509.toJSON()`
 
 <!-- YAML
@@ -2956,6 +3032,8 @@ added: v15.6.0
 * 类型：{string}
 
 X509 证书没有标准的 JSON 编码。`toJSON()` 方法返回一个包含 PEM 编码证书的字符串。
+
+如果无法对证书编码，则抛出异常。
 
 ### `x509.toLegacyObject()`
 
@@ -2967,6 +3045,10 @@ added: v15.6.0
 
 使用遗留的 [证书对象][] 编码返回有关此证书的信息。
 
+如果转换必需字段、解码权威信息访问或扩展密钥用法、计算指纹或编码证书失败，则抛出异常。可以按旧版编码所述省略可选的公钥字段。
+
+TLS 方法 [`tlsSocket.getPeerCertificate()`][] 和 [`tlsSocket.getCertificate()`][] 采用旧版转换行为，即省略无法转换的 AIA 和 EKU，并将无效的有效期时间返回为 `'Bad time value'`。
+
 ### `x509.toString()`
 
 <!-- YAML
@@ -2977,6 +3059,8 @@ added: v15.6.0
 
 返回 PEM 编码的证书。
 
+如果无法对证书编码，则抛出异常。
+
 ### `x509.validFrom`
 
 <!-- YAML
@@ -2986,6 +3070,8 @@ added: v15.6.0
 * 类型：{string}
 
 此证书有效的起始日期/时间。
+
+如果无法转换或格式化时间，则抛出异常。
 
 ### `x509.validFromDate`
 
@@ -2999,6 +3085,8 @@ added:
 
 此证书有效的起始日期/时间，封装在 `Date` 对象中。
 
+如果无法转换时间，则抛出异常。
+
 ### `x509.validTo`
 
 <!-- YAML
@@ -3008,6 +3096,8 @@ added: v15.6.0
 * 类型：{string}
 
 此证书有效的截止日期/时间。
+
+如果无法转换或格式化时间，则抛出异常。
 
 ### `x509.validToDate`
 
@@ -3020,6 +3110,41 @@ added:
 * 类型：{Date}
 
 此证书有效的截止日期/时间，封装在 `Date` 对象中。
+
+如果无法转换时间，则抛出异常。
+
+### `x509.signature`
+
+<!-- YAML
+added: v27.0.0-alpha.0.1.0
+-->
+
+* 类型：{Object}
+  * `algorithm` {Object} 与 `signatureValue` 配对的证书级 `signatureAlgorithm`。
+    * `oid` {string} 规范的点分十进制算法 OID。
+    * `parameters` {Buffer} 完整的 DER 编码 ASN.1 参数。没有参数时省略此属性。
+  * `value` {Buffer} 证书 `signatureValue` BIT STRING 中的签名字节。
+
+`algorithm.oid` 标识与 [`x509.signatureAlgorithmOid`][] 相同的证书级算法。除了该属性和 [`x509.signatureAlgorithm`][] 提供的算法标识之外，此属性还公开算法参数和签名字节。
+
+参数独立进行 DER 编码，不返回完整编码的 `AlgorithmIdentifier` 和 BIT STRING 外层结构。访问此属性不会验证签名。
+
+每次访问都会返回新的外层对象和 `algorithm` 对象，`value` 和 `parameters` 存在时也会返回新的 `Buffer`。修改它们不会影响证书或后续访问。
+
+例如，使用带 SHA-256 的 RSA 签名的证书可产生：
+
+```js
+console.log(x509.signature);
+// {
+//   algorithm: {
+//     oid: '1.2.840.113549.1.1.11',
+//     parameters: <Buffer 05 00>
+//   },
+//   value: <Buffer ...>
+// }
+```
+
+如果无法检查签名，访问此属性会抛出 `ERR_CRYPTO_INVALID_X509_CERTIFICATE`。
 
 ### `x509.signatureAlgorithm`
 
@@ -3041,16 +3166,34 @@ added: v24.9.0
 
 用于签署证书的算法的 OID。
 
+如果无法格式化 OID，则抛出异常。
+
+### `x509.version`
+
+<!-- YAML
+added: v27.0.0-alpha.0.1.0
+-->
+
+* 类型：{number}
+
+证书版本：X.509 v1 为 `1`，X.509 v2 为 `2`，X.509 v3 为 `3`。没有编码版本字段的证书版本为 `1`。
+
 ### `x509.verify(publicKey)`
 
 <!-- YAML
 added: v15.6.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67408
+    description: Errors reported separately from verification failure now throw.
 -->
 
 * `publicKey` {KeyObject} 一个公钥。
 * 返回：{boolean}
 
 验证此证书是否由给定的公钥签署。不对证书执行任何其他验证检查。
+
+签名有效时返回 `true`。验证失败、密钥类型不兼容或签名 BIT STRING 中的未使用位无效时返回 `false`。对于与验证失败分开报告的其他错误，则抛出异常。
 
 ## crypto 模块的方法和属性
 
@@ -3229,13 +3372,20 @@ added: v6.3.0
 <!-- YAML
 added: v0.1.94
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
-    description: 不再支持将 CryptoKey 作为 `key` 传入。
-  - version: v26.9.0
+    description: Passing a CryptoKey as `key` is no longer supported.
+  - version:
+    - v26.9.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65484
-    description: 现在支持通过 OpenSSL providers 提供的其他密码（例如 SM4-GCM、SM4-CCM、SM4-XTS、CBC-CTS 和 AES 密钥包装变体）。新增了 `ctsMode` 和 `xtsStandard` 选项。
-  - version: v26.8.0
+    description: Additional ciphers available through OpenSSL providers (e.g.
+                 SM4-GCM, SM4-CCM, SM4-XTS, CBC-CTS, and AES key-wrap variants)
+                 are now supported. The `ctsMode` and `xtsStandard` options
+                 were added.
+  - version:
+    - v26.8.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/63411
     description: 现在支持 SIV 和 GCM-SIV 模式下的密码。
   - version: v26.0.0
@@ -3283,7 +3433,7 @@ changes:
 `options` 参数控制特定于密码的设置和流行为。除非使用 CCM 或 OCB 模式下的密码（例如 `'aes-128-ccm'`），否则该参数是可选的。在这种情况下，必须设置 `authTagLength` 选项，以指定认证标签的长度（单位为字节），参见 [CCM 模式][]。在 GCM 模式下，`authTagLength` 选项不是必需的，但可用于设置 `getAuthTag()` 返回的认证标签长度，默认值为 16 字节。
 对于 `SIV`、`GCM-SIV` 和 `chacha20-poly1305`，`authTagLength` 选项默认为 16 字节。`SIV` 和 `GCM-SIV` 仅支持 16 字节的认证标签。
 
-`ctsMode` 和 `xtsStandard` 选项用于配置 OpenSSL providers 暴露的参数。只有 OpenSSL 3.0 或更高版本，以及支持相应参数的 provider 才能使用这些选项。`ctsMode` 仅适用于 CBC-CTS 密码，而 `xtsStandard` 仅适用于 `sm4-xts`。如果为不支持该选项的可用密码实现提供其中任一选项，则会抛出 `ERR_CRYPTO_UNSUPPORTED_OPERATION` 错误。详情请参阅 [CBC-CTS 模式][]和 [XTS 模式][]。
+`ctsMode` 和 `xtsStandard` 选项配置 OpenSSL 提供程序公开的参数。BoringSSL 不提供这些选项，使用时需要支持相应参数的提供程序。`ctsMode` 仅适用于 CBC-CTS 密码，`xtsStandard` 仅适用于 `sm4-xts`。如果为可用的密码实现提供了它不支持的选项，则抛出 `ERR_CRYPTO_UNSUPPORTED_OPERATION` 错误。详情请参阅 [CBC-CTS 模式][CBC-CTS mode]和 [XTS 模式][XTS mode]。
 
 可用算法取决于 OpenSSL。[`crypto.getCiphers()`][] 列出 Node.js 暴露的算法。在较新的 OpenSSL 版本中，`openssl list -cipher-algorithms` 会显示 OpenSSL 可用的算法，其中可能包含 Node.js 未暴露的算法。
 
@@ -3298,13 +3448,20 @@ changes:
 <!-- YAML
 added: v0.1.94
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
-    description: 不再支持将 CryptoKey 作为 `key` 传入。
-  - version: v26.9.0
+    description: Passing a CryptoKey as `key` is no longer supported.
+  - version:
+    - v26.9.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65484
-    description: 现在支持通过 OpenSSL providers 提供的其他密码（例如 SM4-GCM、SM4-CCM、SM4-XTS、CBC-CTS 和 AES 密钥包装变体）。新增了 `ctsMode` 和 `xtsStandard` 选项。
-  - version: v26.8.0
+    description: Additional ciphers available through OpenSSL providers (e.g.
+                 SM4-GCM, SM4-CCM, SM4-XTS, CBC-CTS, and AES key-wrap variants)
+                 are now supported. The `ctsMode` and `xtsStandard` options
+                 were added.
+  - version:
+    - v26.8.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/63411
     description: 现在支持 SIV 和 GCM-SIV 模式下的密码。
   - version: v26.0.0
@@ -3348,7 +3505,7 @@ changes:
 
 `options` 参数控制特定于密码的设置和流行为。除非使用 CCM 或 OCB 模式下的密码（例如 `'aes-128-ccm'`），否则该参数是可选的。在这种情况下，必须设置 `authTagLength` 选项，以指定认证标签的长度（单位为字节），参见 [CCM 模式][]。对于 GCM 和 `chacha20-poly1305`，`authTagLength` 选项默认为 16 字节；如果使用不同的长度，则必须设置该选项。对于 `SIV` 和 `GCM-SIV`，`authTagLength` 选项默认为 16 字节，并且仅支持 16 字节的认证标签。
 
-`ctsMode` 和 `xtsStandard` 选项用于配置 OpenSSL providers 暴露的参数。只有 OpenSSL 3.0 或更高版本，以及支持相应参数的 provider 才能使用这些选项。`ctsMode` 仅适用于 CBC-CTS 密码，而 `xtsStandard` 仅适用于 `sm4-xts`。如果为不支持该选项的可用密码实现提供其中任一选项，则会抛出 `ERR_CRYPTO_UNSUPPORTED_OPERATION` 错误。详情请参阅 [CBC-CTS 模式][]和 [XTS 模式][]。
+`ctsMode` 和 `xtsStandard` 选项配置 OpenSSL 提供程序公开的参数。BoringSSL 不提供这些选项，使用时需要支持相应参数的提供程序。`ctsMode` 仅适用于 CBC-CTS 密码，`xtsStandard` 仅适用于 `sm4-xts`。如果为可用的密码实现提供了它不支持的选项，则抛出 `ERR_CRYPTO_UNSUPPORTED_OPERATION` 错误。详情请参阅 [CBC-CTS 模式][CBC-CTS mode]和 [XTS 模式][XTS mode]。
 
 可用算法取决于 OpenSSL。[`crypto.getCiphers()`][] 列出 Node.js 暴露的算法。在较新的 OpenSSL 版本中，`openssl list -cipher-algorithms` 会显示 OpenSSL 可用的算法，其中可能包含 Node.js 未暴露的算法。
 
@@ -3428,11 +3585,13 @@ added: v0.11.14
 <!-- YAML
 added: v0.1.92
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64000
     description: The `outputLength` option is now required for XOF
                  hash functions without default output lengths.
-  - version: v26.9.0
+  - version:
+    - v26.9.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65484
     description: Hash algorithms exposed by OpenSSL providers are now
                  supported. The `functionName` and `customization` options
@@ -3444,16 +3603,16 @@ changes:
 
 * `algorithm` {string}
 * `options` {Object} [`stream.transform` options][]
-  * `customization` {string|ArrayBuffer|Buffer|TypedArray|DataView} 对于 cSHAKE 哈希函数，指定自定义字节字符串。**默认值：**空字节字符串。
-  * `functionName` {string|ArrayBuffer|Buffer|TypedArray|DataView} 对于 cSHAKE 哈希函数，指定 NIST 函数名称字节字符串。**默认值：**空字节字符串。
-  * `outputLength` {number} 对于 XOF 哈希函数，指定所需的输出长度（以字节为单位）。
+  * `customization` {string|ArrayBuffer|Buffer|TypedArray|DataView} 摘要算法支持的自定义字节串，例如用于 cSHAKE。
+  * `functionName` {string|ArrayBuffer|Buffer|TypedArray|DataView} 摘要算法支持的 NIST 函数名字节串，例如用于 cSHAKE。
+  * `outputLength` {number} 对于定长摘要，显式指定的值必须与摘要的字节数一致。
 * 返回：{Hash}
 
-创建并返回一个 `Hash` 对象，可用于使用给定的 `algorithm` 生成哈希摘要。可选的 `options` 参数控制流行为。对于诸如 `'shake256'` 之类的 XOF 哈希函数，`outputLength` 选项指定所需的输出长度（以字节为单位）。对于没有默认输出长度的 XOF 哈希函数，这是必需的。
+创建并返回可用指定 `algorithm` 生成哈希摘要的 `Hash` 对象。可选的 `options` 参数控制流的行为。对于 `'shake256'` 等 XOF 哈希函数，`outputLength` 选项指定所需的输出字节数。XOF 哈希函数没有默认输出长度时，必须指定此选项。
 
-`functionName` 和 `customization` 选项仅适用于 cSHAKE-128 和 cSHAKE-256。只有在使用 OpenSSL 4.0 或更高版本构建 Node.js，且所选提供程序支持相应摘要参数时，才支持这些选项。字符串会编码为 UTF-8，字符串和值都不得包含 NUL 字节。这两个选项的默认值均为空字节字符串。对于 OpenSSL 内置提供程序，`functionName` 区分大小写，且必须是 `''`、`'TupleHash'`、`'ParallelHash'` 或 `'KMAC'`。其他提供程序可能会施加不同的限制。当这两个选项均为空时，对于相同的输出长度，cSHAKE 会产生与对应 SHAKE 函数相同的输出。`cshake-128` 和 `cshake-256` 的默认输出长度分别为 32 字节和 64 字节。
+除标准的 [`stream.transform` 选项][stream.transform options]外，所选摘要算法决定还支持哪些选项。
 
-当数据量较小（< 5MB）且可随时获取时，通常 [`crypto.hash()`][] 更快。
+对于已就绪且不超过 5 MB 的数据，[`crypto.hash()`][] 可能更快。
 
 可用算法取决于平台上的 OpenSSL 版本和配置。例如 `'sha256'` 和 `'sha512'`。使用 [`crypto.getHashes()`][] 获取 Node.js 进程可用的哈希算法列表。
 
@@ -3514,7 +3673,7 @@ input.on('readable', () => {
 <!-- YAML
 added: v0.1.94
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
     description: 传递 CryptoKey 作为 `key` 不再受支持。
   - version: v26.0.0
@@ -3595,7 +3754,9 @@ input.on('readable', () => {
 ### `crypto.createMac(algorithm, key[, options])`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 > 稳定性：1.2 - 候选发布版
@@ -3608,10 +3769,10 @@ added: v26.9.0
   * `iv` {ArrayBuffer|Buffer|TypedArray|DataView} MAC（如 GMAC）的初始化向量。
   * `customization` {ArrayBuffer|Buffer|TypedArray|DataView} 支持自定义的 MAC（如 KMAC）使用的自定义字节字符串。
   * `salt` {ArrayBuffer|Buffer|TypedArray|DataView} 支持盐值的 MAC（如 BLAKE2 MAC）使用的盐值字节字符串。
-  * `outputLength` {number} 所请求的提供程序输出大小（以字节为单位）。必须是无符号 32 位整数。还需遵循提供程序特定的限制。
+  * `outputLength` {number} 所需的 MAC 输出长度，以字节为单位。必须为 32 位无符号整数，还须遵守各算法的限制。
 * 返回：{Mac}
 
-`algorithm` 必须是非空的提供程序 MAC 名称。上面列出的 MAC 特定属性是标准 [`stream.transform` options][] 的扩展，只有在所选提供程序实现声明支持对应类型的参数时，才会传递这些属性。如果提供了所选实现不支持的 MAC 特定选项，则会导致错误。
+`algorithm` 必须是非空的 MAC 名称。使用 [`crypto.getMacs()`][] 列出可用算法。所选 MAC 决定接受哪些选项。提供不支持的 MAC 专用选项会导致错误。
 
 下表总结了 OpenSSL 内置提供程序中的 MAC 实现所接受的 MAC 特定选项。每种 MAC 都必须提供 `key` 参数。该表仅列出 MAC 特定选项；每个系列仍可使用标准 [`stream.transform` options][]。
 
@@ -3625,11 +3786,9 @@ added: v26.9.0
 | Poly1305 | 无 | 无 | 每个密钥只能用于一条消息。 |
 | SipHash | 无 | `outputLength` | |
 
-`outputLength` 用于配置提供程序 MAC 的输出大小。它绝不会通过计算更长的标签再截断来实现。值 `0` 会传递给提供程序，且只有在该提供程序能够以零字节输出初始化并完成 MAC 时才会被接受。如果省略 `outputLength`，则使用提供程序的默认输出大小，该值必须非零。
+`outputLength` 配置 MAC 计算出的标签长度。例如，KMAC 会将请求的长度纳入标签计算。只有支持空标签的 MAC 才能接受 `0`。省略时使用默认输出长度，该长度必须非零。
 
-`key` 必须包含字节，或者是类型为 `secret` 的 [`KeyObject`][]。密钥长度和其他密钥要求由所选提供程序实现决定。
-
-可用算法及其接受的参数取决于 OpenSSL 版本、已加载的提供程序以及当前启用的默认属性查询。使用 [`crypto.getMacs()`][] 列出可获取的 MAC 名称。列出的名称仍可能要求提供选项或具有提供程序特定属性的密钥。
+`key` 必须包含字节，或为 `secret` 类型的 [`KeyObject`][]。密钥长度和其他要求取决于所选 MAC 算法。
 
 ### `crypto.createPrivateKey(key)`
 
@@ -3711,7 +3870,7 @@ changes:
 <!-- YAML
 added: v11.6.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
     description: 以 CryptoKey 作为 `key` 传递不再受支持。
   - version:
@@ -3835,7 +3994,7 @@ added: v24.7.0
 
 支持的密钥类型及其 KEM 算法有：
 
-* RSA-OAEP[^openssl30] RSA 密钥封装
+* `'rsa'`[^noboringssl] RSA 秘密值封装
 * P-256[^openssl32] DHKEM(P-256, HKDF-SHA256)、DHKEM(P-384, HKDF-SHA256)、DHKEM(P-521, HKDF-SHA256)
 * X25519[^openssl32] DHKEM(X25519, HKDF-SHA256)
 * X448[^openssl32] DHKEM(X448, HKDF-SHA512)
@@ -3902,7 +4061,7 @@ added: v24.7.0
 
 支持的密钥类型及其 KEM 算法有：
 
-* RSA-OAEP[^openssl30] RSA 密钥封装
+* `'rsa'`[^noboringssl] RSA 秘密值封装
 * P-256[^openssl32] DHKEM(P-256, HKDF-SHA256)、DHKEM(P-384, HKDF-SHA256)、DHKEM(P-521, HKDF-SHA256)
 * X25519[^openssl32] DHKEM(X25519, HKDF-SHA256)
 * X448[^openssl32] DHKEM(X448, HKDF-SHA512)
@@ -3913,18 +4072,6 @@ added: v24.7.0
 如果 publicKey 不是 [KeyObject][]，此函数的行为就像将 encoding 传递给了 [Buffer.from][]。
 
 如果提供了 callback 函数，此函数使用 libuv 的线程池。
-
-### crypto.fips
-
-<!-- YAML
-added: v6.0.0
-deprecated: v10.0.0
--->
-
-> 稳定性：0 - 已弃用
-
-用于检查和控制 [FIPS 模式][]. 已弃用的属性。请改用
-[`crypto.getFips()`][] 和 [`crypto.setFips()`][]。
 
 ### crypto.generateKey(type, options)
 
@@ -4302,6 +4449,164 @@ added: v15.8.0
 
 素数的 `size` 将直接影响生成素数所需的时间。大小越大，所需时间越长。因为我们使用 OpenSSL 的 `BN_generate_prime_ex` 函数，它只提供最小控制我们中断生成过程的能力，所以不建议生成过大的素数，因为这样做可能会使进程无响应。
 
+### `crypto.generateX509Certificate(options, callback)`
+
+<!-- YAML
+added: v27.0.0-alpha.0.1.0
+-->
+
+> 稳定性：1.1 - 积极开发中
+
+* `options` {Object}
+  * `csr` {string|ArrayBuffer|Buffer|TypedArray|DataView} PEM 字符串，或 PEM、DER 编码的 PKCS#10 证书签名请求。不能与 `subject` 或 `publicKey` 一同使用。
+  * `subject`
+    {Array\<Object|Object\[]>|ArrayBuffer|Buffer|TypedArray|DataView}
+    结构化或 DER 格式的可分辨名称。未提供 `csr` 时必填。请参阅[可分辨名称输入][Distinguished name inputs]。
+  * `publicKey` {KeyObject|string|ArrayBuffer|Buffer|TypedArray|DataView|Object} [`crypto.createPublicKey()`][] 接受的公钥输入。未提供 `csr` 时必填。
+  * `issuer` {X509Certificate} 签发者证书。省略时，证书为自签名证书。
+  * `serialNumber` {bigint} 从 `1n` 到 `(1n << 159n) - 1n` 的正序列号。
+  * `notBefore` {Date} 证书有效期的起始时间。
+  * `notAfter` {Date} 证书有效期的结束时间。
+  * `signature` {Object} 签名配置。
+    * `key` {KeyObject|string|URL|ArrayBuffer|Buffer|TypedArray|DataView|Object} [`crypto.sign()`][] 接受的私钥输入。其 RSA 选项 `padding` 和 `saltLength` 适用于证书签名，签名编码和上下文选项不适用。
+    * `digest` {string|null} 显式指定的摘要算法名称。仅 Ed25519 等内置摘要算法的签名算法接受 `null`。
+  * `extensions` {Object\[]} 有序的扩展列表。不能与 `csr` 一同使用。**默认值：** `[]`。请参阅[扩展输入][Extension inputs]。
+  * `selectExtensions` {Function} 同步策略回调，接收请求的扩展并返回要包含在证书中的扩展。只有提供 `csr` 时才可使用，且此时必填。
+    * `requestedExtensions` {Object\[]}
+    * 返回：{Object\[]}
+* `callback` {Function}
+  * `err` {Error}
+  * `certificate` {X509Certificate}
+
+生成 X.509 v3 证书并为其签名。验证错误会同步抛出，异步操作开始前会复制可变输入数据。验证证书请求签名与签名时的错误会传给 `callback`。此函数兼容 [`util.promisify()`][]。支持的密钥和摘要组合取决于配置的加密后端。
+
+接受 1950 年到 9999 年之间的日期，并截断至整秒。截断后的 `notAfter` 必须晚于 `notBefore`。不会隐式添加任何扩展。
+
+对于自签名证书，使用者不能为空，`signature.key` 必须与证书公钥匹配。提供 `issuer` 时，签发者证书的使用者不能为空，其公钥必须与 `signature.key` 匹配。如果后端无法比较密钥，调用方须确保两者匹配。返回的证书是独立的，提供的签发者及其证书链不会通过 `issuerCertificate` 附加到结果中。
+
+此函数不会验证证书路径或确定证书是否受信任。
+
+提供 `csr` 时，请求提供证书的使用者和公钥。配置的加密后端解析请求后，Node.js 会在验证请求签名前同步调用 `options.selectExtensions`。因此，回调接收未经身份验证的请求数据，必须应用签发者策略。抛出的异常会同步传播，不支持返回 `Promise`。请求签名会在签署证书前验证，所以无效的私钥持有证明无法生成证书。
+
+不会隐式复制请求的扩展。策略回调会按请求顺序接收新的原始扩展对象。每个对象都有 `type: 'raw'`、规范的点分十进制 `oid` {string}、`critical` {boolean} 和包含 `extnValue` 字节的 `value` {Buffer}。回调可以返回、过滤这些对象，或用[扩展输入][Extension inputs]中描述的任意格式替换它们。返回的列表采用与 `options.extensions` 相同的方式验证。对于使用者为空的请求，返回的列表必须包含一个有类型、标记为关键且非空的使用者备用名称。原样返回原始格式的使用者备用名称无法通过此证书构造检查。
+
+```mjs
+import {
+  generateX509Certificate,
+  X509Certificate,
+} from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+const allowedExtensionOids = new Set([
+  '2.5.29.15', // Key Usage
+  '2.5.29.17', // Subject Alternative Name
+]);
+
+generateX509Certificate({
+  csr: readFileSync('request.csr'),
+  issuer: new X509Certificate(readFileSync('issuer-cert.pem')),
+  serialNumber: 1n,
+  notBefore: new Date('2026-01-01T00:00:00Z'),
+  notAfter: new Date('2027-01-01T00:00:00Z'),
+  signature: {
+    key: readFileSync('issuer-key.pem'),
+    digest: 'sha256',
+  },
+  selectExtensions(requestedExtensions) {
+    return requestedExtensions.filter(({ oid }) =>
+      allowedExtensionOids.has(oid));
+  },
+}, (err, certificate) => {
+  if (err) throw err;
+  console.log(certificate.toString());
+});
+```
+
+<a id="distinguished-name-inputs"></a>
+
+#### 可分辨名称输入
+
+在结构化形式中，`subject` {Array\<Object|Object\[]>} 是有序数组，每项是一个属性对象或由属性对象组成的非空数组。外层数组中的每一项构成一个相对可分辨名称（RDN）。属性包含 `name` {string} 和 `value` {string}。`name` 是规范的点分十进制 OID，或 `commonName`/`CN`、`countryName`/`C`、`localityName`/`L`、`stateOrProvinceName`/`ST`、`organizationName`/`O`、`organizationalUnitName`/`OU`、`serialNumber`、`streetAddress`、`postalCode`、`domainComponent`/`DC`、`userId`/`UID`、`emailAddress`/`E`、`title`、`surname`/`SN` 或 `givenName`/`GN`。`value` 不得包含 NUL 字符。
+
+```js
+const subject = [
+  { name: 'countryName', value: 'US' },
+  { name: 'organizationName', value: 'Example Inc.' },
+  [
+    { name: 'commonName', value: 'example.com' },
+    { name: 'serialNumber', value: '1234' },
+  ],
+];
+```
+
+最后一个嵌套数组将 `commonName` 和 `serialNumber` 放在同一个 RDN 中。
+
+RDN 的顺序和分组保持不变。多值 RDN 内部采用 DER 规范顺序。加密后端会根据各属性的 OID 选择并验证其 ASN.1 字符串类型。
+
+`subject` 也可以是 {ArrayBuffer|Buffer|TypedArray|DataView}，包含恰好一个 X.509 `Name` 的完整 DER 编码，包括外层 `SEQUENCE` 标签和长度。输入会被同步复制。如果配置的加密后端接受此编码，编码名称会逐字节保留，包括其 RDN 分组、属性顺序及 ASN.1 字符串类型。此形式可精确复现已有名称，例如使用 `subject: certificate.subjectName.raw`。`subjectName.rdns` 视图不是用于生成名称的输入格式，且不含 ASN.1 值类型。调用方须确保提供的编码符合 DER 规范。
+
+<a id="extension-inputs"></a>
+
+#### 扩展输入
+
+`options.extensions` 和 `options.selectExtensions` 的返回值都是由扩展对象组成的有序数组。每个扩展对象采用下列形式之一。除非另有说明，各种形式都接受可选的 `critical` {boolean}，默认为 `false`。
+
+```js
+const extensions = [
+  {
+    type: 'keyUsage',
+    critical: true,
+    usages: ['digitalSignature'],
+  },
+  {
+    type: 'subjectAltName',
+    names: [
+      { type: 'dns', value: 'example.com' },
+      { type: 'ip', value: '192.0.2.1' },
+    ],
+  },
+];
+```
+
+* 基本约束：`type: 'basicConstraints'`、`ca` {boolean}，以及可选的 `pathLength` {number}，其值必须为非负整数。
+* 密钥用法：`type: 'keyUsage'` 和非空的 `usages` {string\[]}。用法可以为 `digitalSignature`、`contentCommitment`、`keyEncipherment`、`dataEncipherment`、`keyAgreement`、`keyCertSign`、`crlSign`、`encipherOnly` 或 `decipherOnly`。
+* 扩展密钥用法：`type: 'extendedKeyUsage'` 和非空的 `usages` {string\[]}。用法为规范的点分十进制 OID，或 `serverAuth`、`clientAuth`、`codeSigning`、`emailProtection`、`timeStamping`、`ocspSigning` 或 `anyExtendedKeyUsage`。
+* 使用者备用名称：`type: 'subjectAltName'` 和非空的 `names` {Object\[]}。每个名称的 `type` 为 `'dns'`、`'ip'`、`'email'` 或 `'uri'`，还有字符串 `value`。IP 值须为 IPv4 或 IPv6 地址，且不得包含 IPv6 区域标识符。其他值必须是不含 NUL 的非空 ASCII 字符串，无须通过其他验证。
+* 使用者密钥标识符：`type: 'subjectKeyIdentifier'` 和 `value: 'auto'` 或 `value` {ArrayBuffer|TypedArray|Buffer|DataView}。二进制值包含非空的密钥标识符字节，不使用 DER 编码。`'auto'` 使用 [RFC 7093][] 的方法 1，取 `subjectPublicKey` BIT STRING 内容的 SHA-256 摘要的前 160 位。该类型始终为非关键扩展。
+* 权威密钥标识符：`type: 'authorityKeyIdentifier'` 和 `value: 'auto'` 或 `value` {ArrayBuffer|TypedArray|Buffer|DataView}。二进制值包含非空的密钥标识符字节，只填充扩展的 `keyIdentifier` 字段。
+  提供 `options.issuer` 时，`'auto'` 会让配置的加密后端对其使用者密钥标识符进行解码并复制。如果没有该扩展，则使用 [RFC 7093][] 的方法 1 从签发者公钥派生标识符。如果后端无法解码出唯一的使用者密钥标识符，操作将失败。省略 `options.issuer` 时，`'auto'` 会复制同一扩展列表中显式指定的有类型使用者密钥标识符，或从证书公钥派生标识符。该类型始终为非关键扩展。
+* 原始扩展：`type: 'raw'`、`oid` {string} 和 `value` {ArrayBuffer|TypedArray|Buffer|DataView}。`value` 会复制到 `extnValue`。
+  原始值不会被解析或进行语义验证，可使用已有类型化形式的 OID。调用方须确保其 DER 语法和语义有效。所选加密后端可能拒绝原始编码。如果后端报告成功但未保留扩展，生成时会抛出 `ERR_CRYPTO_UNSUPPORTED_OPERATION`，避免返回内容已改变的证书。
+
+拒绝重复的扩展 OID。结构检查仅使用类型化形式：包含 `keyCertSign` 的密钥用法需要 CA 基本约束，`pathLength` 需要 CA 基本约束和包含 `keyCertSign` 的密钥用法。只有由签发者签名的证书允许空使用者，且须有显式标记为关键、非空且有类型的使用者备用名称扩展。
+
+对于现有证书 `source`，可在生成选项中包含以下字段，以复制其编码的使用者名称和原始扩展内容：
+
+```js
+const copiedFields = {
+  subject: source.subjectName.raw,
+  extensions: source.extensions.map((extension) => ({
+    type: 'raw',
+    ...extension,
+  })),
+};
+```
+
+此操作复制名称编码和扩展值，不会复制整个原始证书。仍会进行生成时的验证，包括拒绝检查结果中出现的重复扩展 OID。
+
+### `crypto.generateX509CertificateSync(options)`
+
+<!-- YAML
+added: v27.0.0-alpha.0.1.0
+-->
+
+> 稳定性：1.1 - 积极开发中
+
+* `options` {Object} 请参阅 [`crypto.generateX509Certificate()`][]。
+* 返回：{X509Certificate}
+
+[`crypto.generateX509Certificate()`][] 的同步版本。
+
 ### `crypto.getCipherInfo(nameOrNid[, options])`
 
 <!-- YAML
@@ -4431,14 +4736,16 @@ added: v10.0.0
 
 * 返回：{number} 如果启用了 FIPS 模式，则为 `1`，否则为 `0`。未来的 semver-major 版本可能会将此 API 的返回类型更改为 {boolean}。
 
-使用 OpenSSL 3 时，此 API 报告默认属性查询是否包含 `fips=yes`。它不能证明 FIPS 提供程序已加载或经过验证。即使请求的加密实现无法获取，因为没有已加载的提供程序为 `fips=yes` 提供匹配项，它也可能返回 `1`。请参阅 [FIPS 模式][]。
+报告默认属性查询是否包含 `fips=yes`。这无法证明 FIPS 提供程序已加载或通过验证。如果已加载的提供程序均无法提供匹配 `fips=yes` 的加密实现，即使无法获取所请求的实现，此方法也可能返回 `1`。请参阅 [FIPS 模式][FIPS mode]。
 
 ### `crypto.getHashes()`
 
 <!-- YAML
 added: v0.9.3
 changes:
-  - version: v26.9.0
+  - version:
+    - v26.9.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65484
     description: Names and aliases exposed by loaded OpenSSL providers that
                  match the default property query are now included.
@@ -4446,7 +4753,7 @@ changes:
 
 * 返回：{string\[]} 支持的哈希算法名称数组，例如 `'RSA-SHA256'`。哈希算法也称为“摘要”算法。
 
-这是当前进程中可供 [`crypto.createHash()`][] 和 [`crypto.hash()`][] 使用的权威 Node.js 哈希算法列表。对于 OpenSSL 3 或更高版本，该列表取决于已加载的提供程序，以及首次生成列表时生效的默认属性查询。部分列出的算法可能需要特定于 API 的选项，例如 XOF 哈希函数的 `outputLength`。
+此列表是当前进程中 [`crypto.createHash()`][] 和 [`crypto.hash()`][] 可用哈希算法的权威清单。在 OpenSSL 中，该列表取决于首次生成时加载的提供程序和生效的默认属性查询。部分算法可能需要 API 专用选项，例如 XOF 哈希函数的 `outputLength`。
 
 列出的哈希算法不一定受将摘要与另一项加密操作结合使用的 API 支持，例如 HMAC、密钥派生或签名。这些操作可能会施加额外限制。
 
@@ -4469,18 +4776,18 @@ console.log(getHashes()); // ['DSA', 'DSA-SHA', 'DSA-SHA1', ...]
 ### `crypto.getMacs()`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 > 稳定性：1.2 - 候选发布版
 
-* 返回：{string\[]} 一个新数组，包含可获取的 MAC 实现的小写名称及其别名，并按名称排序。
+* 返回：{string\[]} 一个新数组，包含已排序且以小写表示的可用 MAC 算法名称和别名。
 
-返回已加载的 OpenSSL 提供程序所公开且符合当前默认属性查询的 MAC 名称。重复名称和数字 OID 别名会被省略。在不支持 OpenSSL `EVP_MAC` 的构建版本中，此函数返回空数组。
+列表中的 MAC 可能需要额外选项或特定长度的密钥。请参阅 [`crypto.createMac()`][]，了解各类 MAC 的选项。
 
-返回的名称描述的是 OpenSSL 可以获取的实现。它们并不保证 [`crypto.createMac()`][] 无需额外选项即可初始化 MAC。提供程序可能要求额外参数或具有特定于算法属性的密钥，也可能公开此 API 不支持的参数。
-
-使用 [`crypto.setFips()`][] 成功更改 FIPS 模式后，后续调用会反映新的模式，新建的 `Mac` 对象也会使用该模式。现有的 `Mac` 对象会继续使用创建时选定的提供程序实现。
+通过 [`crypto.setFips()`][] 成功更改 FIPS 模式后，后续调用会反映新模式，新创建的 `Mac` 对象也会使用新模式。现有 `Mac` 对象继续使用创建时所选的实现。
 
 ```mjs
 const { getMacs } = await import('node:crypto');
@@ -4507,11 +4814,13 @@ added:
  - v21.7.0
  - v20.12.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64000
     description: The `outputLength` option is now required for XOF
                  hash functions without default output lengths.
-  - version: v26.9.0
+  - version:
+    - v26.9.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65484
     description: Hash algorithms exposed by OpenSSL providers are now
                  supported. The `functionName` and `customization` options
@@ -4526,20 +4835,18 @@ changes:
     description: "为 XOF 哈希函数添加了 `outputLength` 选项。"
 -->
 
-* `algorithm` {string|undefined}
+* `algorithm` {string}
 * `data` {string|Buffer|TypedArray|DataView} 当 `data` 是字符串时，它将在被哈希之前编码为 UTF-8。如果希望字符串输入使用不同的输入编码，用户可以使用 `TextEncoder` 或 `Buffer.from()` 将字符串编码为 `TypedArray`，并将编码后的 `TypedArray` 传递到此 API 中。
 * `options` {Object|string}
-  * `customization` {string|ArrayBuffer|Buffer|TypedArray|DataView} 对于 cSHAKE 哈希函数，指定自定义字节串。**默认值：** 空字节串。
-  * `functionName` {string|ArrayBuffer|Buffer|TypedArray|DataView} 对于 cSHAKE 哈希函数，指定 NIST 函数名称字节串。**默认值：** 空字节串。
+  * `customization` {string|ArrayBuffer|Buffer|TypedArray|DataView} 摘要算法支持的自定义字节串，例如用于 cSHAKE。
+  * `functionName` {string|ArrayBuffer|Buffer|TypedArray|DataView} 摘要算法支持的 NIST 函数名字节串，例如用于 cSHAKE。
   * `outputEncoding` {string} 用于对返回的摘要进行编码的[编码方式][encoding]。**默认值：** `'hex'`。
-  * `outputLength` {number} 对于 'shake256' 等 XOF 哈希函数，指定所需的输出长度（字节）。对于没有默认输出长度的 XOF 哈希函数，此选项为必需。
+  * `outputLength` {number} 所需的摘要字节数。SHAKE 等无默认输出长度的 XOF 哈希函数必须提供此选项。对于定长摘要，显式指定的值必须与摘要的字节数一致。
 * 返回：{string|Buffer}
 
-用于创建数据一次性哈希摘要的实用工具。当哈希少量现成数据（<= 5MB）时，它可能比基于对象的 `crypto.createHash()` 更快。如果数据可能很大或是流式的，仍建议使用 `crypto.createHash()`。
+用于一次性生成数据的哈希摘要。对于已就绪且不超过 5 MB 的数据，它可能比 [`crypto.createHash()`][] 更快。对于大输入或流式数据，请使用 [`crypto.createHash()`][]。
 
 可用算法取决于平台上的 OpenSSL 版本和配置。示例包括 `'sha256'` 和 `'sha512'`。使用 [`crypto.getHashes()`][] 获取 Node.js 进程可用的哈希算法列表。
-
-`functionName` 和 `customization` 选项仅适用于 cSHAKE-128 和 cSHAKE-256。只有在使用 OpenSSL 4.0 或更高版本构建 Node.js，且所选提供程序支持相应摘要参数时，才支持这些选项。字符串会编码为 UTF-8，字符串和字节值均不得包含 NUL 字节。这两个选项的默认值都是空字节串。对于 OpenSSL 内置提供程序，`functionName` 区分大小写，且必须为 `''`、`'TupleHash'`、`'ParallelHash'` 或 `'KMAC'`。其他提供程序可能施加不同限制。当这两个选项都为空时，对于相同的输出长度，cSHAKE 会产生与相应 SHAKE 函数相同的输出。`cshake-128` 和 `cshake-256` 的默认输出长度分别为 32 和 64 字节。
 
 如果 `options` 是字符串，则它指定 `outputEncoding`。
 
@@ -4677,7 +4984,9 @@ console.log(Buffer.from(derivedKey).toString('hex'));  // '24156e2...5391653'
 ### `crypto.parsePKCS12(bundle[, options])`
 
 <!-- YAML
-added: v26.10.0
+added:
+  - v26.10.0
+  - v24.22.0
 -->
 
 * `bundle` {ArrayBuffer|Buffer|TypedArray|DataView} DER 编码的 PKCS#12（`.p12` 或 `.pfx`）捆绑包。
@@ -4831,10 +5140,12 @@ console.log(key.toString('hex'));  // '3745e48...08d59ae'
 <!-- YAML
 added: v0.11.14
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
-    description: 不再支持将 CryptoKey 作为 `privateKey` 传入。
-  - version: v26.8.0
+    description: Passing a CryptoKey as `privateKey` is no longer supported.
+  - version:
+    - v26.8.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65073
     description: 添加了 `mgf1Hash` 选项。
   - version:
@@ -4883,7 +5194,7 @@ changes:
 <!-- YAML
 added: v1.1.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
     description: 传入 CryptoKey 作为 `privateKey` 已不再受支持。
   - version: v15.0.0
@@ -4916,7 +5227,7 @@ changes:
 <!-- YAML
 added: v1.1.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
     description: 传入 CryptoKey 作为 `key` 已不再受支持。
   - version: v15.0.0
@@ -4953,10 +5264,12 @@ changes:
 <!-- YAML
 added: v0.11.14
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
-    description: 将 CryptoKey 作为 `key` 传递不再受支持。
-  - version: v26.8.0
+    description: Passing a CryptoKey as `key` is no longer supported.
+  - version:
+    - v26.8.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65073
     description: 添加了 `mgf1Hash` 选项。
   - version: v15.0.0
@@ -5572,45 +5885,6 @@ added: v15.6.0
   * `used` {number} 当前从安全堆分配的总字节数。
   * `utilization` {number} 计算得到的 `used` 与 `total` 分配字节数的比率。
 
-### setEngine
-
-<!-- YAML
-added: v0.11.11
-changes:
-  - version: REPLACEME
-    pr-url: https://github.com/nodejs/node/pull/63966
-    description: 运行时弃用。
-  - version:
-    - v22.4.0
-    - v20.16.0
-    pr-url: https://github.com/nodejs/node/pull/53329
-    description: OpenSSL 3 中的自定义引擎支持已弃用。
--->
-
-> 稳定性：0 - 已弃用
-
-* `engine` {string}
-* `flags` {crypto.constants} **默认：** `crypto.constants.ENGINE_METHOD_ALL`
-
-加载并为部分或全部 OpenSSL 函数设置 `engine`（由标志选择）。
-由于自 OpenSSL 3 起已弃用自定义引擎支持，因此此 API 也已弃用。
-
-`engine` 可以是 ID 或引擎共享库的路径。
-
-可选的 `flags` 参数默认使用 `ENGINE_METHOD_ALL`。`flags` 是一个位字段，采用以下标志之一或组合（定义在 `crypto.constants` 中）：
-
-* `crypto.constants.ENGINE_METHOD_RSA`
-* `crypto.constants.ENGINE_METHOD_DSA`
-* `crypto.constants.ENGINE_METHOD_DH`
-* `crypto.constants.ENGINE_METHOD_RAND`
-* `crypto.constants.ENGINE_METHOD_EC`
-* `crypto.constants.ENGINE_METHOD_CIPHERS`
-* `crypto.constants.ENGINE_METHOD_DIGESTS`
-* `crypto.constants.ENGINE_METHOD_PKEY_METHS`
-* `crypto.constants.ENGINE_METHOD_PKEY_ASN1_METHS`
-* `crypto.constants.ENGINE_METHOD_ALL`
-* `crypto.constants.ENGINE_METHOD_NONE`
-
 ### enableFips
 
 <!-- YAML
@@ -5619,10 +5893,7 @@ added: v10.0.0
 
 * `bool` {boolean} `true` 启用 FIPS 模式，`false` 禁用 FIPS 模式。
 
-更改 [FIPS 模式][]。对于 OpenSSL 3，这只会在默认属性查询中添加或移除
-`fips=yes`。它不会安装、加载、初始化或验证 FIPS 提供程序。要获得可用的 FIPS
-配置，请安装该提供程序，并按照 [FIPS
-模式][] 中的说明配置 OpenSSL，使其在 Node.js 启动时加载该提供程序。
+更改 [FIPS 模式][FIPS mode]。此方法只会在默认属性查询中添加或移除 `fips=yes`，不会安装、加载、初始化或验证 FIPS 提供程序。要得到可用的 FIPS 配置，请安装该提供程序，并按 [FIPS 模式][FIPS mode]中的说明配置 OpenSSL，使其在 Node.js 启动时加载提供程序。
 
 如果没有已加载的提供程序提供与 `fips=yes` 匹配的请求加密实现，则调用仍可能成功，
 且 `crypto.getFips()` 仍可能返回 `1`，但获取该实现会失败。受影响的 `node:crypto`
@@ -5630,22 +5901,16 @@ added: v10.0.0
 包括使用先前已获取的实现或已初始化操作上下文的操作，仍可能成功。请在应用初始化
 期间调用此方法，并在应用代码使用其他基于 OpenSSL 的 API 之前调用。
 
-此方法只会影响后续的算法获取。Node.js 会在应用代码运行前初始化部分 OpenSSL 状态。
-当属性查询必须从进程启动时就处于活动状态时，请在 OpenSSL 配置中设置
-`default_properties = fips=yes`，或使用 [`--enable-fips`][] 或
-[`--force-fips`][]。此外，命令行标志还要求配置名为 `fips` 的提供程序，以便对其
-进行初始化并通过其自检；否则 Node.js 将无法启动。
+此方法只影响后续获取的算法。Node.js 在运行应用代码前会初始化部分 OpenSSL 状态。如果必须从进程启动时就启用属性查询，请在 OpenSSL 配置中设置 `default_properties = fips=yes`，或使用 [`--enable-fips`][] 或 [`--force-fips`][]。这些命令行标志与此方法一样，只更改属性查询，不会加载或验证提供程序，也不会运行其自检。
 
-如果 OpenSSL 无法更改状态，则抛出错误。当 Node.js 使用 `--force-fips` 启动时，
-无法禁用 FIPS 模式。对于 OpenSSL 1.1.1，启用 FIPS 模式要求使用支持 FIPS 的
-OpenSSL 构建版本。
+如果 OpenSSL 无法更改状态，则抛出错误。如果启动 Node.js 时指定了 `--force-fips`，则无法禁用 FIPS 模式。
 
 ### 签名
 
 <!-- YAML
 added: v12.0.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
     description: 不再支持将 CryptoKey 作为 `key` 传入。
   - version:
@@ -5689,7 +5954,7 @@ changes:
 
 使用给定的私钥和算法计算并返回 `data` 的签名。如果 `algorithm` 是 `null` 或 `undefined`，则算法取决于密钥类型。
 
-对于 Ed25519、Ed448 和 ML-DSA，`algorithm` 必须是 `null` 或 `undefined`。
+对于 Ed25519、Ed448、ML-DSA 和 SLH-DSA，`algorithm` 必须为 `null` 或 `undefined`。
 
 [`crypto.getHashes()`][] 列出了哈希 API 可用的算法，但密钥类型和签名方案决定了列出的摘要算法是否可用于签名。
 
@@ -5705,7 +5970,7 @@ changes:
 
   `RSA_PKCS1_PSS_PADDING` 将使用 MGF1 与 [RFC 4055][] 第 3.1 节中指定的用于签名消息的相同哈希函数。
 * `saltLength` {integer} 当填充为 `RSA_PKCS1_PSS_PADDING` 时的盐长度。特殊值 `crypto.constants.RSA_PSS_SALTLEN_DIGEST` 将盐长度设置为摘要大小，`crypto.constants.RSA_PSS_SALTLEN_MAX_SIGN`（默认）将其设置为最大允许值。
-* `context` {ArrayBuffer|Buffer|TypedArray|DataView} 对于 Ed25519[^openssl32]（使用 [RFC 8032][] 中的 Ed25519ctx）、Ed448、ML-DSA 和 SLH-DSA，此选项指定可选上下文，以区分使用相同密钥为不同目的生成的签名。
+* `context` {Buffer|TypedArray|DataView} 用于 Ed25519[^openssl32]、Ed448、ML-DSA 和 SLH-DSA 的可选字节串，最长 255 字节。它将使用同一密钥为不同目的生成的签名区分开。空上下文等同于省略此选项。对于 Ed25519，非空上下文会选择 [RFC 8032][] 中定义的 Ed25519ctx。
 
 如果提供了 `callback` 函数，此函数使用 libuv 的线程池。
 
@@ -5763,7 +6028,7 @@ changes:
 <!-- YAML
 added: v12.0.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
     description: 传递 CryptoKey 作为 `key` 已不再支持。
   - version:
@@ -5815,8 +6080,7 @@ changes:
 `algorithm` 是 `null` 或 `undefined`，则算法取决于
 密钥类型。
 
-对于 Ed25519、Ed448 和
-ML-DSA，`algorithm` 必须为 `null` 或 `undefined`。
+对于 Ed25519、Ed448、ML-DSA 和 SLH-DSA，`algorithm` 必须为 `null` 或 `undefined`。
 
 [`crypto.getHashes()`][] 列出了哈希 API 可用的算法，但密钥类型和签名方案决定了列出的摘要算法是否可用于验证。
 
@@ -5838,10 +6102,7 @@ If `key` 不是 [`KeyObject`][]，此函数的行为就像将 `key` 传递给了
   `crypto.constants.RSA_PSS_SALTLEN_DIGEST` 将盐长度设置为摘要
   大小，`crypto.constants.RSA_PSS_SALTLEN_MAX_SIGN`（默认）将其设置为
   最大允许值。
-* `context` {ArrayBuffer|Buffer|TypedArray|DataView} 对于 Ed25519[^openssl32]
-  （使用 [RFC 8032][] 中的 Ed25519ctx）、Ed448、ML-DSA 和 SLH-DSA，
-  此选项指定可选的上下文，以区分使用相同密钥
-  为不同目的生成的签名。
+* `context` {Buffer|TypedArray|DataView} 用于 Ed25519[^openssl32]、Ed448、ML-DSA 和 SLH-DSA 的可选字节串，最长 255 字节。请使用为数据签名时采用的同一上下文。空上下文等同于省略此选项。对于 Ed25519，非空上下文会选择 [RFC 8032][] 中定义的 Ed25519ctx。
 
 `signature` 参数是之前为 `data` 计算出的签名。
 
@@ -6016,7 +6277,7 @@ console.log(receivedPlaintext);
 * `'CS2'` 对于块对齐的输入也与 CBC 相同。对于末尾含有部分数据块的输入，它会相对于 CS1 交换末尾完整密文块和部分密文块的位置。
 * `'CS3'` 是 Kerberos 5 变体。对于末尾含有部分数据块的输入，它使用 CS2 的顺序；对于块对齐的输入，它也会交换末尾两个密文块。
 
-加密和解密必须使用相同的变体。此选项仅适用于 OpenSSL 3.0 或更高版本中的 CBC-CTS 提供程序密码。
+加密和解密必须使用相同的变体。此选项仅适用于提供程序实现的 CBC-CTS 密码，BoringSSL 不支持此选项。
 
 使用此模式的应用程序必须遵守以下限制：
 
@@ -6037,7 +6298,7 @@ XTS 密码对可独立调整的数据单元进行操作。一个 `Cipheriv` 或 
 * 必须只调用一次 `cipher.update()` 或 `decipher.update()`，并传入所有输入数据。`write(data)`、`end(data)` 或 `pipe()` 等流方法可能会失败，因为 XTS 不接受多次数据更新。
 * 仍必须调用 `cipher.final()` 或 `decipher.final()` 来完成操作。
 
-对于 `sm4-xts`，[`crypto.createCipheriv()`][] 或 [`crypto.createDecipheriv()`][] 的 `xtsStandard` 选项用于选择 GB/T 17964-2021 中的默认 `'GB'` 变体或 IEEE Std 1619-2007 中的 `'IEEE'` 变体。加密和解密必须使用相同的变体。此选项仅适用于 `sm4-xts`；不适用于 AES-XTS 密码。OpenSSL 的默认提供程序在 OpenSSL 3.2 或更高版本中支持 `sm4-xts`。
+对于 `sm4-xts`，[`crypto.createCipheriv()`][] 或 [`crypto.createDecipheriv()`][] 的 `xtsStandard` 选项可选择 GB/T 17964-2021 中的默认 `'GB'` 变体，或 IEEE Std 1619-2007 中的 `'IEEE'` 变体。加密和解密必须使用相同的变体。此选项仅适用于 `sm4-xts`，不适用于 AES-XTS 密码。`sm4-xts` 要求 OpenSSL 3.2 或更高版本，并由默认提供程序提供。
 
 ### AES 密钥封装模式
 
@@ -6051,7 +6312,7 @@ AES 密钥封装（`AES-WRAP`）和带填充的 AES 密钥封装（`AES-WRAP-PAD
 
 ### SIV 和 GCM-SIV 模式
 
-如果 OpenSSL 支持，`SIV`[^openssl30] 和 `GCM-SIV`[^openssl32] 是受支持的 [AEAD 算法][]。使用这些模式的应用程序必须在使用密码 API 时遵守某些限制：
+当 OpenSSL 提供支持时，`SIV`[^noboringssl] 和 `GCM-SIV`[^openssl32] 是可用的 [AEAD 算法][AEAD algorithms]。使用这些模式的应用程序在调用密码 API 时必须遵守以下限制：
 
 * 认证标签长度固定为 16 字节。
 * `AES-SIV` 密钥长度是所指定 AES 密钥长度的两倍：`aes-128-siv` 需要 32 字节密钥，`aes-192-siv` 需要 48 字节密钥，`aes-256-siv` 需要 64 字节密钥。
@@ -6068,16 +6329,14 @@ AES 密钥封装（`AES-WRAP`）和带填充的 AES 密钥封装（`AES-WRAP-PAD
 
 Node.js 公开了所链接的 OpenSSL 库提供的 FIPS 支持。Node.js 本身并未通过 FIPS 验证。验证针对特定的 OpenSSL 模块或提供程序，并且仅在按照其安全策略部署时适用。供应商提供的 Node.js 或 OpenSSL 构建可能需要不同的配置；对于这些构建，请遵循供应商的文档。
 
-使用 OpenSSL 1.1.1 时，Node.js 必须针对支持 FIPS 的 OpenSSL 库构建。
+FIPS 支持采用 [OpenSSL FIPS 模块指南][OpenSSL FIPS module guide]中描述的提供程序模型。使用符合 FIPS 要求的实现需要：
 
-使用 OpenSSL 3 时，FIPS 支持采用 [OpenSSL FIPS 模块指南][] 中描述的提供程序模型。使用经 FIPS 批准的实现需要：
-
-* 正确安装的 OpenSSL 3 FIPS 提供程序。
-* OpenSSL 3 [FIPS 模块配置文件][]。
+* 正确安装的 OpenSSL FIPS 提供程序。
+* OpenSSL [FIPS 模块配置文件][FIPS module configuration file]。
 * 将 FIPS 提供程序加载到 Node.js 使用的 OpenSSL 库上下文中，通常是在 Node.js 启动时通过 OpenSSL 配置文件激活该提供程序。
 * 在获取加密实现时，使默认属性查询包含 `fips=yes`。可以通过 OpenSSL 配置、[`--enable-fips`][] 或 [`--force-fips`][] 在进程启动时设置，也可以通过 `crypto.setFips(true)` 为后续获取操作设置。
 
-OpenSSL 3 配置文件示例如下：
+OpenSSL 配置文件示例：
 
 ```text
 nodejs_conf = nodejs_init
@@ -6118,16 +6377,14 @@ export OPENSSL_MODULES=/<path to openssl lib>/ossl-modules
 
 默认情况下，Node.js 会读取 `nodejs_conf` 节，而不是 OpenSSL 通常使用的 `openssl_conf` 节。使用 [`--openssl-shared-config`][] 可读取 `openssl_conf`，或者使用 `./configure --openssl-conf-name=<name>` 构建 Node.js，以更改默认节名称。
 
-在 OpenSSL 3 上，上述配置会在启动时启用 `fips=yes` 属性查询。还可以使用以下控制项：
+上述配置会在启动时启用 `fips=yes` 属性查询。还可以使用以下选项：
 
-* [`--enable-fips`][] 和 [`--force-fips`][] 会启用属性查询，并额外要求配置的、名为 `fips` 的提供程序完成初始化并通过自检。如果检查失败，Node.js 将退出。`--force-fips` 还会阻止通过脚本代码禁用 FIPS 模式。使用 `--force-fips=strict` 时，Node.js 还会拒绝通过 OpenSSL FIPS 指示器回调报告的非批准操作。
-* [`crypto.setFips()`][] 会更改 FIPS／属性查询状态。在 OpenSSL 3 上，它不会安装、加载、初始化或验证提供程序。调用之前获取的实现不会发生变化。
-* [`crypto.getFips()`][] 会报告 FIPS／属性查询状态。在 OpenSSL 3 上，返回值为 `1` 并不能证明 FIPS 提供程序已加载或已通过验证。
-* 使用 [`--enable-fips-indicator-events`][] 时，[`'crypto.fips.indicator'`][] 诊断通道会报告由配置为向后兼容的 OpenSSL 3.4 或更高版本 FIPS 提供程序允许的非批准操作。
+* [`--enable-fips`][] 和 [`--force-fips`][] 会在启动时启用属性查询。它们不会加载或验证提供程序，也不会运行其自检。`--force-fips` 还可阻止脚本代码禁用 FIPS 模式。使用 `--force-fips=strict` 时，Node.js 也会拒绝 OpenSSL FIPS 指示器回调报告的未获批准的操作。
+* [`crypto.setFips()`][] 更改 FIPS 或属性查询状态。它不会安装、加载、初始化或验证提供程序。调用前已获取的实现保持不变。
+* [`crypto.getFips()`][] 报告 FIPS 或属性查询状态。返回值 `1` 无法证明 FIPS 提供程序已加载或通过验证。
+* 使用 [`--enable-fips-indicator-events`][] 时，[`'crypto.fips.indicator'`][] 诊断通道会报告 OpenSSL FIPS 提供程序出于向后兼容而允许的未获批准的操作。
 
-使用 OpenSSL 1.1.1 时，这些控制项使用库提供的 FIPS 模式支持，并且要求使用支持 FIPS 的 OpenSSL 构建。
-
-只能使用当前 FIPS 设置下可用的算法。在 OpenSSL 3 上，如果没有已加载的提供程序提供符合 `fips=yes` 的所请求加密实现，则获取该实现会失败，通常会产生 `ERR_OSSL_EVP_UNSUPPORTED`。对于 Node.js 支持、但在禁用 FIPS 模式时才可用且在当前 FIPS 设置下不可用的算法，也可能出现相同的错误。
+只能使用当前 FIPS 设置允许的算法。如果已加载的提供程序均无法提供所请求且匹配 `fips=yes` 的加密实现，获取实现将失败，通常会报 `ERR_OSSL_EVP_UNSUPPORTED`。Node.js 在禁用 FIPS 模式时支持的算法，如果在当前 FIPS 设置下不可用，也可能引发此错误。
 
 OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多个 `libcrypto` 副本使用。这可能会影响加载另一个 `libcrypto` 副本的原生插件；OpenSSL 文档给出的解决方法是为每个 `libcrypto` 实例使用一个独立的提供程序副本。请参阅 [OpenSSL FIPS 提供程序限制][]。
 
@@ -6246,59 +6503,6 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
   </tr>
 </table>
 
-### OpenSSL 引擎常量
-
-<table>
-  <tr>
-    <th>常量</th>
-    <th>描述</th>
-  </tr>
-  <tr>
-    <td><code>ENGINE_METHOD_RSA</code></td>
-    <td>限制引擎用法为 RSA</td>
-  </tr>
-  <tr>
-    <td><code>ENGINE_METHOD_DSA</code></td>
-    <td>限制引擎用法为 DSA</td>
-  </tr>
-  <tr>
-    <td><code>ENGINE_METHOD_DH</code></td>
-    <td>限制引擎用法为 DH</td>
-  </tr>
-  <tr>
-    <td><code>ENGINE_METHOD_RAND</code></td>
-    <td>限制引擎用法为 RAND</td>
-  </tr>
-  <tr>
-    <td><code>ENGINE_METHOD_EC</code></td>
-    <td>限制引擎用法为 EC</td>
-  </tr>
-  <tr>
-    <td><code>ENGINE_METHOD_CIPHERS</code></td>
-    <td>限制引擎用法为 CIPHERS</td>
-  </tr>
-  <tr>
-    <td><code>ENGINE_METHOD_DIGESTS</code></td>
-    <td>限制引擎用法为 DIGESTS</td>
-  </tr>
-  <tr>
-    <td><code>ENGINE_METHOD_PKEY_METHS</code></td>
-    <td>限制引擎用法为 PKEY_METHS</td>
-  </tr>
-  <tr>
-    <td><code>ENGINE_METHOD_PKEY_ASN1_METHS</code></td>
-    <td>限制引擎用法为 PKEY_ASN1_METHS</td>
-  </tr>
-  <tr>
-    <td><code>ENGINE_METHOD_ALL</code></td>
-    <td></td>
-  </tr>
-  <tr>
-    <td><code>ENGINE_METHOD_NONE</code></td>
-    <td></td>
-  </tr>
-</table>
-
 ### 其他 OpenSSL 常量
 
 <table>
@@ -6392,7 +6596,7 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
   </tr>
 </table>
 
-[^openssl30]: 需要 OpenSSL >= 3.0
+[^noboringssl]: Not available when Node.js is built against BoringSSL
 
 [^openssl32]: 需要 OpenSSL >= 3.2
 
@@ -6405,6 +6609,8 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
 [CVE-2021-44532]: https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2021-44532
 [注意事项]: #support-for-weak-or-compromised-algorithms
 [加密常量]: #crypto-constants
+[Distinguished name inputs]: #distinguished-name-inputs
+[Extension inputs]: #extension-inputs
 [FIPS 模式]: #fips-mode
 [FIPS 模块配置文件]: https://docs.openssl.org/3.0/man5/fips_config/
 [HTML 5.2]: https://www.w3.org/TR/html52/changes.html#features-removed
@@ -6426,6 +6632,7 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
 [RFC 4122]: https://www.rfc-editor.org/rfc/rfc4122.txt
 [RFC 5208]: https://www.rfc-editor.org/rfc/rfc5208.txt
 [RFC 5280]: https://www.rfc-editor.org/rfc/rfc5280.txt
+[RFC 7093]: https://www.rfc-editor.org/rfc/rfc7093.txt
 [RFC 7517]: https://www.rfc-editor.org/rfc/rfc7517.txt
 [RFC 8032]: https://www.rfc-editor.org/rfc/rfc8032.txt
 [RFC 9562]: https://www.rfc-editor.org/rfc/rfc9562.txt
@@ -6439,7 +6646,7 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
 [`--force-fips`]: cli.md#--force-fips
 [`--openssl-config`]: cli.md#--openssl-configfile
 [`--openssl-shared-config`]: cli.md#--openssl-shared-config
-[`BN_is_prime_ex`]: https://www.openssl.org/docs/man1.1.1/man3/BN_is_prime_ex.html
+[`BN_is_prime_ex`]: https://www.openssl.org/docs/man3.0/man3/BN_is_prime_ex.html
 [`Buffer`]: buffer.md
 [`DH_generate_key()`]: https://www.openssl.org/docs/man3.0/man3/DH_generate_key.html
 [`DiffieHellmanGroup`]: #class-diffiehellmangroup
@@ -6464,6 +6671,7 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
 [`crypto.createVerify()`]: #cryptocreateverifyalgorithm-options
 [`crypto.generateKey()`]: #cryptogeneratekeytype-options-callback
 [`crypto.generateKeyPair()`]: #cryptogeneratekeypairtype-options-callback
+[`crypto.generateX509Certificate()`]: #cryptogeneratex509certificateoptions-callback
 [`crypto.getCiphers()`]: #cryptogetciphers
 [`crypto.getCurves()`]: #cryptogetcurves
 [`crypto.getDiffieHellman()`]: #cryptogetdiffiehellmangroupname
@@ -6488,8 +6696,6 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
 [`diffieHellman.generateKeys()`]: #diffiehellmangeneratekeysencoding
 [`diffieHellman.setPrivateKey()`]: #diffiehellmansetprivatekeyprivatekey-encoding
 [`diffieHellman.setPublicKey()`]: #diffiehellmansetpublickeypublickey-encoding
-[`ecdh.generateKeys()`]: #ecdhgeneratekeysencoding-format
-[`ecdh.setPrivateKey()`]: #ecdhsetprivatekeyprivatekey-encoding
 [`hash.digest()`]: #hashdigestencoding
 [`hash.update()`]: #hashupdatedata-inputencoding
 [`hmac.digest()`]: #hmacdigestencoding
@@ -6504,10 +6710,20 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
 [`stream.Transform`]: stream.md#class-streamtransform
 [`stream.Writable` options]: stream.md#new-streamwritableoptions
 [`stream.transform` options]: stream.md#new-streamtransformoptions
+[`tlsSocket.getCertificate()`]: tls.md#tlssocketgetcertificate
+[`tlsSocket.getPeerCertificate()`]: tls.md#tlssocketgetpeercertificatedetailed
 [`util.promisify()`]: util.md#utilpromisifyoriginal
 [`verify.update()`]: #verifyupdatedata-inputencoding
 [`verify.verify()`]: #verifyverifykey-signature-signatureencoding
 [`x509.fingerprint256`]: #x509fingerprint256
+[`x509.infoAccess`]: #x509infoaccess
+[`x509.issuer`]: #x509issuer
+[`x509.keyUsage`]: #x509keyusage
+[`x509.raw`]: #x509raw
+[`x509.signatureAlgorithmOid`]: #x509signaturealgorithmoid
+[`x509.signatureAlgorithm`]: #x509signaturealgorithm
+[`x509.subjectAltName`]: #x509subjectaltname
+[`x509.subject`]: #x509subject
 [`x509.verify(publicKey)`]: #x509verifypublickey
 [argon2]: https://www.rfc-editor.org/rfc/rfc9106.html
 [非对称密钥类型]: #asymmetric-key-types
@@ -6522,3 +6738,11 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
 [scrypt]: https://en.wikipedia.org/wiki/Scrypt
 [流]: stream.md
 [stream-writable-write]: stream.md#writablewritechunk-encoding-callback
+[asymmetric key types]: #asymmetric-key-types
+[encoding]: buffer.md#buffers-and-character-encodings
+[FIPS mode]: #fips-mode
+[FIPS module configuration file]: https://docs.openssl.org/3.0/man5/fips_config/
+[legacy provider]: cli.md#--openssl-legacy-provider
+[OpenSSL FIPS module guide]: https://docs.openssl.org/master/man7/fips_module/
+[Permission Model]: permissions.md#permission-model
+[stream]: stream.md

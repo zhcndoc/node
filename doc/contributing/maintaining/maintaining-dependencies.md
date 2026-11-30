@@ -12,13 +12,17 @@ Node.js 除了其自身代码外，还依赖于其他组件。这些依赖项提
 * [c-ares][]
 * [merve][]
 * [corepack][]
+* [crates][]
 * [googletest][]
 * [histogram][]
 * [icu-small][]
 * [inspector\_protocol][inspector_protocol]
 * [libffi][]
 * [libuv][]
+* [LIEF][]
 * [llhttp][]
+* [nbytes][]
+* [ncrypto][]
 * [nghttp2][]
 * [nghttp3][]
 * [ngtcp2][]
@@ -68,6 +72,8 @@ Node.js 除了其自身代码外，还依赖于其他组件。这些依赖项提
     }],
 ```
 
+* 在 `tools/sbom/generate_sbom.py` 的 `DEP_CATALOG` 列表中添加一项，使该依赖出现在生成的 SBOM 中。将 `shared_flag` 设为 `node_shared_depname` 变量，并将 `version_fn` 设为从记录版本的文件中提取版本的函数。示例请参阅 `DEP_CATALOG` 上方的注释及已有条目。
+
 ## 支持具有 JavaScript 代码的可外部化依赖项
 
 可以通过以下方式为具有 JavaScript 代码的可外部化依赖项添加支持：
@@ -81,6 +87,8 @@ Node.js 除了其自身代码外，还依赖于其他组件。这些依赖项提
 ## 支持不具有 JavaScript 代码的可外部化依赖项
 
 如果依赖项由“用于修改作品的首选形式”中的 JavaScript 组成，则可以将其添加为不可外部化的依赖项。在这种情况下，只需在 `node.gyp` 文件中的 `deps_files` 列表中添加 JavaScript 文件的路径即可。
+
+还需在 `tools/sbom/generate_sbom.py` 的 `DEP_CATALOG` 列表中添加一项，让 `version_fn` 读取依赖的 `package.json`，使该依赖出现在生成的 SBOM 中。
 
 ## 具有 WASM 组件的依赖项的通用方法
 
@@ -108,10 +116,11 @@ Node.js 除了其自身代码外，还依赖于其他组件。这些依赖项提
 ## 更新依赖项
 
 大多数依赖项由每周运行的 [dependency-update-action][] 自动更新。
-但是，可以通过运行 `tools/update-deps` 中的相应脚本手动更新依赖项。
-[OpenSSL](https://github.com/openssl/openssl) 有自己的更新操作：[update-openssl-action][]。
-[npm-cli-bot](https://github.com/npm/cli/blob/latest/.github/workflows/create-node-pr.yml)
-负责 npm 更新，由 npm 团队维护。
+也可以运行 `tools/dep_updaters` 中的对应脚本手动更新依赖项。
+[OpenSSL](https://github.com/openssl/openssl) 有自己的更新操作 [update-openssl-action][]。
+[V8](https://chromium.googlesource.com/v8/v8.git/) 的补丁版本由 [`update-v8-action`][] 生成，主版本和次版本需手动更新，请参阅 [maintaining-V8][]。
+随 ICU 捆绑的时区数据由 [timezone-update-action][] 更新。
+[npm-cli-bot](https://github.com/npm/cli/blob/latest/.github/workflows/create-node-pr.yml) 负责更新 npm，由 npm 团队维护。
 
 仅当更新无法由自动化工具生成时，才应接受手动依赖项更新的 PR，并且应清楚地记录原因，并且 PR 要么经过详细审查，要么来自现有协作者。
 
@@ -156,6 +165,10 @@ Node.js 除了其自身代码外，还依赖于其他组件。这些依赖项提
 零运行时依赖的 Node.js 脚本，充当 Node.js 项目和开发期间要使用的包管理器之间的桥梁。
 实际上，Corepack 允许您使用 Yarn 和 pnpm，而无需安装它们——就像目前使用 npm 一样，npm 默认随 Node.js 一起分发。
 
+### crates
+
+`deps/crates` 目录包含实现 [Temporal](https://github.com/tc39/proposal-temporal) API 的内置 Rust crate，供 [temporal\_rs](https://docs.rs/temporal_rs/latest/temporal_rs/) 和 [`temporal_capi`](https://docs.rs/ry_temporal_capi/latest/temporal_capi/) C 绑定使用。
+
 ### googletest
 
 [googletest](https://github.com/google/googletest) 依赖项是 Google 的
@@ -189,11 +202,23 @@ C++ 测试和模拟框架。
 多平台支持库，专注于异步 I/O。
 它主要为 Node.js 的使用而开发。
 
+### LIEF
+
+[LIEF](https://github.com/lief-project/LIEF) 依赖用于使用 `--build-sea` 生成单可执行应用程序。
+
 ### llhttp
 
 [llhttp](https://github.com/nodejs/llhttp) 依赖项是
 Node.js 使用的 HTTP 解析器。
 有关更多信息，请参阅 [维护 HTTP][]。
+
+### nbytes
+
+[nbytes](https://github.com/nodejs/nbytes) 依赖包含从 Node.js 核心抽取的字节处理函数，供其他项目复用。目前以 `deps/nbytes` 中的内容为准。
+
+### ncrypto
+
+[ncrypto](https://github.com/nodejs/ncrypto) 依赖抽取了 Node.js 加密功能的基础内部实现，这些实现支持 `node:crypto` 和 Web Crypto，并可供需要模拟 Node.js 行为的其他项目使用。目前以 `deps/ncrypto` 中的内容为准。
 
 ### nghttp2
 
@@ -234,13 +259,7 @@ JavaScript 的包管理器。
 
 ### openssl
 
-[openssl](https://github.com/quictls/openssl) 依赖项是
-OpenSSL 的一个分支，用于启用 QUIC。
-[OpenSSL](https://www.openssl.org/) 是一个用于通用加密和安全通信的工具包。
-
-Node.js 目前使用 quictls/openssl 分支，该分支紧密跟踪主要的 openssl/openssl 版本，并添加了支持
-QUIC 协议的 API。
-有关更多信息，请参阅 [维护 openssl][]。
+[openssl](https://github.com/openssl/openssl) 依赖跟踪 Node.js 用于加密操作和 QUIC 支持的上游 OpenSSL 发布版本。更多信息请参阅 [maintaining-openssl][]。
 
 ### perfetto
 
@@ -281,6 +300,8 @@ WASI 系统调用 API，以便 WebAssembly 运行时可以轻松实现 WASI 调�
 高性能 JavaScript 和 WebAssembly 引擎，用 C++ 编写。
 有关更多信息，请参阅 [维护 V8][]。
 
+V8 在 `deps/v8/third_party` 下内置了部分自身依赖，例如 abseil-cpp、fp16、highway、simdutf 和一份 zlib。这些依赖随 V8 一起更新，无需运行单独的更新脚本。
+
 ### zlib
 
 [zlib](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/third_party/zlib)
@@ -292,12 +313,14 @@ WASI 系统调用 API，以便 WebAssembly 运行时可以轻松实现 WASI 调�
 [zstd](https://github.com/facebook/zstd) 依赖项用于根据
 [RFC 8878](https://datatracker.ietf.org/doc/html/rfc8878) 进行压缩。
 
+[`update-v8-action`]: ../../../.github/workflows/update-v8.yml
 [acorn]: #acorn
 [ada]: #ada
 [amaro]: #amaro
 [brotli]: #brotli
 [c-ares]: #c-ares
 [corepack]: #corepack
+[crates]: #crates
 [dependency-update-action]: ../../../.github/workflows/tools.yml
 [googletest]: #googletest
 [histogram]: #histogram
@@ -305,6 +328,7 @@ WASI 系统调用 API，以便 WebAssembly 运行时可以轻松实现 WASI 调�
 [inspector_protocol]: #inspector_protocol
 [libffi]: #libffi
 [libuv]: #libuv
+[lief]: #lief
 [llhttp]: #llhttp
 [维护 V8]: ./maintaining-V8.md
 [维护 HTTP]: ./maintaining-http.md
@@ -313,6 +337,8 @@ WASI 系统调用 API，以便 WebAssembly 运行时可以轻松实现 WASI 调�
 [维护 openssl]: ./maintaining-openssl.md
 [维护 WebAssembly]: ./maintaining-web-assembly.md
 [merve]: #merve
+[nbytes]: #nbytes
+[ncrypto]: #ncrypto
 [nghttp2]: #nghttp2
 [nghttp3]: #nghttp3
 [ngtcp2]: #ngtcp2
@@ -322,9 +348,12 @@ WASI 系统调用 API，以便 WebAssembly 运行时可以轻松实现 WASI 调�
 [postject]: #postject
 [simdjson]: #simdjson
 [sqlite]: #sqlite
+[timezone-update-action]: ../../../.github/workflows/timezone-update.yml
 [undici]: #undici
 [update-openssl-action]: ../../../.github/workflows/update-openssl.yml
 [uvwasi]: #uvwasi
 [v8]: #v8
 [zlib]: #zlib
 [zstd]: #zstd
+[maintaining-openssl]: ./maintaining-openssl.md
+[maintaining-V8]: ./maintaining-V8.md

@@ -327,8 +327,7 @@ LOAD_AS_DIRECTORY(X)
    c. 设 M = X + (json main 字段)
    d. LOAD_AS_FILE(M)
    e. LOAD_INDEX(M)
-   f. LOAD_INDEX(X) 已弃用
-   g. 抛出 "not found"
+   f. THROW "not found"
 2. LOAD_INDEX(X)
 
 LOAD_NODE_MODULES(X, START)
@@ -553,10 +552,12 @@ in main, a.done = true, b.done = true
 
 如果这位于 `./some-library` 文件夹中，那么 `require('./some-library')` 将尝试加载 `./some-library/lib/some-library.js`。
 
-如果目录中不存在 [`package.json`][] 文件，或者 [`"main"`][] 条目缺失或无法解析，则 Node.js 将尝试从该目录加载 `index.js` 或 `index.node` 文件。例如，如果上一个示例中没有 [`package.json`][] 文件，那么 `require('./some-library')` 将尝试加载：
+如果目录中不存在 [`package.json`][] 文件，或缺少 [`"main"`][] 入口，Node.js 会尝试从该目录加载 `index.js` 或 `index.node` 文件。例如，如果上例中没有 [`package.json`][] 文件，`require('./some-library')` 会尝试加载：
 
 * `./some-library/index.js`
 * `./some-library/index.node`
+
+如果 [`"main"`][] 入口存在但无法解析，Node.js 会抛出 `MODULE_NOT_FOUND` 错误，不会回退到 `index.js` 或 `index.node`。
 
 如果这些尝试都失败了，那么 Node.js 将报告整个模块缺失，并显示默认错误：
 
@@ -769,7 +770,7 @@ deprecated:
 require.extensions['.sjs'] = require.extensions['.js'];
 ```
 
-**已弃用。** 过去，此列表用于通过按需编译将非 JavaScript 模块加载到 Node.js 中。然而，在实践中，有更好的方法可以做到这一点，例如通过其他 Node.js 程序加载模块，或提前将它们编译为 JavaScript。
+**已弃用。** 请改用 [`module.registerHooks()`][] 自定义模块加载。其[同步自定义钩子][synchronous customization hooks]同时支持 `require()` 和 `import`。也可提前将非 JavaScript 模块编译成 JavaScript。
 
 避免使用 `require.extensions`。使用可能会导致细微的错误，并且随着每个注册的扩展名，解析扩展名会变得更慢。
 
@@ -1084,6 +1085,7 @@ added: v0.5.1
 [`module.builtinModules`]: module.md#modulebuiltinmodules
 [`module.children`]: #modulechildren
 [`module.id`]: #moduleid
+[`module.registerHooks()`]: module.md#moduleregisterhooksoptions
 [`module` 核心模块]: module.md
 [`module` 对象]: #the-module-object
 [`node:ffi`]: ffi.md
@@ -1101,3 +1103,4 @@ added: v0.5.1
 [原生扩展]: addons.md
 [子路径导出]: packages.md#subpath-exports
 [子路径导入]: packages.md#subpath-imports。
+[synchronous customization hooks]: module.md#synchronous-customization-hooks

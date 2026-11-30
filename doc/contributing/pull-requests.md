@@ -103,6 +103,14 @@ Node.js 中的拉取请求通常涉及对仓库中以下一个或多个位置的
 
 如果你在修改代码，请务必运行 `make lint`（Windows 上运行 `vcbuild.bat lint`），以确保更改符合 Node.js 代码风格指南。
 
+对于 C/C++ 变更，还需运行 `make lint` 未包含的格式化工具。使用 `make format-cpp-build` 安装工具，然后格式化分支中的改动：
+
+```bash
+CLANG_FORMAT_START=$(git merge-base HEAD main) make format-cpp
+```
+
+提交拉取请求前，请审阅并提交所有格式化改动。
+
 你编写的任何文档（包括代码注释和 API 文档）都应遵循 [风格指南](../../doc/README.md)。
 API 文档中包含的代码示例在运行 `make lint`（Windows 上运行 `vcbuild.bat lint`）时也会被检查。
 如果你正在添加或废弃某个 API，请补充或修改相应的 YAML 文档。文档 YAML 中版本号使用 `REPLACEME`：
@@ -149,7 +157,8 @@ git commit -s
 
 3. 其余所有行都按 72 列换行（长 URL 除外）。
 
-4. 如果你的补丁修复了一个未解决的问题，请在拉取请求描述中包含引用。使用 `Fixes:` 前缀和完整的问题 URL。对于其他引用，请使用 `Refs:`。
+4. 如果补丁修复了一个未关闭的问题，请在拉取请求描述中引用它。使用 `Fixes:` 前缀和完整的问题 URL。其他引用使用 `Refs:`。
+   合入工具也接受 `Closes:` 和 `Resolved:`，并将它们记录为 `Fixes:` 尾注。
 
    当拉取请求合并时，`Fixes:` 和 `Refs:` 尾注会自动添加到提交信息中。如果拉取请求以多个提交合并，描述中的尾注默认会添加到每个提交中。
 

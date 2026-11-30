@@ -5,6 +5,9 @@
 <!-- YAML
 added: v22.5.0
 changes:
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67654
+    description: SQLite is now stable.
   - version:
      - v25.7.0
      - v24.15.0
@@ -17,7 +20,7 @@ changes:
     description: "SQLite 不再位于 `--experimental-sqlite` 之后，但仍处于实验阶段。"
 -->
 
-> 稳定性：1.2 - 发布候选版本。
+> 稳定性：2 - 稳定
 
 <!-- source_link=lib/sqlite.js -->
 
@@ -98,16 +101,51 @@ query.close();
 | 存储类        | JavaScript 到 SQLite                                          | SQLite 到 JavaScript                  |
 | ------------- | --------------------------------------------------------------- | ------------------------------------- |
 | `NULL`        | {null} 或 {undefined}                                           | {null}                                |
-| `INTEGER`     | {number}、{bigint} 或 {boolean}                                 | {number} 或 {bigint} _(可配置)_       |
+| `INTEGER` | {bigint} 或 {boolean} | {number} 或 {bigint} _（可配置）_ |
 | `REAL`        | {number}                                                        | {number}                              |
 | `TEXT`        | {string}                                                        | {string}                              |
 | `BLOB`        | {TypedArray}、{DataView}、{ArrayBuffer} 或 {SharedArrayBuffer} | {Uint8Array}                          |
+
+{number} 始终写入为 `REAL`，即使没有小数部分。请参阅[写入 number 和 BigInt][Writing numbers and BigInts]。
 
 布尔值会被写入为 `INTEGER` 值 `1` 和 `0`。与其他 `INTEGER` 值一样，读取时默认会将它们作为 {number} 返回；启用 BigInt 读取后，则会作为 {bigint} 值（`1n` 和 `0n`）返回。写入无法容纳在有符号 64 位整数中的 {bigint} 时，会抛出 `ERR_INVALID_ARG_VALUE` 错误。
 
 `undefined` 会被写入为 `NULL`，因此显式传入它等同于省略一个命名参数。读取 `NULL` 时始终会得到 {null}，而不会得到 `undefined`。
 
 从 SQLite 读取值的 API 具有一个配置选项，用于确定在 JavaScript 中将 `INTEGER` 值转换为 `number` 还是 `bigint`，例如语句的 `readBigInts` 选项和用户定义函数的 `useBigIntArguments` 选项。如果 Node.js 从 SQLite 读取的 `INTEGER` 值超出了 JavaScript [安全整数][]范围，且未启用读取 BigInt 的选项，则会抛出 `ERR_OUT_OF_RANGE` 错误。
+
+<a id="writing-numbers-and-bigints"></a>
+
+### 写入 number 和 BigInt
+
+{number} 始终写入为 `REAL`，即使没有小数部分，因为每个 JavaScript {number} 都是双精度浮点数。要写入 `INTEGER`，请使用 {bigint}：
+
+```js
+const database = new Database(':memory:');
+
+console.log(database.prepare('SELECT typeof(?) AS type').get(3));
+// Prints: [Object: null prototype] { type: 'real' }
+console.log(database.prepare('SELECT typeof(?) AS type').get(3n));
+// Prints: [Object: null prototype] { type: 'integer' }
+```
+
+这一区别使两种语言之间的映射明确无歧义，因此能够写入 `3.0` 这样的 `REAL`，并将其与 `INTEGER` 类型的 `3` 区分开。
+
+大多数情况下，这一区别并不重要，因为列的[类型亲和性][type affinity]会在写入时转换值。将 {number} 类型的 `3` 写入声明为 `INTEGER` 的列时，实际存储的是 `INTEGER` 类型的 `3`。在不应用亲和性的情况下，这一区别才会影响结果，例如列声明为 `TEXT`、未声明列类型或写入的是表达式。
+
+```js
+const database = new Database(':memory:');
+database.exec('CREATE TABLE users(id TEXT, name TEXT)');
+database.exec("INSERT INTO users VALUES ('3', 'Alice')");
+
+const query = database.prepare('SELECT name FROM users WHERE id = ?');
+
+// The number 3 is REAL, so it compares as '3.0' and does not match.
+console.log(query.get(3));
+// Prints: undefined
+console.log(query.get(3n));
+// Prints: [Object: null prototype] { name: 'Alice' }
+```
 
 ## Class：`Database`
 
@@ -152,7 +190,7 @@ changes:
     description: 添加了新的 SQLite 数据库选项。
 -->
 
-* `path` {string | Buffer | URL} 数据库路径。SQLite 数据库可以存储在文件中，或完全存储在 [内存中][]。要使用基于文件的数据库，`path` 应该是一个文件路径。要使用内存数据库，`path` 应该是特殊名称 `':memory:'`。
+* `path` {string | Buffer | URL} 数据库的路径。SQLite 数据库可以存储在文件中，也可以完全存储在[内存][in memory]中。对于基于文件的数据库，路径应为文件路径。对于内存数据库，路径应为特殊名称 `':memory:'`。启用[权限模型][Permission Model]时，不支持 {URL} 对象和 [URI 文件名][URI filenames]（以 `file:` 开头的路径），使用时会抛出异常。
 * `options` {Object} 数据库连接的配置选项。支持以下选项：
   * `open` {boolean} 如果为 `true`，构造函数会打开数据库。当此值为 `false` 时，必须通过 `open()` 方法打开数据库。**默认：** `true`。
   * `readOnly` {boolean} 如果为 `true`，数据库将以只读模式打开。如果数据库不存在，打开将失败。**默认：** `false`。
@@ -363,7 +401,9 @@ added:
 <!-- YAML
 added: v24.10.0
 changes:
-  - version: v26.8.0
+  - version:
+    - v26.8.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65156
     description: Accessing the invoking database connection from the authorizer
                  callback now throws.
@@ -646,17 +686,16 @@ statement.get(value);
 
 不过在第一个示例中，标签存储会缓存底层预编译语句以供将来使用。
 
-> **注意：** 带标签语句中的 `${value}` 语法会将参数 _绑定_ 到预编译语句。
-> 这不同于 _未加标签_ 的模板字面量行为，后者会执行字符串插值。
+> **注意：** 带标签的语句使用 `${value}` 语法将参数_绑定_到预处理语句。_不带标签_的模板字面量使用该语法进行字符串插值。
 >
 > ```js
-> // 这是一个将参数绑定到带标签语句的安全示例。
+> // This is a safe example of binding a parameter to a tagged statement.
 > sqlTagStore.run`INSERT INTO t1 (id) VALUES (${id})`;
 >
-> // 这是一个未加标签的模板字符串，属于 *不安全* 示例。
-> // `id` 会作为字符串插值到查询文本中。
-> // 这可能导致 SQL 注入和数据损坏。
-> db.run(`INSERT INTO t1 (id) VALUES (${id})`);
+> // This is an *unsafe* example of an untagged template string.
+> // `id` is interpolated into the query text as a string.
+> // This can lead to SQL injection and data corruption.
+> db.exec(`INSERT INTO t1 (id) VALUES (${id})`);
 > ```
 
 如果查询字符串相同（包括任何已绑定占位符的位置），标签存储会从缓存中匹配语句。
@@ -735,7 +774,7 @@ console.log(allUsers);
 ### `database.createModule(name, options)`
 
 <!-- YAML
-added: REPLACEME
+added: v26.11.0
 -->
 
 * `name` {string} 虚拟表模块的名称。此名称用于
@@ -757,7 +796,7 @@ added: REPLACEME
 
 隐藏列可用于使用表值函数语法向 `rows` 函数传递参数（例如，`SELECT * FROM module_name(param1, param2)`）。
 
-`rows` 生成的值遵循 [JavaScript 与 SQLite 之间的类型转换][]规则：{number} 存储为 `REAL`，{bigint} 存储为 `INTEGER`，无论列声明的 `type` 为何。与普通表不同，虚拟表不会对返回的值应用列亲和性，因此，如果某列需要以 `INTEGER` 类型存储，请生成 {bigint}：
+`rows` 产出的值遵循[写入 number 和 BigInt][Writing numbers and BigInts]中的规则。无论列声明的 `type` 为何，{number} 都存储为 `REAL`，{bigint} 都存储为 `INTEGER`。与普通表不同，虚拟表不会对它返回的值应用列亲和性。因此，当列需要按 `INTEGER` 存储时，应产出 {bigint}：
 
 ```js
 db.createModule('counter', {
@@ -1058,10 +1097,22 @@ changes:
 ### `statement.close()`
 
 <!-- YAML
-added: v26.8.0
+added:
+  - v26.8.0
+  - v24.22.0
 -->
 
 终结预准备语句。如果语句已经终结，则会抛出异常。如果此语句当前正在执行，则会抛出 [`ERR_INVALID_STATE`][] 错误；当从语句本身触发的回调中调用此方法时，就会发生这种情况，例如用户定义函数、聚合函数或 [`'sqlite.db.query'`][] 订阅者。从这类回调中可以终结同一连接上的空闲语句。此方法是对 [`sqlite3_finalize()`][] 的封装。
+
+### `statement.columnCount`
+
+<!-- YAML
+added: v27.0.0-alpha.0.2.0
+-->
+
+* 类型：{number} 预处理语句返回的结果集中的列数。
+
+对于不返回数据的语句，例如不带 `RETURNING` 子句的 `INSERT`、`UPDATE` 和 `DELETE`，此属性为 `0`。此属性封装了 [`sqlite3_column_count()`][]。
 
 ### `statement.columns()`
 
@@ -1282,7 +1333,9 @@ added: v22.5.0
 ### `statement[Symbol.dispose]()`
 
 <!-- YAML
-added: v26.8.0
+added:
+  - v26.8.0
+  - v24.22.0
 -->
 
 终结预准备语句。如果预准备语句已经终结，则此操作不执行任何操作。如果此语句当前正在执行，且符合 [`statement.close()`][] 的相同条件，则会抛出 [`ERR_INVALID_STATE`][] 错误。
@@ -1500,7 +1553,7 @@ changes:
 -->
 
 * `sourceDb` {Database} 要备份的数据库。源数据库必须处于打开状态。
-* `path` {string | Buffer | URL} 创建备份的路径。如果文件已存在，其内容将被覆盖。
+* `path` {string | Buffer | URL} 创建备份的路径。如果文件已存在，则会覆盖其内容。启用[权限模型][Permission Model]时，不支持 {URL} 对象和 [URI 文件名][URI filenames]（以 `file:` 开头的路径），使用时会抛出异常。
 * `options` {Object} 备份的可选配置。支持以下属性：
   * `source` {string} 源数据库的名称。可以是 `'main'`（默认主数据库），也可以是通过 [`ATTACH DATABASE`][] 添加的任何其他数据库。**默认值：** `'main'`。
   * `target` {string} 目标数据库的名称。可以是 `'main'`（默认主数据库），也可以是通过 [`ATTACH DATABASE`][] 添加的任何其他数据库。**默认值：** `'main'`。
@@ -1789,9 +1842,12 @@ added:
 [Constants Passed To The Conflict Handler]: https://www.sqlite.org/session/c_changeset_conflict.html
 [Constants Returned From The Conflict Handler]: https://www.sqlite.org/session/c_changeset_abort.html
 [Limit Constants]: https://www.sqlite.org/c3ref/c_limit_attached.html
+[Permission Model]: permissions.md#permission-model
 [Run-Time Limits]: https://www.sqlite.org/c3ref/limit.html
 [SQL injection]: https://en.wikipedia.org/wiki/SQL_injection
 [Type conversion between JavaScript and SQLite]: #type-conversion-between-javascript-and-sqlite
+[URI filenames]: https://www.sqlite.org/uri.html
+[Writing numbers and BigInts]: #writing-numbers-and-bigints
 [`'sqlite.db.query'`]: diagnostics_channel.md#event-sqlitedbquery
 [`ATTACH DATABASE`]: https://www.sqlite.org/lang_attach.html
 [`ERR_INVALID_STATE`]: errors.md#err_invalid_state
@@ -1813,6 +1869,7 @@ added:
 [`sqlite3_backup_step()`]: https://www.sqlite.org/c3ref/backup_finish.html#sqlite3backupstep
 [`sqlite3_changes64()`]: https://www.sqlite.org/c3ref/changes.html
 [`sqlite3_close_v2()`]: https://www.sqlite.org/c3ref/close.html
+[`sqlite3_column_count()`]: https://www.sqlite.org/c3ref/column_count.html
 [`sqlite3_column_database_name()`]: https://www.sqlite.org/c3ref/column_database_name.html
 [`sqlite3_column_decltype()`]: https://www.sqlite.org/c3ref/column_decltype.html
 [`sqlite3_column_name()`]: https://www.sqlite.org/c3ref/column_name.html
@@ -1852,3 +1909,5 @@ added:
 [参数已绑定]: https://www.sqlite.org/c3ref/bind_blob.html
 [预处理语句]: https://www.sqlite.org/c3ref/stmt.html
 [安全整数]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isSafeInteger
+[type affinity]: https://www.sqlite.org/datatype3.html#type_affinity
+[in memory]: https://www.sqlite.org/inmemorydb.html

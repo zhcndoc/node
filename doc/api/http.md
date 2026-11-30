@@ -326,14 +326,11 @@ added: v8.1.0
 
 * `socket` {stream.Duplex}
 
-当 `socket` 从请求中分离并可由
-`Agent` 持久化时调用。默认行为是：
+* 返回：{boolean}
 
-```js
-socket.setKeepAlive(true, this.keepAliveMsecs);
-socket.unref();
-return true;
-```
+当 `socket` 从请求中分离且 `Agent` 可以保留它时调用。`Agent` 仅在启用 `keepAlive` 时调用此方法。
+
+默认启用 TCP keep-alive，并取消对套接字的引用。服务器提供的 keep-alive 超时提示可能调整套接字的超时设置，或使此方法返回 `false`。否则返回 `true`。
 
 此方法可被特定的 `Agent` 子类重写。如果此
 方法返回假值，套接字将被销毁，而不是被持久化
@@ -391,8 +388,7 @@ changes:
 当 `keepAlive` 启用时，包含 agent 当前等待使用的套接字数组的对象。
 请勿修改。
 
-`freeSockets` 列表中的套接字将在 `'timeout'` 时自动销毁并
-从数组中移除。
+`freeSockets` 列表中的套接字会在 `'timeout'` 时自动销毁并移出数组。如果某个请求将要复用已超时的空闲套接字，例如事件循环阻塞导致无法及时发出 `'timeout'`，代理会销毁该套接字。
 
 ### `agent.getName([options])`
 
@@ -1150,53 +1146,49 @@ added:
 
 * 类型：{boolean} 请求是否通过重用的套接字发送。
 
-当通过启用了 keep-alive 的 agent 发送请求时，底层套接字可能会被重用。但如果服务器在不当时机关闭连接，客户端可能会遇到 'ECONNRESET' 错误。
+通过启用了 keep-alive 的代理发送请求时，底层套接字可能会被复用。如果服务器恰好在代理复用连接时关闭连接，请求可能会遇到 `ECONNRESET` 错误。
+
+以下示例在接近服务器 keep-alive 超时时发送请求，以便观察此竞态。它将 [`server.keepAliveTimeoutBuffer`][] 设为 `0`，使内部套接字超时与 [`server.keepAliveTimeout`][] 相同。
 
 ```mjs
 import http from 'node:http';
 const agent = new http.Agent({ keepAlive: true });
-
-// 服务器默认有 5 秒的 keep-alive 超时
-http
-  .createServer((req, res) => {
+const server = http.createServer(
+  { keepAliveTimeout: 3000, keepAliveTimeoutBuffer: 0 },
+  (req, res) => {
     res.write('hello\n');
     res.end();
-  })
-  .listen(3000);
+  },
+);
+server.listen(3000);
 
 setInterval(() => {
-  // 使用一个 keep-alive agent
   http.get('http://localhost:3000', { agent }, (res) => {
-    res.on('data', (data) => {
-      // 什么都不做
-    });
+    res.resume();
   });
-}, 5000); // 每 5 秒发送一次请求，以便更容易触发空闲超时
+}, 3000);
 ```
 
 ```cjs
 const http = require('node:http');
 const agent = new http.Agent({ keepAlive: true });
-
-// 服务器默认有 5 秒的 keep-alive 超时
-http
-  .createServer((req, res) => {
+const server = http.createServer(
+  { keepAliveTimeout: 3000, keepAliveTimeoutBuffer: 0 },
+  (req, res) => {
     res.write('hello\n');
     res.end();
-  })
-  .listen(3000);
+  },
+);
+server.listen(3000);
 
 setInterval(() => {
-  // 使用一个 keep-alive agent
   http.get('http://localhost:3000', { agent }, (res) => {
-    res.on('data', (data) => {
-      // 什么都不做
-    });
+    res.resume();
   });
-}, 5000); // 每 5 秒发送一次请求，以便更容易触发空闲超时
+}, 3000);
 ```
 
-通过标记请求是否重用了套接字，我们可以据此进行自动错误重试。
+应用程序可以检查 `request.reusedSocket`，并重试因复用的连接被重置而失败的幂等请求。
 
 ```mjs
 import http from 'node:http';
@@ -1846,7 +1838,7 @@ changes:
 <!-- YAML
 added: v8.0.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/62782
     description: “`http.Server.keepAliveTimeout` 的默认值已从 5 秒更改为 65 秒。”
 -->
@@ -1927,6 +1919,53 @@ added: v0.3.6
 -->
 
 当响应已发送时触发。更具体地说，当响应头部和主体的最后一段已移交操作系统以便通过网络传输时，会触发此事件。这并不意味着客户端已经收到任何内容。
+
+<a id="event-sendingheaders"></a>
+
+### 事件：`'sendingHeaders'`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+就在状态行和响应头序列化并发给客户端之前同步发出，且只发出一次。调用监听器时，`this` 绑定到响应对象。
+
+此时响应即将提交。事件触发时，[`response.headersSent`][] 仍为 `false`，因此监听器可以对出站消息进行最后的修改。在监听器内可执行以下操作：
+
+* 使用 [`response.getHeader()`][] / [`response.getHeaders()`][] 读取响应头；
+* 使用 [`response.setHeader()`][]、[`outgoingMessage.appendHeader()`][] 和 [`response.removeHeader()`][] 添加、替换或移除响应头；
+* 更改 [`response.statusCode`][] 和 [`response.statusMessage`][]。
+
+无论通过何种方式发送响应头都会发出此事件，包括显式调用 [`response.writeHead()`][]，由首次调用 [`response.write()`][] 或 [`response.end()`][] 触发隐式响应头，以及调用 [`response.flushHeaders()`][]。
+事件只在同一时机发出，因此多个独立的监听器（例如日志、会话和内容协商中间件）可以各自注册，无需相互协调。监听器按注册顺序运行。
+
+监听器同步运行，不能是 `async` 函数。推迟到 `await` 之后的工作会在响应头已发送后运行，因此只有同步修改才会生效。
+
+```js
+const server = http.createServer((req, res) => {
+  const startTime = Date.now();
+
+  res.on('sendingHeaders', function() {
+    // Set a header at the last possible moment, based on final state.
+    this.setHeader('X-Response-Time', `${Date.now() - startTime}ms`);
+    if (!this.getHeader('Content-Type')) {
+      this.setHeader('Content-Type', 'text/plain');
+    }
+  });
+
+  res.end('hello');
+});
+```
+
+监听器能看到并修改直接传给 `response.writeHead()` 的响应头，包括以数组形式传入的响应头：
+
+```js
+res.on('sendingHeaders', function() {
+  // 'X-Inline' was passed to writeHead() below; it can still be removed here.
+  this.removeHeader('X-Inline');
+});
+res.writeHead(200, ['X-Inline', 'value', 'Content-Type', 'text/plain']);
+```
 
 ### `response.addTrailers(headers)`
 
@@ -2331,11 +2370,13 @@ changes:
 
 如果整个数据成功刷新到内核缓冲区，则返回 `true`。如果全部或部分数据排队在用户内存中，则返回 `false`。当缓冲区再次空闲时，将发出 `'drain'`。
 
-### `response.writeContinue()`
+### `response.writeContinue([callback])`
 
 <!-- YAML
 added: v0.3.0
 -->
+
+* `callback` {Function} 可选，在消息写入 socket 后调用一次。
 
 向客户端发送 HTTP/1.1 100 Continue 消息，表示应发送请求主体。参见 `Server` 上的 [`'checkContinue'`][] 事件。
 
@@ -2440,7 +2481,7 @@ const server = http.createServer((req, res) => {
 
 尝试设置包含无效字符的头部字段名或值将导致抛出 [`TypeError`][]。
 
-### `response.writeInformation(statusCode[, headers][, callback])`
+### `response.writeInformation(statusCode[, headers[, callback]])`
 
 <!-- YAML
 added:
@@ -2460,13 +2501,15 @@ added:
 response.writeInformation(110, { 'X-Progress': '50%' });
 ```
 
-### `response.writeProcessing()`
+### `response.writeProcessing([callback])`
 
 <!-- YAML
 added: v10.0.0
 -->
 
-向客户端发送 HTTP/1.1 102 Processing 消息，表示应发送请求主体。
+* `callback` {Function} 可选，在消息写入 socket 后调用一次。
+
+向客户端发送 HTTP/1.1 102 Processing 消息，表示已收到请求且仍在处理。等同于 `response.writeInformation(102, null, callback)`。
 
 ## 类：`http.IncomingMessage`
 
@@ -3333,6 +3376,11 @@ changes:
     pr-url: https://github.com/nodejs/node/pull/59824
     description: "现在支持 `shouldUpgradeCallback` 选项。"
   - version:
+      - v24.6.0
+      - v22.19.0
+    pr-url: https://github.com/nodejs/node/pull/59243
+    description: The `keepAliveTimeoutBuffer` option is supported now.
+  - version:
     - v20.1.0
     - v18.17.0
     pr-url: https://github.com/nodejs/node/pull/47405
@@ -3374,15 +3422,11 @@ changes:
     `readableHighWaterMark` 和 `writableHighWaterMark`。这会影响
     `highWaterMark` 属性，作用于 `IncomingMessage` 和 `ServerResponse`。
     **默认值：** 参见 [`stream.getDefaultHighWaterMark()`][]。
-  * `httpValidation` {string} 控制传入请求的 HTTP 头部值验证严格程度。
-    可接受的值为：
-    * `'strict'`: 最严格的验证；拒绝头部值中任何非 ASCII 或控制
-      字符。
-    * `'relaxed'`: 允许头部值中有限集合的非 ASCII 字符，
-      与 [Fetch 规范](https://fetch.spec.whatwg.org/) 保持一致。
-    * `'insecure'`: 禁用所有头部值验证（等同于
-      `insecureHTTPParser: true`）。
-      不能与 `insecureHTTPParser` 同时使用。**默认值：** `'strict'`。
+  * `httpValidation` {string} 控制传入请求和传出响应的 HTTP 标头值验证严格程度。接受以下值：
+    * `'strict'`：拒绝水平制表符以外的控制字符及 `latin1` 范围之外的字符。
+    * `'relaxed'`：还允许 NUL、CR 和 LF 以外的控制字符，与 [Fetch 规范](https://fetch.spec.whatwg.org/)一致。
+    * `'insecure'`：等同于 `insecureHTTPParser: true`。使用所有 [`--insecure-http-parser`][] 宽松标志解析传入请求，从而禁用对其标头值的验证。传出响应头值按 `'relaxed'` 模式验证，仍会拒绝 NUL、CR 和 LF。
+      不能与 `insecureHTTPParser` 一起使用。**默认值：** `'strict'`。
   * `insecureHTTPParser` {boolean} 如果设为 `true`，将使用启用了宽松标志的 HTTP 解析器。
     应避免使用不安全的解析器。
     更多信息请参见 [`--insecure-http-parser`][]。
@@ -3405,6 +3449,7 @@ changes:
     需要等待额外传入数据的无活动毫秒数。
     更多信息请参见 [`server.keepAliveTimeout`][]。
     **默认值：** `65000`。
+  * `keepAliveTimeoutBuffer`：加到 `keepAliveTimeout` 上的额外时间缓冲量，单位为毫秒，用于延长内部套接字超时。详情请参阅 [`server.keepAliveTimeoutBuffer`][]。**默认值：** `1000`。
   * `maxHeaderSize` {number} 可选地覆盖
     [`--max-http-header-size`][] 的值，适用于由此服务器接收的请求，即
     请求头的最大字节长度。
@@ -3671,11 +3716,11 @@ changes:
   * `hints` {number} 可选的 [`dns.lookup()` 提示][]。
   * `host` {string} 发出请求的服务器的域名或 IP 地址。**默认：** `'localhost'`。
   * `hostname` {string} `host` 的别名。为了支持 [`url.parse()`][]，如果同时指定了 `host` 和 `hostname`，则将使用 `hostname`。
-  * `httpValidation` {string} 控制传出请求的 HTTP 头部值验证严格程度。可接受的值有：
-    * `'strict'`：最严格的验证；拒绝头部值中的任何非 ASCII 字符或控制字符。
-    * `'relaxed'`：允许头部值中有限集合的非 ASCII 字符，与 [Fetch 规范](https://fetch.spec.whatwg.org/) 保持一致。
-    * `'insecure'`：禁用所有头部值验证（等同于 `insecureHTTPParser: true`）。
-      不能与 `insecureHTTPParser` 同时使用。**默认：** `'strict'`。
+  * `httpValidation` {string} 控制传出请求和传入响应的 HTTP 标头值验证严格程度。接受以下值：
+    * `'strict'`：拒绝水平制表符以外的控制字符及 `latin1` 范围之外的字符。
+    * `'relaxed'`：还允许 NUL、CR 和 LF 以外的控制字符，与 [Fetch 规范](https://fetch.spec.whatwg.org/)一致。
+    * `'insecure'`：等同于 `insecureHTTPParser: true`。使用所有 [`--insecure-http-parser`][] 宽松标志解析传入响应，从而禁用对其标头值的验证。传出请求头值按 `'relaxed'` 模式验证，仍会拒绝 NUL、CR 和 LF。
+      不能与 `insecureHTTPParser` 一起使用。**默认值：** `'strict'`。
   * `insecureHTTPParser` {boolean} 如果设为 `true`，将使用启用了宽松标志的 HTTP 解析器。不应使用不安全的解析器。
     更多信息参见 [`--insecure-http-parser`][]。
     **默认：** `false`
@@ -3910,6 +3955,78 @@ const req = http.request(options, (res) => {
 
 传递 `AbortSignal` 然后在相应的 `AbortController` 上调用 `abort()` 将与在请求上调用 `.destroy()` 的行为相同。具体来说，将发出 `'error'` 事件，错误消息为 `'AbortError: The operation was aborted'`，代码为 `'ABORT_ERR'`，以及 `cause`（如果提供了的话）。
 
+## `http.isValidHeaderName(name)`
+
+<!-- YAML
+added: v26.11.0
+-->
+
+* `name` {any}
+* 返回：{boolean}
+
+如果 `name` 是有效的 HTTP 标头名称（即作为 HTTP [标记][token]的非空字符串），则返回 `true`，否则返回 `false`。此方法执行与 [`http.validateHeaderName()`][] 相同的检查，但返回结果而不抛出错误，因此适用于预期会遇到无效输入的热点路径。
+
+HTTP 方法也是标记，因此也可以用此函数验证 HTTP 方法。
+
+```mjs
+import { isValidHeaderName } from 'node:http';
+
+console.log(isValidHeaderName('content-type')); // true
+console.log(isValidHeaderName('X-Request-Id')); // true
+console.log(isValidHeaderName('')); // false
+console.log(isValidHeaderName('bad header')); // false
+console.log(isValidHeaderName(42)); // false
+```
+
+```cjs
+const { isValidHeaderName } = require('node:http');
+
+console.log(isValidHeaderName('content-type')); // true
+console.log(isValidHeaderName('X-Request-Id')); // true
+console.log(isValidHeaderName('')); // false
+console.log(isValidHeaderName('bad header')); // false
+console.log(isValidHeaderName(42)); // false
+```
+
+## `http.isValidHeaderValue(value[, options])`
+
+<!-- YAML
+added: v26.11.0
+-->
+
+* `value` {any}
+* `options` {Object}
+  * `httpValidation` {string} 验证严格程度，可为 `'strict'` 或 `'relaxed'`。两者与 [`http.createServer()`][] 和 [`http.request()`][] 的 `httpValidation` 选项含义相同。**默认值：** `'strict'`。
+* 返回：{boolean}
+
+如果 `value` 是有效的 HTTP 标头值，则返回 `true`，否则返回 `false`。使用默认选项时，这与 [`http.validateHeaderValue()`][] 执行的检查相同，但会返回结果而不抛出错误。
+
+`undefined` 和符号都不是有效的标头值。其他非字符串值会在检查前转换为字符串，行为与传给 [`outgoingMessage.setHeader(name, value)`][] 时一致。
+
+传入无效的 `options` 参数会抛出异常。
+
+```mjs
+import { isValidHeaderValue } from 'node:http';
+
+console.log(isValidHeaderValue('text/html')); // true
+console.log(isValidHeaderValue(123)); // true
+console.log(isValidHeaderValue(undefined)); // false
+console.log(isValidHeaderValue('a\r\nb')); // false
+console.log(isValidHeaderValue('a\x01b')); // false
+console.log(isValidHeaderValue('a\x01b', { httpValidation: 'relaxed' })); // true
+```
+
+```cjs
+const { isValidHeaderValue } = require('node:http');
+
+console.log(isValidHeaderValue('text/html')); // true
+console.log(isValidHeaderValue(123)); // true
+console.log(isValidHeaderValue(undefined)); // false
+console.log(isValidHeaderValue('a\r\nb')); // false
+console.log(isValidHeaderValue('a\x01b')); // false
+console.log(isValidHeaderValue('a\x01b', { httpValidation: 'relaxed' })); // true
+```
+
 ## `http.validateHeaderName(name[, label])`
 
 <!-- YAML
@@ -4045,6 +4162,75 @@ added:
 由于此函数会重置全局配置，之前配置的 `http.globalAgent`、`https.globalAgent` 或 undici 全局分发器将在调用此函数后被覆盖。建议在发出任何请求之前调用此函数，并避免在任何请求进行期间调用它。
 
 有关代理 URL 格式和 `NO_PROXY` 语法的详细信息，请参阅[内置代理支持][]。
+
+## `http.websocketMask(source, mask, output, offset, length)`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+* `source` {Buffer|TypedArray|DataView} 要掩码处理的数据。
+* `mask` {Buffer|TypedArray|DataView} 4 字节掩码密钥。
+* `output` {Buffer|TypedArray|DataView} 写入掩码处理结果的位置。
+* `offset` {integer} `output` 中开始写入的字节偏移量。
+* `length` {integer} `source` 中要处理的字节数。
+
+将 `source` 的前 `length` 个字节与重复使用的 `mask` 逐字节进行异或，从 `offset` 开始将结果写入 `output`：`source` 的第 `i` 个字节与 `mask` 的第 `i % 4` 个字节异或。WebSocket 客户端对发出的每个帧载荷执行此掩码操作（[RFC 6455 第 5.3 节][RFC 6455, Section 5.3]），服务器对收到的每个帧撤销此操作。使用同一个 `mask` 执行两次即可恢复原数据。除非 `source` 与 `output` 共享内存，否则不会修改 `source`。
+
+无论视图的类型是什么，所有参数都按原始字节处理。`source` 和 `output` 可以是同一个视图，也可以是同一内存上的重叠视图，结果与先复制 `source` 相同。
+
+如果 `mask` 的长度并非恰好 4 字节、`length` 大于 `source.byteLength`、`offset + length` 大于 `output.byteLength`，或 `output` 由不可变的 `ArrayBuffer` 支持，则抛出错误并且不写入任何内容。`source` 和 `mask` 可以由不可变的 `ArrayBuffer` 支持。
+
+```mjs
+import { Buffer } from 'node:buffer';
+import { websocketMask, websocketUnmask } from 'node:http';
+
+const key = Buffer.from([0x37, 0xfa, 0x21, 0x3d]);
+const payload = Buffer.from('Hello');
+
+// Write a masked copy of the payload after a 6-byte frame header.
+const frame = Buffer.alloc(6 + payload.length);
+websocketMask(payload, key, frame, 6, payload.length);
+console.log(frame.subarray(6));
+// Prints: <Buffer 7f 9f 4d 51 58>
+
+const received = frame.subarray(6);
+websocketUnmask(received, key);
+console.log(received.toString());
+// Prints: Hello
+```
+
+```cjs
+const { Buffer } = require('node:buffer');
+const { websocketMask, websocketUnmask } = require('node:http');
+
+const key = Buffer.from([0x37, 0xfa, 0x21, 0x3d]);
+const payload = Buffer.from('Hello');
+
+// Write a masked copy of the payload after a 6-byte frame header.
+const frame = Buffer.alloc(6 + payload.length);
+websocketMask(payload, key, frame, 6, payload.length);
+console.log(frame.subarray(6));
+// Prints: <Buffer 7f 9f 4d 51 58>
+
+const received = frame.subarray(6);
+websocketUnmask(received, key);
+console.log(received.toString());
+// Prints: Hello
+```
+
+## `http.websocketUnmask(buffer, mask)`
+
+<!-- YAML
+added: v26.12.0
+-->
+
+* `buffer` {Buffer|TypedArray|DataView} 要在原位置解除掩码的数据。
+* `mask` {Buffer|TypedArray|DataView} 4 字节掩码密钥。
+
+将 `buffer` 中的每个字节与重复使用的 `mask` 进行异或并就地写回：第 `i` 个字节与 `mask` 的第 `i % 4` 个字节异或。等同于 `http.websocketMask(buffer, mask, buffer, 0, buffer.byteLength)`，通常用于解除收到的 WebSocket 帧载荷的掩码（[RFC 6455 第 5.3 节][RFC 6455, Section 5.3]）。示例请参阅 [`http.websocketMask()`][]。
+
+如果 `mask` 的长度并非恰好 4 字节，或 `buffer` 由不可变的 `ArrayBuffer` 支持，则抛出错误且不写入任何内容。
 
 ## 类：`WebSocket`
 
@@ -4232,6 +4418,7 @@ const agent2 = new http.Agent({ proxyEnv: process.env });
 ```
 
 [内置代理支持]: #built-in-proxy-support
+[RFC 6455, Section 5.3]: https://datatracker.ietf.org/doc/html/rfc6455#section-5.3
 [RFC 8187]: https://www.rfc-editor.org/rfc/rfc8187.txt
 [RFC 9110 第 6.6.1 节]: https://www.rfc-editor.org/rfc/rfc9110#section-6.6.1
 [`'ERR_HTTP_CONTENT_LENGTH_MISMATCH'`]: errors.md#err_http_content_length_mismatch
@@ -4265,6 +4452,9 @@ const agent2 = new http.Agent({ proxyEnv: process.env });
 [`http.globalAgent`]: #httpglobalagent
 [`http.request()`]: #httprequestoptions-callback
 [`http.setGlobalProxyFromEnv()`]: #httpsetglobalproxyfromenvproxyenv
+[`http.validateHeaderName()`]: #httpvalidateheadernamename-label
+[`http.validateHeaderValue()`]: #httpvalidateheadervaluename-value
+[`http.websocketMask()`]: #httpwebsocketmasksource-mask-output-offset-length
 [`message.headers`]: #messageheaders
 [`message.rawHeaders`]: #messagerawheaders
 [`message.socket`]: #messagesocket
@@ -4274,6 +4464,7 @@ const agent2 = new http.Agent({ proxyEnv: process.env });
 [`net.Socket`]: net.md#class-netsocket
 [`net.createConnection()`]: net.md#netcreateconnectionoptions-connectlistener
 [`new URL()`]: url.md#new-urlinput-base
+[`outgoingMessage.appendHeader()`]: #outgoingmessageappendheadername-value
 [`outgoingMessage.setHeader(name, value)`]: #outgoingmessagesetheadername-value
 [`outgoingMessage.setHeaders()`]: #outgoingmessagesetheadersheaders
 [`outgoingMessage.socket`]: #outgoingmessagesocket
@@ -4291,18 +4482,24 @@ const agent2 = new http.Agent({ proxyEnv: process.env });
 [`request.writableFinished`]: #requestwritablefinished
 [`request.write(data, encoding)`]: #requestwritechunk-encoding-callback
 [`response.end()`]: #responseenddata-encoding-callback
+[`response.flushHeaders()`]: #responseflushheaders
 [`response.getHeader()`]: #responsegetheadername
+[`response.getHeaders()`]: #responsegetheaders
+[`response.headersSent`]: #responseheaderssent
+[`response.removeHeader()`]: #responseremoveheadername
 [`response.setHeader()`]: #responsesetheadername-value
 [`response.socket`]: #responsesocket
+[`response.statusCode`]: #responsestatuscode
+[`response.statusMessage`]: #responsestatusmessage
 [`response.strictContentLength`]: #responsestrictcontentlength
 [`response.writableEnded`]: #responsewritableended
 [`response.writableFinished`]: #responsewritablefinished
 [`response.write()`]: #responsewritechunk-encoding-callback
 [`response.write(data, encoding)`]: #responsewritechunk-encoding-callback
-[`response.writeContinue()`]: #responsewritecontinue
+[`response.writeContinue()`]: #responsewritecontinuecallback
 [`response.writeEarlyHints()`]: #responsewriteearlyhintshints-callback
 [`response.writeHead()`]: #responsewriteheadstatuscode-statusmessage-headers
-[`response.writeProcessing()`]: #responsewriteprocessing
+[`response.writeProcessing()`]: #responsewriteprocessingcallback
 [`server.close()`]: #serverclosecallback
 [`server.headersTimeout`]: #serverheaderstimeout
 [`server.keepAliveTimeoutBuffer`]: #serverkeepalivetimeoutbuffer
@@ -4327,3 +4524,5 @@ const agent2 = new http.Agent({ proxyEnv: process.env });
 [information event]: #event-information
 [initial delay]: net.md#socketsetkeepaliveenable-initialdelay-interval-count
 [request target]: https://datatracker.ietf.org/doc/html/rfc9112#section-3.2
+[token]: https://datatracker.ietf.org/doc/html/rfc9110#section-5.6.2
+[Built-in Proxy Support]: #built-in-proxy-support

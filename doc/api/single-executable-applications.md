@@ -7,6 +7,9 @@ added:
   - v19.7.0
   - v18.16.0
 changes:
+  - version: v27.0.0-alpha.0.1.0
+    pr-url: https://github.com/nodejs/node/pull/66768
+    description: Allowed "useCodeCache" together with "useVfs".
   - version: v25.5.0
     pr-url: https://github.com/nodejs/node/pull/61167
     description: "通过 CLI 标志 `--build-sea` 添加了内置的单可执行应用程序生成功能。"
@@ -191,6 +194,8 @@ if (fs.existsSync(path.join(__dirname, 'optional.json'))) {
 
 VFS 支持用于读取文件和目录的 `node:fs` 操作。由于 SEA VFS 是只读的，写入操作会以 `EROFS` 失败。有关支持操作的完整列表，请参阅 [VFS 文档][]。
 
+`useVfs` 对单可执行应用程序的作用与 [`--vfs-load`][] 对 `node` 的作用相同。入口点为它自己的 `"main"`，模块也从它自己的文件中解析。因此，无论是否使用 `useVfs`，均不能在单可执行应用程序中使用 `--vfs-load`。`--build-sea` 会拒绝在 `"execArgv"` 中使用它，如果它来自 `--node-options` 或某个 Worker 的 `execArgv`，可执行程序也会在启动时拒绝它。
+
 #### 在 SEA 中从 VFS 加载模块
 
 启用 `useVfs` 后，主脚本会在虚拟文件系统内执行，并且 `require()` 会使用 VFS 的[模块加载器集成][]从捆绑的资源中加载模块。这既支持相对 require（例如 `require('./helper.js')`），也支持限定在挂载点内的 `node_modules` 包查找：
@@ -222,6 +227,22 @@ const lazy = await import('./lib/lazy.mjs');
 
 模块格式检测方式与真实文件系统相同：将捆绑的 ES 模块命名为 `.mjs` 扩展名（或将相关的 `package.json` 文件作为资源提供），以便将它们解释为 ESM。
 
+<a id="worker-threads"></a>
+
+#### Worker 线程
+
+虚拟文件系统挂载到为 [`--vfs-load`][] 保留的挂载点，该挂载点在每个线程中都相同，Worker 线程也会挂载它。因此，[`Worker`][] 可以从该虚拟文件系统加载路径，例如主脚本的 `__filename` 或作为资源捆绑的 Worker 脚本，并以与主脚本相同的方式访问其他资源：
+
+```cjs
+const { Worker } = require('node:worker_threads');
+const path = require('node:path');
+
+// worker.js is bundled as an asset, at the root of the mount.
+new Worker(path.join(__dirname, 'worker.js'));
+```
+
+通过 [`vfs.mount()`][] 在一个线程中挂载的虚拟文件系统不会挂载到其他线程，因此 Worker 无法从中加载脚本。
+
 #### 使用 `"vfsArchive"` 从 ZIP 存档提供资源
 
 配置可以将 `"vfsArchive"` 指向预先构建的 ZIP 存档，而不是逐个列出 `"assets"`。存档会原样嵌入可执行文件，虚拟文件系统提供其中的文件，并在读取每个文件时将其解压。当资源可压缩（例如 JavaScript、JSON 或其他文本）时，使用 deflate 压缩的存档可以大幅减小生成的可执行文件大小。
@@ -244,13 +265,89 @@ await pipeline(
 
 挂载的文件树与使用 `"assets"` 时相同：条目使用其存档名称显示在挂载点下，主脚本放在挂载点根目录中，并且通过相对于 `__dirname` 的路径、`require()` 和 `import` 进行访问的方式不变。但是，`sea.getAsset()` 和 `sea.getAssetAsBlob()` 不会提供单个文件，因为可执行文件只嵌入了存档；请改用文件系统 API 读取文件。`"vfsArchive"` 要求设置 `"useVfs": true`，并且不能与 `"assets"` 同时使用。
 
-#### 快照和代码缓存的限制
+归档挂载在与资源相同的挂载点，也会挂载到 [Worker 线程](#worker-threads)。因此，Worker 可以加载归档中的路径，例如主脚本的 `__filename`：
 
-`"useVfs": true` 不能与 `"useSnapshot": true` 或 `"useCodeCache": true` 一起使用。代码缓存限制是由于实现尚不完整，而非技术上不可行。如果启动性能很重要，请考虑捆绑应用程序，并且在这种情况下不要依赖从 VFS 加载模块。
+```cjs
+const { Worker, isMainThread } = require('node:worker_threads');
 
-#### 原生插件的限制
+if (isMainThread) {
+  new Worker(__filename);
+} else {
+  // The worker runs the same script, from the same archive.
+  console.log(require('./lib/math.js').add(2, 3));
+}
+```
 
-由于 `process.dlopen()` 要求文件位于真实文件系统中，因此无法直接从 VFS 加载原生插件（`.node` 文件）。要在使用 VFS 的 SEA 中使用原生插件，请先将资源写入临时文件。示例请参阅[在注入的主脚本中使用原生插件][]。
+<a id="code-cache-for-the-modules-in-the-vfs"></a>
+
+#### VFS 中模块的代码缓存
+
+同时设置 `"useCodeCache": true` 和 `"useVfs": true` 时，代码缓存不限于主脚本。`--build-sea` 会编译虚拟文件系统中的每个 JavaScript 模块（启用类型剥离时还包括每个 TypeScript 模块），涵盖主脚本和 `node_modules` 下的模块，并将对应的 V8 代码缓存嵌入准备 blob。
+模块只会编译，不会运行，因此构建没有副作用。编译失败的模块不会纳入缓存，如果应用在运行时加载它，仍会以相同方式失败。
+
+缓存以挂载点中各模块的路径为键，并与其源码核对。因此，可执行程序从 VFS 加载模块时会使用缓存，模块发生变化时则忽略缓存。与主脚本的代码缓存一样，该缓存因平台而异。
+
+<a id="source-maps-in-the-vfs"></a>
+
+#### VFS 中的源映射
+
+在使用 `"useVfs": true` 的 SEA 中，只要源映射打包为资源（或放在 `"vfsArchive"` 归档中），且生成的可执行程序启用了源映射支持，[Source Map v3][] 映射的行为就与在真实文件系统中的行为完全一样。`.map` 文件从挂载点内读取，映射中的 `"sources"` 和原始源码也相对于挂载点解析。因此，[`module.findSourceMap()`][]、使用源映射的堆栈跟踪以及未捕获异常上方显示的源码行，都会解析到捆绑的资源中。
+
+SEA 启用源映射的方式与常规 Node.js 进程相同，使用 [`--enable-source-maps`][]。将此标志作为命令行参数传给可执行程序时，该标志不会被 Node.js 消费。在默认的 `"execArgvExtension": "env"` 下，命令行参数会传递给应用程序。请改在 `"execArgv"`（或 [`NODE_OPTIONS`][]）中设置它：
+
+```json
+{
+  "main": "sea.js",
+  "output": "sea",
+  "useVfs": true,
+  "execArgv": ["--enable-source-maps"],
+  "assets": {
+    "sea.js.map": "dist/sea.js.map",
+    "original.js": "src/original.js"
+  }
+}
+```
+
+捆绑的源码必须以指向映射的 `sourceMappingURL` 特殊注释结尾。相对路径会相对于挂载点内的脚本位置解析，因此无需将任何挂载点路径硬编码：
+
+<!-- eslint-disable no-restricted-syntax, @stylistic/js/spaced-comment -->
+
+```cjs
+// sea.js
+'use strict';
+
+function boom() {
+  throw new Error('boom from the original source');
+}
+
+boom();
+//# sourceMappingURL=sea.js.map
+```
+
+如果源映射嵌入了 `sourcesContent`，则从中获取原始源码行。否则，还必须将原始源码捆绑为资源（或作为 `"vfsArchive"` 中的条目），以便像上述配置那样通过 VFS 读取错误的源码预览。启用 `--enable-source-maps` 后，在上面抛出错误会将栈帧映射回 `original.js`，并显示原始源码行：
+
+```text
+…/vfs/1/original.js:5
+    throw new Error('boom from the original source');
+    ^
+
+Error: boom from the original source
+    at boom (…/vfs/1/original.js:5:5)
+```
+
+`…` 表示保留的挂载点，它在运行时选定，且无法存在于真实文件系统上。转译应用时，打包器通常会将映射输出到捆绑文件旁边。请务必通过 `"assets"` 捆绑映射（或将其置于 `"vfsArchive"` 归档内），因为 VFS 不会遮蔽真实文件系统，所以 `.map` 文件必须能在挂载点内访问。
+
+<a id="snapshot-limitations"></a>
+
+#### 快照限制
+
+`"useVfs": true` 不能与 `"useSnapshot": true` 一起使用。
+
+<a id="native-addons"></a>
+
+#### 原生插件
+
+捆绑为资源的原生插件（`.node` 文件）可通过 `require()` 或 `process.dlopen()` 从 VFS 加载。操作系统的动态加载器无法打开虚拟路径，因此会从私有且自动清理的临时文件加载插件。详情请参阅[模块加载器集成][module loader integration]。如果不使用 `useVfs`，请参阅[在注入的主脚本中使用原生插件][Using native addons in the injected main script]。
 
 ### 启动快照支持
 
@@ -290,6 +387,8 @@ await pipeline(
 准备数据块的一部分并注入到最终可执行文件中。当单
 可执行应用程序启动时，Node.js 将使用代码缓存来加速编译，而不是从头编译 `main` 脚本，然后
 执行脚本，这将提高启动性能。
+
+同时将 `useVfs` 设为 `true` 时，代码缓存涵盖虚拟文件系统中的每个模块。请参阅 [VFS 中模块的代码缓存][Code cache for the modules in the VFS]。
 
 ### 执行参数
 
@@ -662,15 +761,22 @@ fs.rmSync(addonPath);
 
 欢迎提出其他资源注入工具/工作流的建议。请在 <https://github.com/nodejs/single-executable/discussions> 发起讨论以帮助我们记录它们。
 
+[Code cache for the modules in the VFS]: #code-cache-for-the-modules-in-the-vfs
 [CommonJS]: modules.md#modules-commonjs-modules
 [ECMAScript Modules]: esm.md#modules-ecmascript-modules
 [ELF]: https://en.wikipedia.org/wiki/Executable_and_Linkable_Format
 [生成单可执行准备 blob]: #1-%E7%94%9F%E6%88%90%E5%8D%95%E5%8F%AF%E6%89%A7%E8%A1%8C%E5%87%86%E5%A4%87blob
 [Mach-O]: https://en.wikipedia.org/wiki/Mach-O
 [PE]: https://en.wikipedia.org/wiki/Portable_Executable
+[Source Map v3]: https://tc39.es/ecma426/
 [Using native addons in the injected main script]: #using-native-addons-in-the-injected-main-script
 [VFS documentation]: vfs.md
 [Windows SDK]: https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/
+[`--enable-source-maps`]: cli.md#--enable-source-maps
+[`--vfs-load`]: cli.md#--vfs-loadsource
+[`NODE_OPTIONS`]: cli.md#node_optionsoptions
+[`Worker`]: worker_threads.md#class-worker
+[`module.findSourceMap()`]: module.md#modulefindsourcemappath
 [`node:zlib`]: zlib.md
 [`process.execPath`]: process.md#processexecpath
 [`require()`]: modules.md#requireid
@@ -681,6 +787,7 @@ fs.rmSync(addonPath);
 [`sea.getRawAsset()`]: #seagetrawassetkey
 [`v8.startupSnapshot.setDeserializeMainFunction()`]: v8.md#v8startupsnapshotsetdeserializemainfunctioncallback-data
 [`v8.startupSnapshot` API]: v8.md#startup-snapshot-api
+[`vfs.mount()`]: vfs.md#vfsmount
 [有关 Node.js 中启动快照支持的文档]: cli.md#--build-snapshot
 [fuse]: https://www.electronjs.org/docs/latest/tutorial/fuses
 [module loader integration]: vfs.md#module-loader-integration

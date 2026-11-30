@@ -35,11 +35,16 @@ Node.js 项目采用[开放治理模式](./GOVERNANCE.md)。[OpenJS Foundation][
 
 ## 发布类型
 
-* **Current**：正在积极开发。Current 版本的代码位于对应主版本号的分支中（例如，[v22.x](https://github.com/nodejs/node/tree/v22.x)）。Node.js 每 6 个月发布一个新的主版本，允许引入破坏性变更。发布时间为每年的 4 月和 10 月。每年 10 月发布的版本支持期限为 8 个月。每年 4 月发布的版本会在当年 10 月转为 LTS（见下文）。
-* **LTS**：获得长期支持的版本，重点关注稳定性和安全性。每个偶数主版本都会成为 LTS 版本。LTS 版本会获得 12 个月的 _Active LTS_ 支持，随后还有 18 个月的 _Maintenance_ 支持。LTS 版本系列的代号按字母顺序排列，从 v4 Argon 开始。除某些特殊情况外，不会有破坏性变更或新增功能。
-* **Nightly**：当有变更时，每 24 小时基于 Current 分支构建的代码。请谨慎使用。
+Node.js 遵循[语义化版本规范](https://semver.org)。
 
-Current 和 LTS 版本遵循[语义化版本规范](https://semver.org)。发布团队的一名成员会对每个 Current 和 LTS 版本进行[签名](#release-keys)。有关更多信息，请参阅[发布 README](https://github.com/nodejs/Release#readme)。
+* **Alpha**：正在积极开发，允许引入破坏性变更。每年 10 月会从 `main` 创建一个新的发布分支（例如 Node.js 27），持续发布 6 个月的 Alpha 版本（例如 `27.0.0-alpha.0.0.0`），并在次年 4 月转为 Current（见下文）。Alpha 版本会签名、打标签并通过 [CITGM](https://github.com/nodejs/citgm) 测试，但其 API 和 ABI 可能随版本变化。此类版本供库作者和 CI 流水线使用，不适用于生产环境。
+* **Current**：正在积极开发，禁止引入破坏性变更。Node.js 每年 4 月发布一个新的主版本。该版本在 Current 阶段持续 6 个月，然后于 10 月转为 LTS（见下文）。其 ABI 可能随版本变化。此类版本供库作者和 CI 流水线使用，不适用于生产环境。
+* **LTS**：获得长期支持的版本，重点关注稳定性和安全性。通常，只有随 Alpha 或 Current 发布满两周的变更才能向后移植到 LTS 版本。每个主版本都会成为 LTS，并获得 30 个月的 LTS 支持，从首次发布 Current 版本到生命周期结束共 36 个月。LTS 版本系列的代号按字母顺序排列，从 Node.js 4 Argon 开始。
+* **Nightly**：当有变更时，每 24 小时从 `main` 分支构建一次。Nightly 构建会自动生成且未经测试，Alpha 版本则不同。请谨慎使用。
+
+Node.js 26 及更早的发布系列遵循旧的发布时间表，每 6 个月发布一个新的主版本，且只有偶数主版本会成为 LTS。详情请参阅 [Node.js 发布时间表公告](https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule)。
+
+有关更多信息，请参阅[发布 README](https://github.com/nodejs/Release#readme)。
 
 ### 下载
 
@@ -271,6 +276,8 @@ curl -fsO "https://nodejs.org/dist/${VERSION}/SHASUMS256.txt.asc" \
   **Christian Clauss** <<cclauss@me.com>> (他/他)
 * [ChALkeR](https://github.com/ChALkeR) -
   **Сковорода Никита Андреевич** <<chalkerx@gmail.com>> (他/他)
+* [christianaurichzm](https://github.com/christianaurichzm) -
+  **Christian Aurich Zanettini Martins** <<christian.aurichzm@gmail.com>> (he/him)
 * [cjihrig](https://github.com/cjihrig) -
   **Colin Ihrig** <<cjihrig@gmail.com>> (他/他)
 * [codebytere](https://github.com/codebytere) -
@@ -283,6 +290,8 @@ curl -fsO "https://nodejs.org/dist/${VERSION}/SHASUMS256.txt.asc" \
   **Dario Piotrowicz** <<dario.piotrowicz@gmail.com>> (他/他)
 * [deokjinkim](https://github.com/deokjinkim) -
   **Deokjin Kim** <<deokjin81.kim@gmail.com>> (他/他)
+* [efekrskl](https://github.com/efekrskl) -
+  **Efe Karasakal** <<hi@efe.dev>>（他/他）
 * [ErickWendel](https://github.com/ErickWendel) -
   **Erick Wendel** <<erick.workspace@gmail.com>> (他/他)
 * [Ethan-Arrowood](https://github.com/Ethan-Arrowood) -
@@ -365,6 +374,8 @@ curl -fsO "https://nodejs.org/dist/${VERSION}/SHASUMS256.txt.asc" \
   **Filip Skokan** <<panva.ip@gmail.com>> (他/他) - [支持我](https://github.com/sponsors/panva)
 * [pimterry](https://github.com/pimterry) -
   **Tim Perry** <<pimterry@gmail.com>> (他/他)
+* [pipobscure](https://github.com/pipobscure) -
+  **Philipp Dunkel** <<pip@pipobscure.com>> (he/him)
 * [pmarchini](https://github.com/pmarchini) -
   **Pietro Marchini** <<pietro.marchini94@gmail.com>> (他/他)
 * [Qard](https://github.com/Qard) -
@@ -722,6 +733,8 @@ curl -fsO "https://nodejs.org/dist/${VERSION}/SHASUMS256.txt.asc" \
   **Haram Jeong** <<haramj.dev@gmail.com>>
 * [HBSPS](https://github.com/HBSPS) -
   **Wiyeong Seo** <<hbsps.dev@gmail.com>>
+* [HoonDongKang](https://github.com/HoonDongKang) -
+  **Donghoon Kang** <<d159123@gmail.com>>
 * [iam-frankqiu](https://github.com/iam-frankqiu) -
   **Frank Qiu** <<iam.frankqiu@gmail.com>>（他/他）
 * [inoway46](https://github.com/inoway46) -

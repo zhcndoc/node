@@ -53,13 +53,13 @@ Node.js 项目内部不需要额外代码来支持将打包后的应用与 Node.
 
 ## 实现
 
-在启用了单文件可执行应用支持进行构建时，Node.js 进程会使用 [`postject-api.h`][] 检查二进制文件中是否存在 `NODE_SEA_BLOB` 段。如果找到，它会将缓冲区传递给 [`single_executable_application.js`][]，后者会执行嵌入脚本的内容。
+启用单可执行应用程序支持构建后，Node.js 进程使用 [`postject-api.h`][] 检查二进制文件中是否存在 `NODE_SEA_BLOB` 节。如果找到，进程会将缓冲区传给 [`embedding.js`][]，由它执行嵌入脚本的内容。
 
 [Next-10 discussions]: https://github.com/nodejs/next-10/blob/main/meetings/summit-nov-2021.md#single-executable-applications
 [Node.js CLI options]: https://nodejs.org/api/cli.html
 [XCOFF]: https://www.ibm.com/docs/en/aix/7.2?topic=formats-xcoff-object-file-format
+[`embedding.js`]: https://github.com/nodejs/node/blob/main/lib/internal/main/embedding.js
 [`postject-api.h`]: https://github.com/nodejs/node/blob/71951a0e86da9253d7c422fa2520ee9143e557fa/test/fixtures/postject-copy/node_modules/postject/dist/postject-api.h
-[`single_executable_application.js`]: https://github.com/nodejs/node/blob/main/lib/internal/main/single_executable_application.js
 [boxednode]: https://github.com/mongodb-js/boxednode
 [pkg]: https://github.com/vercel/pkg
 [postject]: https://github.com/nodejs/postject

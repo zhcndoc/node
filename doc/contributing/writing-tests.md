@@ -193,6 +193,30 @@ const server = http.createServer(common.mustCall((req, res) => {
 
 **注意：** 许多函数会在回调的第一个参数中传入 `err` 值。对于这些函数，不应直接传入 `common.mustCall()`，因为 `common.mustCall()` 会忽略错误。应改用 `common.mustSucceed()`。
 
+<a id="temporary-files"></a>
+
+#### 临时文件
+
+测试需要写入文件或目录时，请使用公共 [tmpdir 模块](https://github.com/nodejs/node/tree/HEAD/test/common#tmpdir-module)，该模块负责创建和清理测试专用的临时目录。请勿在操作系统的临时目录（`os.tmpdir()`）或测试专用的 `tmpdir.path` 之外的其他位置创建文件。
+
+```js
+const tmpdir = require('../common/tmpdir');
+tmpdir.refresh();
+
+const tempFile = tmpdir.resolve('fileForWriteTest');
+```
+
+如果测试启动的子进程无法使用此模块，但可能在操作系统的临时目录中创建文件，请为这些子进程更改 `TMPDIR` 环境变量：
+
+```js
+spawnSync('/usr/bin/sort', [tempFile], {
+  env: { ...process.env, TMPDIR: tmpdir.path },
+});
+
+// or simply
+process.env.TMPDIR = tmpdir.path;
+```
+
 #### 倒计时模块
 
 common [倒计时模块](https://github.com/nodejs/node/tree/HEAD/test/common#countdown-module) 为需要在完成指定数量的任务后执行某个特定操作的测试提供了一种简单的倒计数机制（例如，在特定数量的请求后关闭 HTTP 服务器）。

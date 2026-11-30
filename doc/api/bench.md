@@ -56,25 +56,41 @@ suite('URL', () => {
 node --experimental-bench --bench benchmark.mjs
 ```
 
-基准测试按声明顺序串行执行。已声明的基准测试会自动安排运行。在声明所在的同一轮事件循环中调用 `run()`，以使用事件流或配置筛选条件。
-如果自动安排的运行失败，且未调用 `run()`，进程退出码将设为 `1`。
+基准测试按声明顺序串行执行。已声明的基准测试会自动调度。若要消费事件流或配置筛选条件，请在声明基准测试的同一轮事件循环中调用 `run()`。
+如果自动启动或通过模块级 `run()` 启动的基准测试失败，且尚未设置 `process.exitCode`，进程退出码会设为 `1`。由 [`createRunner()`][] 创建的运行器将退出码交由调用方处理。
 
 ## 测量模型
 
-每个预热样本和测量样本都会使用全新的 {BenchContext} 调用一次基准测试函数。该函数必须恰好调用一次 `context.start()` 和 `context.end(operations)`，或者恰好调用一次 `context.record(sample)` 来提供外部测量的样本。`start()` 之前的设置工作和 `end()` 之后的清理工作都不属于测量区域。返回 Promise 的函数会被等待完成。
+每次预热和每个测量样本都会使用新的 {BenchContext} 调用基准测试函数一次。该函数必须各调用一次 `context.start()` 和 `context.end([operations])`，或调用一次 `context.record(sample)` 来提供外部测得的样本。`start()` 之前的初始化和 `end()` 之后的清理均在测量范围之外。运行器会等待函数返回的 Promise 完成。
+
+默认在采集样本之前执行 10 次不计入报告的预热调用，以降低在受测代码尚未优化时采集初期样本的概率。固定的预热次数无法保证优化状态稳定。如果初期样本始终较慢，请检查原始 `samples` 并增大 `warmup`。将 `warmup` 设为 `0` 可从首次调用开始测量。
 
 默认情况下，每次调用样本函数之间都会经过一轮事件循环。嵌入式运行器可以通过 `yieldBetweenSamples` 禁用此行为。运行器会串行执行基准测试，但不会提供进程隔离。进程中的其他工作、JIT 编译、垃圾回收、CPU 频率变化和系统负载都可能影响结果。比较结果时应保留原始样本，并调查嘈杂或偏斜的分布，而不要将置信区间视为通过／失败阈值。
+
+<a id="garbage-collection"></a>
+
+### 垃圾回收
+
+预热调用可能在堆上留下垃圾，这些垃圾在采集初期样本时被回收，使测量结果计入预热分配带来的开销。`gc` 选项会在测量范围之外强制执行完整的垃圾回收：
+
+* `'none'`：不强制执行垃圾回收。默认值。
+* `'once'`：预热结束后、采集首个样本前执行一次完整的垃圾回收。采集样本产生的垃圾仍会在测量期间回收，因此相应开销仍计入结果。
+* `'sample'`：在采集每个样本之前都执行一次完整的垃圾回收。这样可以减小样本间差异，但如果样本耗时太短，无法自行触发回收，测量就不会计入回收这些垃圾的开销，导致大量分配内存的代码看起来比实际运行时更快。
+
+强制回收在 `beforeEach` 钩子以及样本间的事件循环轮次结束后运行，不计入基准测试的超时。生效模式通过 `'bench:plan'` 事件中的 `gc` 字段报告。可通过 `createRunner()`、[`run()`][] 或 [`--bench-gc`][] 覆盖所有基准测试的模式。
+
+强制执行垃圾回收需要 `--expose-gc` 标志，该标志也使基准测试代码可调用 `globalThis.gc()`。如果生效模式为 `'once'` 或 `'sample'` 且未设置此标志，基准测试会失败。通过 `--bench-gc` 选择其中一种模式时，命令行运行器会自动为基准测试子进程添加 `--expose-gc`。
 
 ### 测量完整性
 
 统计上稳定一致的结果并不能证明基准测试测量的是预期工作。优化运行时可能会移除结果未被使用的工作，或以比所建模的工作负载更狭窄的方式对其进行专门化。框架和循环开销也可能主导过短的操作。为降低这些风险：
 
-* 让测量工作产生的值在测量区间之外可观察到，例如验证由每个结果推导出的聚合值。仅在未使用的局部计算中传递这些值是不够的。
+* 确保可在测量区间之外观察受测操作产生的值。例如，验证由所有结果派生的汇总值，或将每个结果传给 [`doNotOptimize()`][]。仅在不使用结果的局部计算中传递这些值并不够。
 * 每个样本执行足够多的操作，以摊薄固定的计时器读取开销以及对 `context.start()` 和 `context.end()` 的调用开销。如果循环记账开销相对于单次操作不可忽略，应在每次迭代中批处理多个操作，并报告操作总数。
 * 检查原始 `samples`，观察是否存在预热不足或优化层级变化的趋势、与垃圾回收一致的暂停，以及多峰分布。
 * 使用形态不同、但执行相同预期工作的独立基准测试，验证出乎意料的结果。
 
-`node:bench` 不会强制特定的优化状态，也不会推断引擎是否消除了工作。这些控制和诊断因运行时而异，并且基于启发式；它们不能替代对基准测试工作负载的验证。
+`node:bench` 不会强制设定特定的优化状态，也不推断引擎是否消除了操作。这类控制和诊断由运行时决定，采用启发式方法，无法替代对基准测试工作负载的验证。`spec` 报告器会标出快得不合理的速率，这通常表明某些操作被消除了。未出现警告时，仍无法确定操作是否被测量。
 
 ### 动态采样和可变批次
 
@@ -136,7 +152,7 @@ node --experimental-bench --bench --bench-reporter=json 'benchmarks/**/*.js'
 
 更高层的工具可以通过在工作线程内加载基准测试代码、在那里进行测量、传输结构化样本数据，并将其传递给 [`context.record()`][] 来试用工作线程隔离。如果工作线程同时捕获两个时间戳，报告的 `duration_ns` 可以不包含消息传输时间。工具应明确标识工作线程模块和工作负载。它们不应将任意函数或闭包字符串化后在不同 isolate 之间传递，因为闭包无法在原有词法环境下重建。
 
-传递给 `--bench` 的基准测试文件应声明基准测试，但不得调用 `run()`。CLI 支持 `--bench-name-pattern`、`--bench-samples`、`--bench-warmup`、`--bench-reporter` 和 `--bench-reporter-destination`。详情请参阅[命令行选项文档][]。
+传给 `--bench` 的基准测试文件应声明基准测试，且不得调用 `run()`。CLI 支持 `--bench-gc`、`--bench-name-pattern`、`--bench-samples`、`--bench-warmup`、`--bench-reporter` 和 `--bench-reporter-destination`。详情请参阅[命令行选项文档][command-line options documentation]。
 
 通过 `--require` 或 `--import` 传入的预加载模块不应声明基准测试。此类声明不会关联到入口文件，其 `entryFile` 值为 `null`。它们的 `fileRunId` 用于标识其所在的运行器或子进程执行。使用进程隔离时，每个基准测试子进程都会评估一次预加载模块，并运行其中的声明。
 
@@ -168,9 +184,25 @@ bench('example', (b) => {
 run().compose(spec).pipe(process.stdout);
 ```
 
-`spec` 报告器会缓冲结果，并输出一张简洁的表格，其中包含样本数量、平均速率、平均值的 95% 置信区间、中位数速率和警告。变异系数超过 5% 时会报告为 `noisy`，绝对偏度超过 1 时会报告为 `skewed`。确切的人类可读格式可能会更改。
+内置报告器在收到第一条记录时会记录报告进程的环境快照。快照包括：
 
-`json` 报告器会将每条生命周期记录输出为以换行符分隔的 JSON。包括 `duration_ns` 在内的 BigInt 值会编码为十进制字符串。错误会使用其 `name`、`message`、`stack`、`code`、`cause` 和 `errors` 属性表示。按照 JSON 的要求，非有限数值会编码为 `null`。
+* `node` {string} `process.version` 的值。
+* `v8` {string} `process.versions.v8` 的值。
+* `platform` {string} `process.platform` 的值。
+* `arch` {string} `process.arch` 的值。
+* `os` {Object} 相应 [`os`][] 函数返回的操作系统 `type`、`release` 和 `machine`。
+* `cpus` {Object\[]} 按 `model` 分组的逻辑 CPU，包含每种型号的 `count`。
+* `availableParallelism` {number} `os.availableParallelism()` 的值。
+* `memory` {Object} 以字节为单位的系统总内存 `total`、可用内存 `free` 和内存限制 `constrained`。当进程可使用全部系统内存时，`constrained` 为 `null`。
+* `loadavg` {number\[]} `os.loadavg()` 的值。
+* `execArgv` {string\[]} `process.execArgv` 的值。
+
+使用进程隔离时，报告器在父进程中运行。基准测试子进程从同一个可执行文件启动，但其 `execArgv` 可以不同。
+
+`spec` 报告器会缓冲结果，先输出环境摘要，再输出一张简表，列出样本数、平均速率、平均值的 95% 置信区间、中位速率和警告。变异系数超过 5% 时报告 `noisy`，偏度绝对值超过 1 时报告 `skewed`，中位速率达到每纳秒一次操作时报告 `implausible`，因为这通常表示受测操作已被优化掉。具体的可读格式可能会变化。
+
+`json` 报告器先发出包含环境快照的 `'bench:environment'` 记录，然后以换行分隔的 JSON 发出每条生命周期记录。
+包括 `duration_ns` 在内的 BigInt 值会编码为十进制字符串。错误通过 `name`、`message`、`stack`、`code`、`cause` 和 `errors` 属性表示。按照 JSON 的要求，非有限数会编码为 `null`。
 
 自定义报告器使用相同的组合约定。它们可以是变换流，也可以是 `stream.compose()` 接受的函数。组合后的可读流可以传递到任意可写目标：
 
@@ -196,12 +228,13 @@ added: v26.9.0
 -->
 
 * `options` {Object}
+  * `gc` {string} 覆盖通过此运行器声明的所有基准测试的[垃圾回收][garbage collection]模式。可以是 `'none'`、`'once'` 或 `'sample'`。
   * `yieldBetweenSamples` {boolean} 在样本回调之间安排一轮事件循环。禁用此选项也会阻止基于计时器的中止信号在同步回调之间触发。仍会根据单调时钟截止时间检查基准测试超时。**默认值：** `true`。
 * 返回值：{Object} 一个隔离的基准测试运行器，其中绑定了 `after`、`afterEach`、`before`、`beforeEach`、`bench`、`describe`、`run` 和 `suite` 函数。
 
 创建一个显式启动的基准测试运行器。通过一个运行器进行的声明不会与其他运行器或模块级函数进行的声明交互。调用返回的 `run()` 函数以启动运行器并获取其 {BenchmarksStream}。
 
-每个运行器只能启动一次。其 `run()` 函数接受与模块级 [`run()`][] 相同的选项。`run({ yieldBetweenSamples })` 会覆盖传递给 `createRunner()` 的值。
+每个运行器只能启动一次。其 `run()` 函数接受与模块级 [`run()`][] 相同的选项。`run({ gc })` 和 `run({ yieldBetweenSamples })` 会覆盖传给 `createRunner()` 的值。通过显式创建的运行器执行基准测试失败时，进程的退出码不会改变，模块级运行器则会改变退出码。
 
 ## `bench([name][, options], fn)`
 
@@ -212,6 +245,7 @@ added: v26.9.0
 * `name` {string} 基准测试名称。**默认值：** `fn` 的 `name` 属性；如果 `fn` 没有名称，则为 `'<anonymous>'`。
 * `options` {Object}
   * `diagnosticChannels` {Array} 字符串形式的诊断频道名称；名称会去重，并通过并集继承自包含该基准测试的套件。数组中的 Symbol 值会被静默忽略。**默认值：** `[]`。
+  * `gc` {string} [垃圾回收][garbage collection]模式。可以是 `'none'`、`'once'` 或 `'sample'`。**默认值：** `'none'`。
   * `only` {boolean} 如果某个基准测试或包含它的套件设置了 `only`，则跳过其层级结构中未设置 `only` 的基准测试。**默认值：** `false`。
   * `params` {Object} 用于标识此基准测试配置的字符串、有限数值或布尔值元数据。构建稳定的基准测试标识时，参数键会排序。**默认值：** 空对象。
   * `samples` {number} 测量回调调用的最大次数。必须是正的 32 位无符号整数。调用 `context.done()` 可以提前结束基准测试。**默认值：** `30`。
@@ -219,7 +253,7 @@ added: v26.9.0
   * `skip` {boolean|string} 如果为真值，则跳过此基准测试。字符串会作为跳过原因包含在结果中。**默认值：** `false`。
   * `tags` {string\[]} 与基准测试关联的标签。标签会小写化、去重，并通过并集继承自包含该基准测试的套件。**默认值：** `[]`。
   * `timeout` {number} 基准测试失败前等待的毫秒数。**默认值：** `Infinity`。
-  * `warmup` {number} 测量样本之前不报告的回调调用次数。必须是 32 位无符号整数。**默认值：** `0`。
+  * `warmup` {number} 采集样本之前不计入报告的回调调用次数。必须为 32 位无符号整数。**默认值：** `10`。
 * `fn` {Function|AsyncFunction} 基准测试函数。该函数会接收一个 {BenchContext}。
 * 返回值：{Promise} 顶层基准测试完成后，以基准测试结果履行；如果在套件中声明，则立即以 `undefined` 履行。
 
@@ -277,6 +311,49 @@ added: v26.9.0
 
 `suite()` 的别名。
 
+## `doNotOptimize(value)`
+
+<!-- YAML
+added: v27.0.0-alpha.0.2.0
+-->
+
+* `value` {any} 受测操作产生的值。
+* 返回：{any} `value`。
+
+将 `value` 存储在优化编译器无法证明其未被使用的位置，以防生成该值的计算作为死代码被消除。返回 `value` 使此调用能够包装表达式。
+
+```mjs
+import { bench, doNotOptimize } from 'node:bench';
+
+bench('Math.sqrt', (b) => {
+  const n = 1_000_000;
+  b.start();
+  for (let i = 0; i < n; i++) {
+    doNotOptimize(Math.sqrt(i));
+  }
+  b.end(n);
+});
+```
+
+```cjs
+const { bench, doNotOptimize } = require('node:bench');
+
+bench('Math.sqrt', (b) => {
+  const n = 1_000_000;
+  b.start();
+  for (let i = 0; i < n; i++) {
+    doNotOptimize(Math.sqrt(i));
+  }
+  b.end(n);
+});
+```
+
+每次调用都会增加一小段固定开销，最适合单次耗时超过几纳秒的操作。对于开销更小的操作，请汇总结果，并在测量区间结束后将汇总值传给 `doNotOptimize()` 一次。
+
+`doNotOptimize()` 只防止结果被丢弃。它无法阻止编译器将循环不变量的计算移出循环或折叠常量输入。如果每次迭代的操作原本不会发生变化，请在迭代间改变输入。
+
+`doNotOptimize()` 只应在运行器执行基准测试函数时由该函数调用。非数值会一直保留到当前样本结束，随后由运行器释放。在基准测试函数之外调用时，最近传入的非数值在下次调用 `doNotOptimize()` 前一直可达。
+
 ## `before(fn)`
 
 <!-- YAML
@@ -324,6 +401,7 @@ added: v26.9.0
 -->
 
 * `options` {Object}
+  * `gc` {string} 覆盖所有基准测试的[垃圾回收][garbage collection]模式。可以是 `'none'`、`'once'` 或 `'sample'`。**默认值：** 显式创建运行器时传给 `createRunner()` 的值。
   * `namePattern` {string|RegExp} 仅运行完整层级名称与该模式匹配的基准测试。字符串值会被解释为 JavaScript 正则表达式。
   * `samples` {number} 覆盖每个基准测试的测量回调调用最大次数。必须是正的 32 位无符号整数。
   * `signal` {AbortSignal} 允许中止正在进行的基准测试执行。
@@ -332,6 +410,8 @@ added: v26.9.0
 * 返回值：{BenchmarksStream}
 
 返回进程内基准测试运行的对象模式事件流。在声明基准测试的同一轮事件循环中调用 `run()`，且必须在自动执行开始前调用。如果不需要返回的流，则可以不调用 `run()`。通过 `createRunner()` 创建的显式运行器不会自动运行，因此可以稍后调用其 `run()` 函数。
+
+如果任一基准测试失败，且尚未设置 `process.exitCode`，运行结束时进程退出码会设为 `1`。
 
 ```mjs
 import { bench, run } from 'node:bench';
@@ -432,13 +512,13 @@ added: v26.9.0
 
 使用 `process.hrtime.bigint()` 开始测量区域。多次调用 `start()` 会导致错误。
 
-### `context.end(operations[, options])`
+### `context.end([operations[, options]])`
 
 <!-- YAML
 added: v26.9.0
 -->
 
-* `operations` {number} 已完成操作的数量。必须是正安全整数。
+* `operations` {number} 已完成的操作数。必须为正安全整数。**默认值：** `1`。
 * `options` {Object}
   * `detail` {any} 其他可进行结构化克隆的样本数据。使用 CLI 进程隔离时，还必须受高级子进程序列化支持。
 * 返回：{Object} 样本的 `operations`、`duration_ns`、计算得出的 `rate`，以及可选的克隆后 `detail`。
@@ -452,7 +532,7 @@ added: v26.9.0
 -->
 
 * `sample` {Object}
-  * `operations` {number} 已完成操作的数量。必须是正安全整数。
+  * `operations` {number} 已完成的操作数。必须为正安全整数。**默认值：** `1`。
   * `duration_ns` {bigint} 外部测得的正时长，单位为纳秒，且不得大于 `Number.MAX_SAFE_INTEGER`。
   * `detail` {any} 其他可进行结构化克隆的样本数据。使用 CLI 进程隔离时，还必须受高级子进程序列化支持。
 * 返回：{Object} 规范化后的样本，包括计算得出的 `rate` 和可选的克隆后 `detail`。
@@ -506,6 +586,7 @@ added: v26.9.0
 
 异步套件声明结束后，进程内运行器会按声明顺序为收集到的每个基准测试发出一个 `'bench:plan'` 事件。该运行器的所有计划都会在其套件钩子或基准测试回调运行前发出。使用进程隔离时，各文件在单独的子进程中运行，因此较晚文件的计划会在较早子进程完成后发出。不使用隔离时，所有文件共享一个运行器，其计划会在任何基准测试执行前发出。计划数据包含[基准测试结果][]中所述的基准测试范围内的标识、位置、标签和参数，以及以下内容：
 
+* `gc` {string} 应用本次运行的覆盖设置后实际生效的[垃圾回收][garbage collection]模式。
 * `diagnosticChannels` {string\[]} 每次回调期间订阅的继承字符串通道名称。
 * `samples` {number} 应用运行级别覆盖后，有效的测量回调调用次数上限。
 * `warmup` {number} 应用运行级别覆盖后，有效的未报告预热回调调用次数。
@@ -514,7 +595,7 @@ added: v26.9.0
 * `selected` {boolean} 应用 `skip`、`only` 和 `namePattern` 选择条件后，该基准测试是否符合运行条件。重复声明、套件构建、钩子、中止或其他运行时故障仍可能阻止执行。
 * `skip` {boolean|string} 当 `selected` 为 `false` 时，表示显式跳过值或选择原因，例如 `'only'` 或 `'name pattern'`。
 
-计划包含运行器已知的执行设置。运行时版本、操作系统、处理器和其他环境元数据有意留给报告器和更高级别的工具收集。
+计划包含运行器已知的执行设置。运行时版本、操作系统、处理器及其他环境元数据由报告器和更上层的工具收集。内置报告器会附带[环境快照][benchmark reporters]。
 
 `'bench:complete'` 数据包含一个[基准测试结果][]。失败的结果会额外包含 `error` 属性，并可能包含错误发生前记录的样本。跳过的结果会额外包含 `skip` 属性，且 `samples` 数组为空。`'bench:diagnostic'` 会报告加载、套件和钩子错误，以及公共上下文诊断信息。上下文诊断包含基准测试范围内的标识字段、`phase`、`index`、`message`、`level`、源位置和可选的 `detail`。`'bench:summary'` 包含整体的 `runId`、`fileRunId`、`entryFile`、`success`、`counts`、`duration_ns` 和 `file` 属性。`fileRunId`、`entryFile` 和 `file` 的类型均为 {string|null}；汇总多个文件时，它们的值为 `null`。
 
@@ -555,7 +636,13 @@ added: v26.9.0
   * `medianConfidenceInterval` {Object} 中位数速率的 95% 非参数置信区间，包含 `lower` 和 `upper` 属性。
   * `skewness` {number} 缩放后速率直方图的偏度。
 
+[`--bench-gc`]: cli.md#--bench-gcmode
 [`context.record()`]: #contextrecordsample
+[`createRunner()`]: #createrunneroptions
+[`doNotOptimize()`]: #donotoptimizevalue
+[`os`]: os.md
 [`run()`]: #runoptions
+[benchmark reporters]: #benchmark-reporters
 [benchmark result]: #benchmark-result
 [command-line options documentation]: cli.md#--bench
+[garbage collection]: #garbage-collection

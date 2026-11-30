@@ -71,9 +71,11 @@ changes:
     description: 类型剥离现已稳定。
 -->
 
-默认情况下，Node.js 将执行仅包含可擦除 TypeScript 语法的 TypeScript 文件。
-Node.js 会将 TypeScript 语法替换为空白字符，且不执行类型检查。
-要禁用此功能，请使用 [`--no-strip-types`][] 标志。
+默认情况下，Node.js 会执行仅包含可擦除 TypeScript 语法的 TypeScript 文件。
+Node.js 会用空白替换 TypeScript 语法，不执行类型检查。
+可以使用 [`--no-strip-types`][] 标志禁用此功能。
+
+内置 TypeScript 解析器需要 WebAssembly。如果 WebAssembly 不可用，解析会抛出 [`ERR_WEBASSEMBLY_NOT_SUPPORTED`](errors.md#err_webassembly_not_supported)。Node.js 不提供不依赖 WebAssembly 的回退解析器。
 
 Node.js 忽略 `tsconfig.json` 文件，因此依赖 `tsconfig.json` 内设置的功能，如路径或将较新的 JavaScript 语法转换为较旧的标准，故意不予支持。要获得完整 TypeScript 支持，请参阅 [完整 TypeScript 支持][]。
 
@@ -131,7 +133,7 @@ namespace TypeOnly {
 }
 ```
 
-这将导致 [`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`][] 错误：
+这会引发 [`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`][] 错误：
 
 ```ts
 // 此命名空间正在导出一个值
@@ -177,13 +179,20 @@ REPL、`--check` 和 `inspect` 中不支持 TypeScript 语法。
 
 为了不鼓励包作者发布用 TypeScript 编写的包，Node.js 拒绝处理 `node_modules` 路径下文件夹内的 TypeScript 文件。
 
+[`--experimental-strip-private-modules`][] 标志会对 `package.json` 包含 `"private": true` 的包放宽此限制，例如单体仓库中不会发布到注册表的工作区包。
+由于强烈不建议发布包含 TypeScript 源码的包，此限制应始终保留。
+在 `node_modules` 中剥离类型仅供本地开发使用。
+
+<a id="path-aliases"></a>
+
 ### 路径别名
 
-[`tsconfig` "paths"][] 不会被转换，因此会产生错误。可用的最接近功能是 [子路径导入][]，限制是它们需要以 `#` 开头。
+[`tsconfig` 的 "paths"][`tsconfig` "paths"] 不会被转换，因此会报错。最接近的功能是[子路径导入][subpath imports]，但它要求以 `#` 开头。
 
 [CommonJS]: modules.md
 [ES Modules]: esm.md
 [完整 TypeScript 支持]: #full-typescript-support
+[`--experimental-strip-private-modules`]: cli.md#--experimental-strip-private-modules
 [`--no-strip-types`]: cli.md#--no-strip-types
 [`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`]: errors.md#err_unsupported_typescript_syntax
 [`tsconfig` "paths"]: https://www.typescriptlang.org/tsconfig/#paths
@@ -194,3 +203,4 @@ REPL、`--check` 和 `inspect` 中不支持 TypeScript 语法。
 [子路径导入]: packages.md#subpath-imports
 [与 `.js` 文件相同。]: packages.md#determining-module-system
 [类型剥离]: #type-stripping
+[subpath imports]: packages.md#subpath-imports

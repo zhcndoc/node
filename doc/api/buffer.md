@@ -927,7 +927,7 @@ console.log(`${str}: ${str.length} characters, ` +
 ### 静态方法：`Buffer.stringLength(input[, encoding])`
 
 <!-- YAML
-added: REPLACEME
+added: v26.11.0
 -->
 
 * `input` {Buffer | ArrayBuffer | TypedArray} 将被解码的字节。
@@ -5144,7 +5144,7 @@ changes:
 ### `buffer.isLatin1(input)`
 
 <!-- YAML
-added: REPLACEME
+added: v26.11.0
 -->
 
 * `input` {string} 要验证的字符串。

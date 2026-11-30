@@ -34,9 +34,11 @@ const ffi = require('node:ffi');
 * `s390x`。
 * `mips`、`mipsel` 和 `mips64el` 在 FreeBSD、Linux 和
   OpenBSD 之外的目标平台上。
-* `ppc64` 在 Android、CloudABI、iOS、OpenHarmony、OS/400、Solaris 和 Windows 上。
+* `ppc64` 在 Android、CloudABI、iOS、OpenHarmony、IBM i、Solaris 和 Windows 上。
 
 在使用[权限模型][]时，除非提供 [`--allow-ffi`][] 标志，否则将限制 FFI API。
+
+某些 FFI 操作需要在运行时分配可执行内存。如果符合其他条件的 Fast API 函数因可执行内存不可用而无法创建，创建操作会抛出 [`ERR_RX_MEMORY_NOT_SUPPORTED`](errors.md#err_rx_memory_not_supported)，不会选择其他调用路径。分配回调时也可能报告此错误。加载模块或库本身无需生成跳板。
 
 ## 概览
 
@@ -376,6 +378,41 @@ console.log(add(20, 22));
 console.log(add.pointer);
 ```
 
+### `library.toFunction(pointer, signature)`
+
+* `pointer` {bigint}
+* `signature` {Object}
+* 返回：{Function}
+
+为原生函数地址创建可调用的 JavaScript 包装器。指针必须是适合平台指针宽度的正 `bigint`。它可以来自已解析的符号、原生函数返回值或原生内存中存储的函数指针，例如虚函数表条目。
+
+```cjs
+const { DynamicLibrary, suffix } = require('node:ffi');
+
+const lib = new DynamicLibrary(`./mylib.${suffix}`);
+try {
+  const address = lib.getSymbol('add_i32');
+  const add = lib.toFunction(address, {
+    arguments: ['int32', 'int32'],
+    return: 'int32',
+  });
+  console.log(add(20, 22));
+  console.log(add.pointer === address);
+} finally {
+  lib.close();
+}
+```
+
+参数和返回值的转换遵守与 `getFunction()` 相同的规则。此方法支持使用平台默认调用约定的固定签名。不支持显式选择调用约定，也不支持按值传递或返回结构体。
+
+每次调用都会创建独立的包装器。可以将多个签名与同一地址关联，但由调用方确保签名正确。除非另行按名称解析了符号，否则这些包装器不会出现在 `library.functions`、`library.getFunctions()`、`library.symbols` 或 `library.getSymbols()` 中。它们使用通用 libffi 调用路径，不使用 Fast API 或 SharedBuffer 调用器。
+
+包装器使关联的库保持存活。在调用 `library.close()` 后调用包装器会抛出 `ERR_FFI_LIBRARY_CLOSED`。创建包装器需要 FFI 权限，即使所用的库在权限撤销前已经打开。
+
+**关联的库无法证明地址的归属或有效性。** Node.js 无法判断指针是否指向可执行代码、是否与签名匹配，或是否仍然有效。传入数据指针、使用错误的签名或调用已经卸载的代码可能导致进程崩溃或内存损坏。
+
+调用方须保持实际代码及调用所用的任何原生对象存活。例如，将 COM 虚函数表中的方法与 `ole32.dll` 关联并不会保留该 COM 对象或实现该方法的模块。调用方须管理其原生引用和生命周期。如果取消注册回调，回调指针的包装器会变得不安全，即使关联的库仍处于打开状态。
+
 ### `library.getFunctions([definitions])`
 
 * `definitions` {Object}
@@ -406,9 +443,13 @@ console.log(add.pointer);
 
 创建一个由 JavaScript 函数支撑的原生回调指针。
 
+如果 libffi 无法分配闭包且可执行内存不可用，此方法会抛出 [`ERR_RX_MEMORY_NOT_SUPPORTED`](errors.md#err_rx_memory_not_supported)。其他闭包分配失败会抛出 `ERR_FFI_CALL_FAILED`。特定平台的 libffi 实现可能无需动态生成代码即可提供回调。
+
 当省略 `signature` 时，回调使用默认的 `void ()` 签名。
 
 返回值是回调指针地址（作为 `bigint`）。它可以传递给期望回调指针的原生函数。
+
+只要库还有已注册的回调，就不会被垃圾回收，即使已无 JavaScript 引用。这样可以保证原生代码持有的回调指针一直有效，直到调用 `library.unregisterCallback(pointer)` 或 `library.close()`。不再需要时，请取消注册回调或关闭库，避免库泄漏。
 
 ```cjs
 const { DynamicLibrary, suffix } = require('node:ffi');
@@ -431,6 +472,8 @@ const callback = lib.registerCallback(
 * 在运行时，它们不能自行注销。
 
 在回调内部关闭其所属库，或在回调执行时从内部对当前执行的回调进行注销，不受支持且危险。这样做可能导致进程崩溃、产生不正确的输出，或破坏内存。
+
+如果运行回调的线程在回调执行期间停止，例如调用 `worker.terminate()`、在 Worker 中调用 `process.exit()` 或主线程退出，仅该线程停止。回调返回到原生代码时不提供值。非 void 返回值会初始化为零，因此原生代码会收到 `0`、`false` 或空指针。如果原生代码未处理该值，例如对返回的空指针解引用，进程可能崩溃。
 
 ### `library.unregisterCallback(pointer)`
 
@@ -467,7 +510,11 @@ const callback = lib.registerCallback(
 对于 8 位、16 位和 32 位整数类型以及浮点类型，请传入与声明类型匹配的
 JavaScript `number` 值。
 
-对于 64 位整数类型（`int64` 和 `uint64`），请传入 JavaScript `bigint` 值。
+对于 64 位整数类型（`int64` 和 `uint64`），请传入声明类型范围内的 JavaScript `bigint` 值或安全整数 `number` 值。
+对于 `int64`，数值须在 `Number.MIN_SAFE_INTEGER` 和 `Number.MAX_SAFE_INTEGER` 之间，包含两端。对于 `uint64`，数值须在 `0` 和 `Number.MAX_SAFE_INTEGER` 之间，包含两端。这样就可以传入 `buffer.byteLength` 等缓冲区长度，无需显式调用 `BigInt()` 转换。
+对于 JavaScript 安全整数范围之外的整数，请使用 `bigint`。
+
+无效参数（包括小数、`NaN`、无穷值和超出上述范围的值）会抛出 `ERR_INVALID_ARG_VALUE`。64 位整数类型的返回值始终以 `bigint` 公开。
 
 指针类参数：
 
@@ -511,13 +558,13 @@ Fast API 调用路径会将包装器绑定为 V8 Fast API 函数。当调用包�
 函数仅在满足以下所有条件时使用此调用路径：
 
 * 进程运行在受支持的 64 位架构上：AArch64、x86-64、PPC64LE、LoongArch64、RISC-V 64 或 s390x。32 位平台和大端序 PPC64 始终使用其他调用路径。
-* 进程能够分配可执行内存。Node.js 会在每个进程中检查一次是否能够分配内存并将其标记为可执行。如果检查失败，则会为整个进程禁用此路径。
+* 进程能够分配可执行内存。Node.js 对每个进程检查一次能否分配内存并将其标记为可执行。如果检查失败，创建满足其他条件的函数时会抛出 [`ERR_RX_MEMORY_NOT_SUPPORTED`](errors.md#err_rx_memory_not_supported)。
 * 返回类型和所有参数类型均不是 `function`。
 * 签名最多有 8 个参数，并且每个参数都能放入当前平台上 trampoline 可用的参数寄存器中。需要通过原生栈传递的参数不受支持。
 
 寄存器限制因平台而异。整数和类指针参数共用一组寄存器，浮点参数共用另一组寄存器。各架构的限制列在 [Type names][] 中。
 
-不满足上述任一检查条件的签名并非错误。函数会在下一条支持它的调用路径上创建。
+Fast API 的类型、参数上限或平台不支持某个签名时，不会报错。函数会通过下一个支持该签名的调用路径创建。仅在确认签名和平台满足条件后，才检查可执行内存是否可用。缺少该能力时不会选择其他调用路径。
 
 ### 共享缓冲区调用路径
 

@@ -213,6 +213,11 @@ added:
   - v26.1.0
   - v24.16.0
 changes:
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67201
+    description: Add `--pid <pid>` and `--host <host>`/`--port <port>` to probe a process that's
+        already running. The report now includes a top-level `target` field to describe what was
+        probed, and a `locations` field showing which probe is bound to which location.
   - version:
      - v26.6.0
      - v24.20.0
@@ -239,25 +244,38 @@ changes:
 
 `node inspect` 通过 `--probe` 标志支持一种非交互式探测模式，用于检查应用中的运行时值。
 
-目前，探测模式仅支持从命令行指定的入口脚本启动一个新进程。
+可以通过两种方式使用探测模式：
+
+* 指定入口点脚本，启动新进程并探测它。
+* 使用 `--pid <pid>` 或 `--host <host>`/`--port <port>`，附加到正在运行的进程并探测它。
 
 探测模式会设置一个或多个源码断点；每当执行到断点时，就会求值指定表达式，并在会话结束时（正常完成、出错或超时）打印一份所有已求值表达式的最终报告。这样开发者就可以进行类似 printf 的调试，而无需修改应用代码并在事后清理。它还支持结构化 JSON 输出，便于工具使用。
 
 ```console
+# To launch a new process and probe it:
 $ node inspect --probe <file>:<line>[:<col>] --expr <expr> [--cond <expr>] [--max-hit <n>]
               [--probe <file>:<line>[:<col>] --expr <expr> [--cond <expr>] [--max-hit <n>] ...]
               [--json] [--preview] [--timeout=<ms>] [--port=<port>]
               [--] [<node-option> ...] <script> [<script-args> ...]
+
+# To activate the inspector in an already-running process and probe it:
+$ node inspect --probe <file>:<line>[:<col>] --expr <expr> [...] --pid <pid> [--host <host>] [--port <port>]
+
+# To probe a running process whose inspector is already listening for connections:
+$ node inspect --probe <file>:<line>[:<col>] --expr <expr> [...] --host <host> [--port <port>]
+$ node inspect --probe <file>:<line>[:<col>] --expr <expr> [...] --port <port> [--host <host>]
 ```
 
 * `--probe <file>:<line>[:<col>]`：探测的源代码位置。当执行到该位置时，会对提供的表达式求值，并将结果打印到输出中。`<file>` 匹配要探测脚本的 URL 后缀。`<line>` 和 `<col>` 的编号从 1 开始。当省略 `<col>` 时，探测会绑定到该行第一个可执行列。
 * `--expr <expr>`：每当执行到前一个 `--probe` 指定的位置时要进行求值的 JavaScript 表达式。必须紧跟在其所属的 `--probe` 后面。
 * `--cond <expr>`：探测位置的可选条件。仅当 `<expr>` 在该位置为真值时，探测才会记录一次命中。抛出异常的条件会被视为 false。
-* `--max-hit <n>`：每个探测可命中的次数上限。当未指定时，不限制命中次数。当任一探测达到其命中上限时，探测进程将分离并报告结果。被探测的进程将继续运行。如果会话结束时其他探测从未被触发，则会将其报告为未命中探测。
-* `--timeout=<ms>`：整个探测会话的全局实际时间截止期限。默认为 `30000`。可用于探测能够被外部终止的长时间运行应用。
+* `--max-hit <n>`：可选参数，限制每个探针的命中次数。省略时不限制命中次数。任一探针达到命中上限后，探测会话结束并报告结果。如果探测模式启动了受探测进程，该进程随后会终止。如果进程在附加探测前已运行，则会恢复并继续运行。如果会话结束时有探针从未命中，也会报告这些探针。
+* `--timeout=<ms>`：以毫秒为单位的时限，默认为 `30000`。先用于等待目标响应检查器并绑定探针，再用于限制探测会话本身，因此一次运行最长可能在约两倍的时限后超时。如果目标在启动期间未及时响应，报告以 `error` 结束，探测进程以非零退出码退出。如果探测模式附加到已有进程，`--timeout` 可替代 `--max-hit`，使会话结束且保留受探测进程。
 * `--json`：如果使用，则打印结构化 JSON 报告，而不是默认的文本报告。
 * `--preview`：如果使用，则对于类似对象的 JSON 探测值，非原始值将包含 CDP 属性预览。
-* `--port=<port>`：选择探测会话监听的本地检查器端口。默认为 `0`，表示请求一个随机端口。
+* `--port=<port>`：探测模式启动受探测进程时，指定子进程检查器监听的端口，默认为 `0`，即请求随机端口。探测模式附加到正在运行的进程时，此选项指定要连接的端口，默认为 `9229`，且不能为 `0`。
+* `--host <host>`：附加模式下要连接的主机，默认为 `127.0.0.1`。与入口点脚本同时使用会出错。
+* `--pid <pid>`：按 PID 附加到正在运行的 Node.js 进程，无需启动子进程。如果目标检查器尚未激活，此选项会激活检查器，再连接到 `--host`:`--port`。请参阅[附加到正在运行的进程](#attaching-to-a-running-process)。
 * `--` 是可选的，除非子进程需要使用其自身的 Node.js 标志。
 
 关于选项组合的其他规则：
@@ -275,6 +293,39 @@ $ node inspect --probe app.js:10 --expr "user"
                --probe src/utils.js:5:15 --expr "config.options"
                --json --preview -- --no-warnings app.js --arg-for-app=foo
 ```
+
+<a id="attaching-to-a-running-process"></a>
+
+### 附加到正在运行的进程
+
+使用 `--probe` 且未指定入口点脚本时，探测模式可以附加到已经运行的进程。这样可在无需重启的情况下探测长时间运行的应用，检查其运行时值。
+
+指定 `--pid` 时，探测模式在 POSIX 平台上发送 `SIGUSR1` 来激活进程的检查器。进程必须是 Node.js 进程，否则可能因 `SIGUSR1` 而终止。探测进程会使用 `--host` 和 `--port` 重试连接，直到超时。
+未指定 `--pid` 时，目标进程中的检查器必须已经在监听。如果连接被拒绝，会立即报告错误。
+
+```console
+# Probing a process by PID, which may not already have the inspector listening.
+# End the probing session when the specified probe is reached 5 times.
+$ node inspect --probe app.js:42 --expr "req.url" --max-hit 5 --pid 12345
+
+# Probing a process that's already listening for inspector connections at 127.0.0.1:9229.
+# End the probing session when the specified timeout is reached.
+$ node inspect --probe app.js:42 --expr "req.url" --timeout 50000 --host 127.0.0.1 --port 9229
+```
+
+附加到进程进行探测在以下几个方面与启动进程进行探测不同。
+
+* 绑定断点时，脚本已经加载到进程中。报告中各探针的 `locations` 字段显示绑定位置。空列表表示没有已加载的脚本与探针匹配，例如路径或行号有误。
+* 探测会话结束时，会恢复受探测进程并与其断开连接。目标应继续运行，**其检查器也将保持激活**。探测模式不会终止由其他方式启动的进程。
+* 如果附加时目标正因 `--inspect-brk` 或 `--inspect-wait` 等待，则会解除等待，以便探针运行。
+* 出现以下任一情况时，附加会话结束：
+  * 某个探针达到 `--max-hit`。报告以 `completed` 结束。
+  * 目标自行运行结束。如果有探针从未命中，报告以 `miss` 结束，否则以 `completed` 结束。随后允许目标退出。
+  * 目标因未捕获的异常退出。报告以 `probe_target_exit` 结束，`error` 描述异常，探测进程以退出码 0 退出。
+  * `--timeout` 到期。报告以 `timeout` 结束，并包含到期前记录的命中，探测进程以退出码 0 退出。如果探针表达式在此时仍在运行，会话将报告 `error` 并以退出码 1 退出。该表达式会尽快终止，具体时间不超过另一个超时期限，除非它阻塞在原生调用中。随后恢复目标进程。
+  * 目标在启动期间未在 `--timeout` 内响应。报告以 `error` 结束，探测进程以退出码 1 退出。
+  * 目标在会话中被终止。如果会话通过 `--pid` 附加，报告以 `probe_target_exit` 结束，并带有 `error`，探测进程以退出码 0 退出。如果通过 `--host` 和 `--port` 附加，无法区分目标退出与网络故障，因此报告以 `probe_failure` 结束，退出码非零。
+* 目标的标准输出和标准错误不会被捕获，因此终止时的 `error` 不含 `error.stderr` 字段。
 
 ### 探测输出格式
 
@@ -311,12 +362,19 @@ Completed
 
 ```console
 $ node inspect --json --probe cli.js:5 --expr 'rss' cli.js
-{"v":2,"probes":[{"expr":"rss","target":{"suffix":"cli.js","line":5}}],"results":[{"probe":0,"event":"hit","hit":1,"location":{"url":"file:///path/to/cli.js","line":5,"column":3},"result":{"type":"number","value":55443456,"description":"55443456"}},{"probe":0,"event":"hit","hit":2,"location":{"url":"file:///path/to/cli.js","line":5,"column":3},"result":{"type":"number","value":55574528,"description":"55574528"}},{"event":"completed"}]}
+{"v":2,"target":{"argv":["cli.js"]},"probes":[{"expr":"rss","target":{"suffix":"cli.js","line":5},"locations":[{"url":"file:///path/to/cli.js","line":5,"column":3}]}],"results":[{"probe":0,"event":"hit","hit":1,"location":{"url":"file:///path/to/cli.js","line":5,"column":3},"result":{"type":"number","value":55443456,"description":"55443456"}},{"probe":0,"event":"hit","hit":2,"location":{"url":"file:///path/to/cli.js","line":5,"column":3},"result":{"type":"number","value":55574528,"description":"55574528"}},{"event":"completed"}]}
 ```
 
 ```json
 {
-  "v": 2, // 探测 JSON 模式版本。
+  "v": 2, // Probe JSON schema version.
+  "target": {
+    // Describes what was probed. The shape depends on how the session was started:
+    //   launch mode: { "argv": ["cli.js"] }
+    //   --pid <pid>: { "pid": 12345, "host": "127.0.0.1", "port": 9229 }
+    //   --host/--port: { "host": "127.0.0.1", "port": 9229 }
+    "argv": ["cli.js"]
+  },
   "probes": [
     {
       "expr": "rss", // 与 --probe 配对的表达式。
@@ -327,9 +385,15 @@ $ node inspect --json --probe cli.js:5 --expr 'rss' cli.js
         // 并会在每个命中的 `location` 字段中报告。
         "suffix": "cli.js",
         "line": 5
-      }
-      // 仅当探测通过 --cond 表达式指定了条件时才会出现 `condition`。
-      // 仅当探测通过 --max-hit 限制指定了最大命中次数时才会出现 `maxHit`。
+      },
+      // Locations where the probe's breakpoint is bound. The shape is the same as the `location`
+      // of a hit. There is one entry per matching script, and it's empty when no loaded script
+      // matches the target, or when the session ends before the probe is bound.
+      "locations": [
+        { "url": "file:///path/to/cli.js", "line": 5, "column": 3 }
+      ]
+      // `condition` is present only when the probe was given a --cond expression.
+      // `maxHit` is present only when the probe was given a --max-hit limit.
     }
   ],
   "results": [
@@ -405,9 +469,11 @@ $ node inspect --json --probe cli.js:5 --expr 'rss' cli.js
 
 ### 输出和退出码
 
-探测模式只会将最终探测报告打印到 stdout，并且会屏蔽子进程的 stdout/stderr。探测会话结束时，探测进程通常会以退出码 `0` 退出，并将最终报告打印到 stdout。如果子进程在探测会话结束前以非零代码退出，或者探测会话因其他原因无法完成，则最终报告会记录一个终止 `error` 事件。
+探测模式只将最终探测报告打印到标准输出。如果受探测进程由探测模式启动，则会屏蔽子进程的标准输出和标准错误。子进程的退出码不为 `0`，或因其他原因无法完成探测会话时，最终报告会记录终止时的 `error` 事件。
 
-当 `error.code` 为 `'probe_failure'` 或 `'probe_timeout'` 时，探测进程会以非零代码退出，表示记录到的命中可能不完整。在这种情况下，`error.message` 会包含恢复提示；并且当 `error.probe` 存在时，它是报告中 `probes` 数组的索引，会尽力标识可能的罪魁祸首探测，以帮助调试。
+当 `error.code` 为 `'probe_failure'` 时，探测进程会以非零退出码退出，表示记录的命中可能不完整。此时，`error.message` 包含恢复提示，`error.probe`（如果存在）会尽可能标识可能引发故障的探针在报告的 `probes` 数组中的索引，以帮助调试。
+
+当 `error.code` 为 `'probe_timeout'` 时，如果探测进程启动了受探测进程，则以非零退出码退出。如果附加到正在运行的进程，则以退出码 `0` 退出，此时超时被视为会话的正常结束。详情请参阅[附加到正在运行的进程](#attaching-to-a-running-process)。
 
 无效参数以及致命的启动或连接失败，可能会导致探测进程以非零退出码退出，并向 stderr 打印错误消息，而不会输出最终探测报告。
 

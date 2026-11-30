@@ -1274,6 +1274,12 @@ reader.on('end', () => {
 
 <!-- YAML
 added: v0.9.4
+changes:
+  - version: v26.0.0
+    pr-url: https://github.com/nodejs/node/pull/60441
+    description: When called without a `size` argument, `readable.read()` now
+                 returns one buffered chunk per call instead of draining the
+                 entire internal buffer.
 -->
 
 * `size` {number} 可选参数，用于指定要读取的数据量。
@@ -1283,7 +1289,7 @@ added: v0.9.4
 
 可选的 `size` 参数指定要读取的字节数。如果没有足够的 `size` 字节可供读取，则返回 `null`；但如果流已结束，则会返回内部缓冲区中剩余的所有数据。
 
-如果未指定 `size` 参数，则会返回内部缓冲区中的所有数据。
+如果未指定 `size` 参数，`readable.read()` 返回下一个已缓冲的数据块，或在对象模式下返回下一个对象。如果需要在一次调用中读取整个内部缓冲区，`readable.read(readable.readableLength)` 返回当前缓冲的所有数据。由于无需显式调用 `push()` 也能在内部缓冲数据，某些情况下还需要先调用 `readable.read(0)`，确保能够读到所有已缓冲的数据。
 
 `size` 参数必须小于或等于 1 GiB。
 

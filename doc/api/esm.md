@@ -189,8 +189,7 @@ CommonJS。
 ES 模块作为 URL 解析和缓存。这意味着特殊字符
 必须进行 [百分号编码][]，例如 `#` 编码为 `%23`，`?` 编码为 `%3F`。
 
-支持 `file:`、`node:` 和 `data:` URL 方案。除非使用
-[自定义 HTTPS 加载器][]，否则 Node.js 原生不支持 `'https://example.com/app.js'` 这样的标识符。
+支持 `file:`、`node:` 和 `data:` URL 方案。Node.js 本身不支持 `'https://example.com/app.js'` 这样的标识符。
 
 #### `file:` URL
 
@@ -477,9 +476,6 @@ import.meta.resolve('./dep.js');
 
 * 这可能导致同步文件系统操作，从而
   像 `require.resolve` 一样影响性能。
-* 此功能在自定义加载器中不可用（它会
-  造成死锁）。
-
 **非标准 API**：
 
 使用 `--experimental-import-meta-resolve` 标志时，该函数接受
@@ -686,9 +682,20 @@ import packageConfig from './package.json' with { type: 'json' };
 
 ## 文本模块
 
-> 稳定性：1.0 - 早期开发
+<!-- YAML
+added:
+  - v26.5.0
+  - v24.19.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67778
+    description: Text modules no longer require the `--experimental-import-text`
+                 flag.
+-->
 
-文本模块可在 `--experimental-import-text` 标志后使用。
+> 稳定性：1.2 - 候选版本
+
+可使用 [`--no-experimental-import-text`][] 标志禁用文本模块。
 
 文本文件可以通过 `import` 引用：
 
@@ -718,6 +725,8 @@ changes:
 
 这两种集成都符合
 [WebAssembly 的 ES 模块集成提案][]。
+
+当前环境中 WebAssembly 不可用时，导入 Wasm 模块会抛出 [`ERR_WEBASSEMBLY_NOT_SUPPORTED`](errors.md#err_webassembly_not_supported)。源码阶段导入的行为相同。WebAssembly 不可用时，Node.js 不提供替代实现。
 
 ### Wasm 源阶段导入
 
@@ -1181,7 +1190,7 @@ _defaultConditions_ 是条件环境名称数组，
 
 ### 自定义 ESM 标识符解析算法
 
-[模块自定义钩子][] 提供了一种自定义 ESM 标识符解析算法的机制。一个为 ESM 标识符提供 CommonJS 风格解析的示例是 [commonjs 扩展名解析加载器][]。
+[模块自定义钩子][Module customization hooks]提供自定义 ESM 标识符解析算法的机制，例如为 ESM 标识符提供 CommonJS 风格的解析。
 
 <!-- 注意：merve 链接应与 deps 版本保持同步 -->
 
@@ -1208,6 +1217,7 @@ _defaultConditions_ 是条件环境名称数组，
 [`"type"`]: packages.md#type
 [`--experimental-package-map`]: cli.md#--experimental-package-mappath
 [`--input-type`]: cli.md#--input-typetype
+[`--no-experimental-import-text`]: cli.md#--no-experimental-import-text
 [`data:` URL]: https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Schemes/data
 [`export`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/export
 [`import()`]: #import-expressions
@@ -1224,8 +1234,6 @@ _defaultConditions_ 是条件环境名称数组，
 [`process.dlopen`]: process.md#processdlopenmodule-filename-flags
 [`require(esm)`]: modules.md#loading-ecmascript-modules-using-require
 [`url.fileURLToPath()`]: url.md#urlfileurltopathurl-options
-[commonjs 扩展名解析加载器]: https://github.com/nodejs/loaders-test/tree/main/commonjs-extension-resolution-loader
-[自定义 https 加载器]: module.md#import-from-https
 [import.meta.resolve]: #importmetaresolvespecifier
 [merve]: https://github.com/anonrig/merve/tree/v1.0.0
 [百分号编码]: url.md#percent-encoding-in-urls

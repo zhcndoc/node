@@ -9,7 +9,7 @@
 当前的安全负责人记录在 Node.js 主仓库的 [README.md](https://github.com/nodejs/node#security-release-stewards) 中。
 
 | 公司                     | 人员            | 发布日期       |
-| ------------------------ | --------------- | ------------ |
+| --------------------------- | ---------------- | ------------ |
 | NearForm                | Matteo          | 2021年10月12日  |
 | Datadog                 | Bryan           | 2022年1月10日  |
 | RH 和 IBM              | Joe             | 2022年3月18日  |
@@ -31,6 +31,8 @@
 | NodeSource              | Rafael          | 2026年3月24日  |
 | Platformatic            | Antoine         | 2026年6月18日  |
 | NodeSource              | Rafael          | 2026年7月29日  |
+| NodeSource 和 Platformatic | Rafael / Antoine | 2026年10月21日 |
+| Platformatic | Antoine | 2026年11月11日 |
 | Datadog                 | Bryan           |              |
 | IBM                     | Joe             |              |
 | Platformatic            | Matteo          |              |
@@ -94,10 +96,9 @@
     ```text
     安全发布预告：
 
-    我们将在 Day Month Date, Year 当天或其后不久发布 <add versions> 发行线的新版本，以解决：
-
-    * # 个高严重性问题
-    * # 个中等严重性问题
+    We will release new versions of <add versions> release lines on or shortly
+    after Day Month Date, Year in order to address security vulnerabilities.
+    The highest severity issue fixed in this release is <add max severity>.
 
     https://nodejs.org/en/blog/vulnerability/month-year-security-releases/
     ```
@@ -112,20 +113,14 @@
 
 ## 发布日
 
-* [ ] 1\. **锁定 CI：**
-  * 锁定 CI 以防止公众访问 CI 机器，联系 `@nodejs/jenkins-admins` 的成员。
-
-* [ ] 2\. **发布：**
+* [ ] 1\. **发布：**
   * 确认所有发布提案（test-V8、CITGM 等）的 CI 都是绿色的。
   * 按照 [发布流程](https://github.com/nodejs/node/blob/main/doc/contributing/releases.md) 执行。
 
-* [ ] 3\. **解锁 CI：**
-  * 解锁 CI 以允许公众访问 CI 机器，联系 `@nodejs/jenkins-admins` 的成员。
-
-* [ ] 4\. **发布发布后博客文章：**
+* [ ] 2\. **发布后续博客文章：**
   * 在 `nodejs/nodejs.org` 仓库中发布发布后博客文章。
 
-* [ ] 5\. **通知社区：**
+* [ ] 3\. **通知社区：**
   * 通知社区安全发布已经完成：
     * [ ] Slack：`#nodejs-social`
     * [ ] [docker-node](https://github.com/nodejs/docker-node/issues)

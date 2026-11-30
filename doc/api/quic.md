@@ -206,6 +206,8 @@ for await (const chunks of stream) {
 
 每个流只能获取一个异步迭代器。该流也兼容 `node:stream/iter` 工具，例如 `Stream.bytes()`、`Stream.text()` 和 `Stream.pipeTo()`。
 
+消费流时才会向对端归还流量控制额度。因此，即使无需流的载荷，也应读到结束。可通过 `Stream.dump()` 读取流而不保留数据。
+
 ### 数据报
 
 除了流之外，QUIC 还支持不可靠数据报（[RFC 9221][]），适用于需要低延迟、尽力而为消息传递的用例。
@@ -285,7 +287,7 @@ import { Buffer } from 'node:buffer';
 const enc = new TextEncoder();
 const alpn = 'foo';
 const client = await connect('123.123.123.123:8888', { alpn });
-await client.createUnidirectionalStream({
+client.createUnidirectionalStream({
   body: enc.encode('hello world'),
 });
 ```
@@ -739,16 +741,13 @@ added:
 -->
 
 * `options` {Object}
-  * `code` {bigint|number} 要包含在发送给对等方的 `CONNECTION_CLOSE`
-    帧中的错误码。**默认：** `0`（无错误）。
+  * `code` {bigint|number} 要包含在发送给对端的 `CONNECTION_CLOSE` 帧中的错误码。必须为非负的 62 位无符号变长整数（`0n <= code <= 2n ** 62n - 1n`）。**默认值：** `0`（无错误）。
   * `type` {string} `'transport'` 或 `'application'` 之一。它决定
     `CONNECTION_CLOSE` 帧中使用的错误码命名空间。当为 `'transport'`
     （默认值）时，帧类型为 `0x1c`，该代码将被解释为 QUIC
     传输错误。当为 `'application'` 时，帧类型为 `0x1d`，该代码
     为应用程序特定。**默认：** `'transport'`。
-  * `reason` {string} 可选的人类可读原因字符串，包含在
-    `CONNECTION_CLOSE` 帧中。根据 RFC 9000，这仅用于诊断目的，
-    不应用于机器可读的错误描述。
+  * `reason` {string} 可选的可读原因字符串，包含在 `CONNECTION_CLOSE` 帧中。根据 RFC 9000，这仅用于诊断，不应作为机器可读的错误描述。如果 UTF-8 编码超过 256 字节，则截断至最多 256 字节。
 * 返回：{Promise}
 
 发起会话的优雅关闭。现有流将被允许完成，但不会打开新流。
@@ -819,12 +818,10 @@ added: v23.8.0
 
 * `error` {any}
 * `options` {Object}
-  * `code` {bigint|number} 要包含在发送给对等方的 `CONNECTION_CLOSE`
-    帧中的错误码。**默认：** `0`。
+  * `code` {bigint|number} 要包含在发送给对端的 `CONNECTION_CLOSE` 帧中的错误码。必须为非负的 62 位无符号变长整数（`0n <= code <= 2n ** 62n - 1n`）。**默认值：** `0`。
   * `type` {string} `'transport'` 或 `'application'` 之一。**默认：**
     `'transport'`。
-  * `reason` {string} 可选的人类可读原因字符串，包含在
-    `CONNECTION_CLOSE` 帧中。
+  * `reason` {string} 可选的可读原因字符串，包含在 `CONNECTION_CLOSE` 帧中。根据 RFC 9000，这仅用于诊断，不应作为机器可读的错误描述。如果 UTF-8 编码超过 256 字节，则截断至最多 256 字节。
 
 立即销毁会话。所有流都将被销毁，且
 会话将被关闭。如果提供了 `error` 且已设置
@@ -1102,6 +1099,7 @@ added: v23.8.0
   * `budget` {number} 写入器在 `writeSync()` 返回 `false` 之前可以缓冲的最大字节数。
     当缓冲数据超过此限制时，调用方应等待排空后再写入更多数据。
     **默认值：**`65536`（64 KB）。
+  * `waitUntilAvailable` {boolean} 为 `true` 时，如果流无法立即打开（握手尚未完成或已达到对端的流数量上限），则返回待打开的流，并在条件满足时打开。为 `false` 时会抛出错误，不会创建待打开的流。**默认值：** `true`。
   * `onheaders` {Function} 接收初始响应标头时的回调。
     使用 `(headers)` 调用。
   * `ontrailers` {Function} 接收尾部标头时的回调。
@@ -1110,12 +1108,14 @@ added: v23.8.0
     使用 `(headers)` 调用。
   * `onwanttrailers` {Function} 应发送尾部标头时的回调。
     不带参数调用；在回调中使用 [`stream.sendTrailers()`][]。
-* 返回：{Promise} 一个 {quic.QuicStream}
+* 返回：{quic.QuicStream}
 
 打开一个新的双向流。如果未指定 `body` 选项，流的发送端将保持可写状态，且不会立即发送 FIN。
 仅当会话支持优先级时（例如 HTTP/3），才会使用 `priority` 和 `incremental`
 选项。仅当会话支持标头时（例如 HTTP/3），才会使用
 `headers`、`onheaders`、`ontrailers`、`oninfo` 和 `onwanttrailers` 选项。
+
+流会同步返回。如果无法立即打开，则以待打开状态返回，后续操作会排队等待流打开。请参阅 [`stream.pending`][]。
 
 ### `session.createUnidirectionalStream([options])`
 
@@ -1137,6 +1137,7 @@ added: v23.8.0
   * `budget` {number} 写入器在 `writeSync()` 返回 `false` 之前将缓冲的最大字节数。
     当缓冲数据超过此限制时，调用方应等待排空后再写入更多数据。
     **默认值：**`65536`（64 KB）。
+  * `waitUntilAvailable` {boolean} 为 `true` 时，如果流无法立即打开（握手尚未完成或已达到对端的流数量上限），则返回待打开的流，并在条件满足时打开。为 `false` 时会抛出错误，不会创建待打开的流。**默认值：** `true`。
   * `onheaders` {Function} 接收到初始响应标头时的回调。
     使用 `(headers)` 调用。
   * `ontrailers` {Function} 接收到尾部标头时的回调。
@@ -1144,11 +1145,13 @@ added: v23.8.0
   * `oninfo` {Function} 接收到信息性（1xx）标头时的回调。
     使用 `(headers)` 调用。
   * `onwanttrailers` {Function} 应发送尾部标头时的回调。
-* 返回：{Promise}，其结果为一个 {quic.QuicStream}
+* 返回：{quic.QuicStream}
 
 打开一个新的单向流。如果未指定 `body` 选项，
 流的发送端将保持可写状态，且不会立即发送 FIN。仅当会话支持优先级（例如 HTTP/3）时，
 才会使用 `priority` 和 `incremental` 选项。
+
+与 [`session.createBidirectionalStream()`][] 一样，流会同步返回，并且可能处于待打开状态。
 
 ### `session.path`
 
@@ -1647,8 +1650,19 @@ added: v26.10.0
 
 * 类型：{Promise}
 
-如果流符合流量控制限制，则此 promise 会立即兑现；如果流处于挂起状态，则会在创建后兑现。
-如果挂起的流在创建前因错误而关闭，则此 promise 会拒绝。
+一个 Promise。如果流未超出流量控制限制，则立即兑现，否则在待打开的流打开时兑现。如果待打开的流在打开前因错误关闭，则拒绝。
+
+### `stream.pending`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+* 类型：{boolean}
+
+如果流已在本地创建，但因握手尚未完成或达到对端流数量上限而尚未打开，则为 `true`。只读。
+
+流处于待打开状态时，[`stream.id`][] 为 `null`。流打开后，[`stream.opened`][] 会兑现。待打开的流与其他流的使用方式相同，其正文和标头会排队直到流打开。
 
 ### `stream.closed`
 
@@ -1658,9 +1672,7 @@ added: v23.8.0
 
 * 类型：{Promise}
 
-当流完全关闭时兑现的 promise。流正常关闭时（包括空闲超时）会 resolve。
-当由于 QUIC 错误关闭流时（例如被对端重置、带非零错误码的 CONNECTION_CLOSE），它会以
-`ERR_QUIC_APPLICATION_ERROR` 或 `ERR_QUIC_TRANSPORT_ERROR` 拒绝。
+在流完全关闭时兑现的 Promise。如果流关闭时没有 QUIC 错误（包括空闲超时，以及应用错误码表示无错误的 `RESET_STREAM`），则兑现。因 QUIC 错误关闭时，以 `ERR_QUIC_APPLICATION_ERROR` 或 `ERR_QUIC_TRANSPORT_ERROR` 拒绝。
 
 ### `stream.destroy([error[, options]])`
 
@@ -1676,8 +1688,7 @@ changes:
 
 * `error` {any}
 * `options` {Object}
-  * `code` {bigint|number} 要包含在发送给对端的 `RESET_STREAM` 和 `STOP_SENDING` 帧中的应用错误码。
-    数字会被强制转换为 `BigInt`。如果省略，则线上错误码从 `error` 派生（见下文）。
+  * `code` {bigint|number} 要包含在发往对端的 `RESET_STREAM` 和 `STOP_SENDING` 帧中的应用错误码。必须为非负的 62 位无符号变长整数（`0n <= code <= 2n ** 62n - 1n`）。数值会强制转换为 `BigInt`。省略时，从 `error` 派生线上传输的错误码（见下文）。
   * `reason` {string} 可选的人类可读原因字符串。为了与 [`session.close()`][] 和
     [`session.destroy()`][] 保持对称而接受，但**不会在网络上传输**——`RESET_STREAM`
     和 `STOP_SENDING` 都不携带 reason 字段。用于应用日志记录以及 [`stream.onerror`][]
@@ -1685,6 +1696,8 @@ changes:
 
 立即并粗暴地销毁流。如果提供了 `error` 且设置了 [`stream.onerror`][]，则在销毁前会调用
 `onerror` 回调。`stream.closed` promise 会以该错误拒绝。
+
+流销毁后仍可读取已缓冲的入站数据，即使尚未开始迭代。如果可读端未收到 FIN 就已结束，迭代器会先产出这些数据，再按 [`sessionOptions.truncatedReads`][] 的设置报告截断或错误。
 
 当流带着 `error`（或带显式的 `options.code`）被销毁时，QUIC 栈会向对端通知中止：
 
@@ -1741,8 +1754,7 @@ QuicStream 可以通过多种方式中止，每种方式都会产生不同的
 added: v23.8.0
 -->
 
-* `code` {number|bigint} 要发送给对端的应用程序错误代码。
-  **默认值：** `0n`。
+* `code` {number|bigint} 要发送给对端的应用错误码。必须为非负的 62 位无符号变长整数（`0n <= code <= 2n ** 62n - 1n`）。**默认值：** `0n`。
 
 告知对端此端将不再在此流上发送任何数据，并发送一个携带 `code` 的 `RESET_STREAM` 帧。可读端保持打开状态，因此对端已经发送的数据仍可供读取。
 
@@ -1756,8 +1768,7 @@ added: v23.8.0
 added: v23.8.0
 -->
 
-* `code` {number|bigint} 要发送给对端的应用程序错误代码。
-  **默认值：** `0n`。
+* `code` {number|bigint} 要发送给对端的应用错误码。必须为非负的 62 位无符号变长整数（`0n <= code <= 2n ** 62n - 1n`）。**默认值：** `0n`。
 
 请求对端停止在此流上发送数据，并发送一个携带 `code` 的 `STOP_SENDING`
 帧。可写端保持打开状态，因此此端仍可发送数据。
@@ -1785,9 +1796,9 @@ added:
 添加于: v23.8.0
 -->
 
-* 类型：{string|null} 取 `'bidi'`、`'uni'` 或 `null` 之一。
+* 类型：{string} `'bidi'` 或 `'uni'`。
 
-流的方向性；如果流已被销毁或仍处于挂起状态，则为 `null`。只读。
+流的方向。只读。
 
 ### `stream.budget`
 
@@ -1813,7 +1824,7 @@ added: v23.8.0
 
 * 类型：{bigint|null}
 
-流 ID；如果流已被销毁或仍处于 pending 状态，则为 `null`。只读。
+流 ID，流待打开时为 `null`。只读。
 
 ### `stream.onerror`
 
@@ -2786,7 +2797,9 @@ added: v23.8.0
 
 * 类型：{bigint|number}
 
-指定最大 UDP 数据包负载大小。
+* **默认值：** `1200`
+
+指定 UDP 数据包载荷的最大大小。有效范围为 `1200` 到 `65527`。
 
 #### `sessionOptions.maxStreamWindow`
 
@@ -2936,7 +2949,7 @@ added:
 
 * `'error'` - 默认值。预期对等方始终会发送 FIN，以明确结束其数据，因此任何截断都是错误。迭代器会先返回已到达的数据，然后抛出错误，因此不完整的流绝不会被误认为完整。未完成的流会抛出携带对等方错误代码的 `ERR_QUIC_STREAM_RESET`、连接错误，或其他情况下的 `ERR_QUIC_STREAM_ABORTED`。
 
-* `'ignore'` - 忽略截断本身：只报告流错误或连接错误，任何正常的中止、取消或类似情况都会直接结束流。非零的对等方重置、非零的本地 stop-sending 或连接错误仍会导致失败，但没有错误的截断（空闲超时、正常关闭或普通的 `stopSending()`）会以已接收的数据正常结束读取。这与 `stream.closed` 一致，该属性仅在发生错误时拒绝。
+* `'ignore'` - 忽略截断本身，只报告流或连接错误。正常中止、取消或类似操作只会结束流。如果对端重置或本地停止发送时携带表示错误的应用错误码，或者连接发生错误，读取仍会失败。如果截断时没有任何错误，例如空闲超时、正常关闭或普通的 `stopSending()`，读取会正常结束并交付已收到的数据。这与仅在出错时拒绝的 `stream.closed` 行为一致。
 
 #### `sessionOptions.verifyPeer`（仅限客户端）
 
@@ -3459,7 +3472,7 @@ added: v23.8.0
 -->
 
 * `this` {quic.QuicStream}
-* `error` {any}
+* `error` {Error}
 
 ### 回调：`OnHeadersCallback`
 
@@ -3561,7 +3574,7 @@ const session = await connect('example.com:443', {
 });
 await session.opened;
 
-const stream = await session.createBidirectionalStream({
+const stream = session.createBidirectionalStream({
   headers: {
     ':method': 'GET',
     ':path': '/',
@@ -4144,7 +4157,7 @@ added:
 
 * `stream` {quic.QuicStream}
 * `session` {quic.QuicSession}
-* `error` {any} 与重置相关的 QUIC 错误。
+* `error` {Error} 与此次重置关联的 QUIC 错误。
 
 当流从对端接收到 RESET\_STREAM 帧时发布，表示对端已中止其发送方向。这是诊断应用程序级问题（例如已取消的请求）的关键信号。
 
@@ -4244,11 +4257,15 @@ added:
 [`sessionOptions.sessionTicket`]: #sessionoptionssessionticket
 [`sessionOptions.sni`]: #sessionoptionssni-server-only
 [`sessionOptions.token`]: #sessionoptionstoken-client-only
+[`sessionOptions.truncatedReads`]: #sessionoptionstruncatedreads
 [`stream.destroy()`]: #streamdestroyerror-options
 [`stream.headers`]: #streamheaders
+[`stream.id`]: #streamid
 [`stream.onerror`]: #streamonerror
 [`stream.onwanttrailers`]: #streamonwanttrailers
+[`stream.opened`]: #streamopened
 [`stream.pendingTrailers`]: #streampendingtrailers
+[`stream.pending`]: #streampending
 [`stream.priority`]: #streampriority
 [`stream.resetStream()`]: #streamresetstreamcode
 [`stream.sendHeaders()`]: #streamsendheadersheaders-options
@@ -4263,3 +4280,4 @@ added:
 [minimal HTTP/3 server]: #minimal-http3-server
 [qlog]: https://datatracker.ietf.org/doc/draft-ietf-quic-qlog-main-schema/
 [qvis]: https://qvis.quictools.info/
+[NSS Key Log Format]: https://udn.realityripple.com/docs/Mozilla/Projects/NSS/Key_Log_Format

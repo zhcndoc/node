@@ -223,6 +223,8 @@ changes:
 * `address` {string}
 * `callback` {Function} 无参数。绑定完成时调用。
 
+* 返回：{dgram.Socket} 套接字本身。
+
 对于 UDP 套接字，使 `dgram.Socket` 在指定的 `port` 和可选的 `address` 上监听数据报消息。
 如果未指定 `port` 或为 `0`，操作系统将尝试绑定到随机端口。
 如果未指定 `address`，操作系统将尝试监听所有地址。
@@ -294,6 +296,8 @@ added: v0.11.14
   * `fd` {integer}
 * `callback` {Function}
 
+* 返回：{dgram.Socket} 套接字本身。
+
 对于 UDP 套接字，使 `dgram.Socket` 在作为第一个参数传入的 `options` 对象的属性中指定的 `port` 和可选 `address` 上监听数据报消息。
 如果未指定 `port` 或为 `0`，操作系统将尝试绑定到随机端口。
 如果未指定 `address`，操作系统将尝试监听所有地址。
@@ -364,6 +368,8 @@ added: v0.1.99
 -->
 
 * `callback` {Function} 当套接字已关闭时调用。
+
+* 返回：{dgram.Socket} 套接字本身。
 
 关闭底层套接字并停止监听其上的数据。
 如果提供了回调，它将被添加为 [`'close'`][] 事件的监听器。

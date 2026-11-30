@@ -240,7 +240,7 @@ added: v16.11.0
   * `emitClose` {boolean} **默认值：** `true`
   * `start` {integer}
   * `end` {integer} **默认值：** `Infinity`
-  * `highWaterMark` {integer} **默认值：** `64 * 1024`
+  * `highWaterMark` {integer} **默认值：** `64 * 1024`，或由 [`stream.setDefaultHighWaterMark()`][] 设置的值
   * `signal` {AbortSignal|undefined} **默认值：** `undefined`
 * 返回：{fs.ReadStream}
 
@@ -352,7 +352,7 @@ added:
 
 使用 [`node:stream/iter`][] pull 模型将文件内容作为异步迭代器返回。读取以 `chunkSize` 字节块（默认 128 KB）执行。如果提供了转换，它们将通过 [`stream/iter pull()`][] 应用。
 
-当迭代器被消费时，文件句柄会被锁定；当迭代完成、发生错误或消费者中断时，句柄会解锁。
+从首次读取可迭代对象开始，文件句柄会上锁，并在迭代完成、发生错误或使用方中止迭代时解锁。从未读取的可迭代对象不会锁定文件句柄。
 
 此函数仅在启用 `--experimental-stream-iter` 标志时可用。
 
@@ -377,7 +377,7 @@ added:
 
 [`filehandle.pull()`][] 的同步对应物。返回一个同步迭代器，使用主线程上的同步 I/O 读取文件。读取以 `chunkSize` 字节块（默认 128 KB）执行。
 
-当迭代器被消费时，文件句柄会被锁定。与异步 `pull()` 不同，此方法不支持 `AbortSignal`，因为所有操作都是同步的。
+与 [`filehandle.pull()`][] 一样，从首次读取可迭代对象开始到迭代结束，文件句柄会保持锁定。此方法的操作均为同步操作，因此不支持异步 `pull()` 支持的 `AbortSignal`。
 
 此函数仅在启用 `--experimental-stream-iter` 标志时可用。
 
@@ -635,7 +635,7 @@ added: v18.11.0
   * `emitClose` {boolean} **默认值：** `true`
   * `start` {integer}
   * `end` {integer} **默认值：** `Infinity`
-  * `highWaterMark` {integer} **默认值：** `64 * 1024`
+  * `highWaterMark` {integer} **默认值：** `64 * 1024`，或由 [`stream.setDefaultHighWaterMark()`][] 设置的值
 * 返回：{readline.InterfaceConstructor}
 
 便捷方法，用于创建 `readline` 接口并从文件创建流。有关选项，请参阅 [`filehandle.createReadStream()`][]。
@@ -915,6 +915,8 @@ added:
 
 * `await using w = fh.writer()` — 如果写入器仍处于打开状态（未调用 `end()`），则 `asyncDispose` 会调用 `fail()`。如果 `end()` 正在等待完成，则会等待它完成。
 * `using w = fh.writer()` — 无条件调用 `fail()`。
+
+启动异步写入（`write()` 和 `writev()`）时即使不等待上一次写入，操作仍会按调用顺序逐个执行，因此不会在文件中重叠。如果写入器在某个排队操作开始前失败，或其 `signal` 已中止，则不执行该操作。
 
 `writeSync()` 和 `writevSync()` 方法启用 [`stream/iter pipeTo()`][] 使用的 try-sync 快速路径。当读取器的块大小与写入器的 `chunkSize` 相同时，`pipeTo()` 管道中的所有写入都会同步完成，不产生 Promise 开销。
 
@@ -1342,7 +1344,7 @@ makeDirectory().catch(console.error);
 <!-- YAML
 added: v10.0.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64397
     description: 如果 `prefix` 是 `Buffer`，则 `encoding` 选项现在默认为 `'buffer'`。
   - version:
@@ -1386,7 +1388,7 @@ try {
 <!-- YAML
 added: v24.4.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64397
     description: 如果 `prefix` 是 `Buffer`，则 `encoding` 选项现在默认为 `'buffer'`。
 -->
@@ -1409,6 +1411,46 @@ changes:
 详细信息，请参阅 [`mkdtempDisposable()`][] 的文档。
 
 可选的 `encoding` 参数可以是指定编码的字符串，也可以是具有 `encoding` 属性的对象，用于指定要使用的字符编码。
+
+### `fsPromises.mkstemp(prefix[, options])`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+> 稳定性：1 - 实验性
+
+* `prefix` {string|Buffer|URL}
+* `options` {string|Object}
+  * `encoding` {string} **默认值：** `'utf8'`（如果 `prefix` 为 `Buffer`，则为 `'buffer'`）
+* 返回：{Promise} 兑现时返回一个 {Object}：
+  * `path` {string|Buffer} 所创建文件的路径。
+  * `handle` {FileHandle} 所创建的文件，以读写模式打开。
+
+创建并打开一个唯一的临时文件。文件名由提供的 `prefix` 后接六个随机字符生成。由于各平台行为不一致，请避免让 `prefix` 以 `X` 字符结尾。某些平台，尤其是 BSD，可能会返回六个以上的随机字符，并将 `prefix` 末尾的 `X` 替换为随机字符。
+
+文件在单次操作中创建并打开，因此其他进程无法在两者之间创建同名文件。在 POSIX 系统上，只有文件所有者可以读写该文件。
+
+可选的 `options` 参数可以是指定编码的字符串，或包含 `encoding` 属性的对象，用于指定返回的 `path` 所使用的字符编码。
+
+```mjs
+import { mkstemp } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+const { path, handle } = await mkstemp(join(tmpdir(), 'foo-'));
+try {
+  await handle.writeFile('some data');
+  console.log(path);
+  // Prints: /tmp/foo-itXde2 or C:\Users\...\AppData\Local\Temp\foo-itXde2
+} finally {
+  await handle.close();
+}
+```
+
+文件不会自动移除。调用方负责关闭 {FileHandle}，并在不再需要该文件时将其移除。
+
+与 [`fsPromises.mkdtemp()`][] 一样，随机字符直接追加到 `prefix`。如需在某个目录_里面_创建文件，`prefix` 必须以平台特定的路径分隔符（`require('node:path').sep`）结尾，或者包含文件名的开头。
 
 ### `open()`
 
@@ -2552,7 +2594,7 @@ changes:
   * `emitClose` {boolean} **默认：** `true`
   * `start` {integer}
   * `end` {integer} **默认：** `Infinity`
-  * `highWaterMark` {integer} **默认：** `64 * 1024`
+  * `highWaterMark` {integer} **默认值：** `64 * 1024`，或由 [`stream.setDefaultHighWaterMark()`][] 设置的值
   * `fs` {Object|null} **默认：** `null`
   * `signal` {AbortSignal|null} **默认：** `null`
   * `windowsHandle` {bigint} 要读取的原始 Win32 `HANDLE` 值，用它代替
@@ -3333,7 +3375,7 @@ mkdir('/', { recursive: true }, (err) => {
 <!-- YAML
 added: v5.10.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64397
     description: 如果 `prefix` 是 `Buffer`，`encoding` 选项现在默认为 `'buffer'`。
   - version:
@@ -3426,6 +3468,53 @@ mkdtemp(`${tmpDir}${sep}`, (err, directory) => {
   // /tmp 目录内。
 });
 ```
+
+### `fs.mkstemp(prefix[, options], callback)`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+> 稳定性：1 - 实验性
+
+* `prefix` {string|Buffer|URL}
+* `options` {string|Object}
+  * `encoding` {string} **默认值：** `'utf8'`（如果 `prefix` 为 `Buffer`，则为 `'buffer'`）
+* `callback` {Function}
+  * `err` {Error}
+  * `file` {Object}
+    * `path` {string|Buffer} 所创建文件的路径。
+    * `fd` {integer} 所创建文件的文件描述符，以读写模式打开。
+
+创建并打开一个唯一的临时文件。
+
+生成六个随机字符并追加到必填的 `prefix`，用于创建唯一的临时文件。由于各平台行为不一致，请避免让 `prefix` 以 `X` 字符结尾。某些平台，尤其是 BSD，可能会返回六个以上的随机字符，并将 `prefix` 末尾的 `X` 替换为随机字符。
+
+文件在单次操作中创建并打开，因此其他进程无法在两者之间创建同名文件。在 POSIX 系统上，只有文件所有者可以读写该文件。
+
+可选的 `options` 参数可以是指定编码的字符串，或包含 `encoding` 属性的对象，用于指定传给回调的 `path` 所使用的字符编码。
+
+```mjs
+import { mkstemp, write, close } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+mkstemp(join(tmpdir(), 'foo-'), (err, file) => {
+  if (err) throw err;
+  console.log(file.path);
+  // Prints: /tmp/foo-itXde2 or C:\Users\...\AppData\Local\Temp\foo-itXde2
+  write(file.fd, 'some data', (err) => {
+    if (err) throw err;
+    close(file.fd, (err) => {
+      if (err) throw err;
+    });
+  });
+});
+```
+
+文件不会自动移除。调用方负责关闭文件描述符，并在不再需要该文件时将其移除。
+
+与 [`fs.mkdtemp()`][] 一样，随机字符直接追加到 `prefix`。如需在某个目录_里面_创建文件，`prefix` 必须以平台特定的路径分隔符（`require('node:path').sep`）结尾，或者包含文件名的开头。
 
 ### `fs.open(path[, flags[, mode]], callback)`
 
@@ -5157,6 +5246,10 @@ changes:
 <!-- YAML
 added: v0.1.21
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67494
+    description: Passing an invalid argument type now throws an
+                 `ERR_INVALID_ARG_TYPE` error instead of returning `false`.
   - version: v7.6.0
     pr-url: https://github.com/nodejs/node/pull/10739
     description: "`path` 参数可以是一个使用 `file:` 协议的 WHATWG `URL` 对象。"
@@ -5165,7 +5258,7 @@ changes:
 * `path` {string|Buffer|URL}
 * 返回：{boolean}
 
-如果路径存在则返回 `true`，否则返回 `false`。
+如果路径存在，则返回 `true`，否则返回 `false`。如果 `path` 不是字符串、{Buffer} 或 {URL}，则抛出 `ERR_INVALID_ARG_TYPE` 错误。
 
 详细信息，请参阅此 API 异步版本的文档：[`fs.exists()`][]。
 
@@ -5459,7 +5552,7 @@ changes:
 <!-- YAML
 added: v5.10.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64397
     description: 如果 `prefix` 是 `Buffer`，则 `encoding` 选项现在默认值为 `'buffer'`。
   - version:
@@ -5490,7 +5583,7 @@ changes:
 <!-- YAML
 added: v24.4.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64397
     description: 如果 `prefix` 是 `Buffer`，则 `encoding` 选项现在默认值为 `'buffer'`。
 -->
@@ -5512,6 +5605,27 @@ changes:
 此 API 没有基于回调的版本，因为它设计用于 [`using`][] 语法。
 
 可选的 `options` 参数可以是指定编码的字符串，或者是具有 `encoding` 属性以指定要使用的字符编码的对象。
+
+### `fs.mkstempSync(prefix[, options])`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+> 稳定性：1 - 实验性
+
+* `prefix` {string|Buffer|URL}
+* `options` {string|Object}
+  * `encoding` {string} **默认值：** `'utf8'`（如果 `prefix` 为 `Buffer`，则为 `'buffer'`）
+* 返回：{Object}
+  * `path` {string|Buffer} 所创建文件的路径。
+  * `fd` {integer} 所创建文件的文件描述符，以读写模式打开。
+
+同步创建并打开一个唯一的临时文件。
+
+详情请参阅此 API 的异步版本 [`fs.mkstemp()`][] 的文档。
+
+可选的 `options` 参数可以是指定编码的字符串，或包含 `encoding` 属性的对象，用于指定返回的 `path` 所使用的字符编码。
 
 ### `fs.openAsBlobSync(path[, options])`
 
@@ -6635,6 +6749,9 @@ added:
 <!-- YAML
 added: v0.1.21
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67716
+    description: Added `Stats.isStats` static method.
   - version: v26.2.0
     pr-url: https://github.com/nodejs/node/pull/60789
     description: 添加 `Temporal.Instant` 支持。
@@ -6723,6 +6840,45 @@ BigIntStats {
   ctimeInstant: 2011-10-10T23:24:11Z,
   birthtimeInstant: 2011-10-10T23:24:11Z
 }
+```
+
+<a id="static-method-statsisstatsvalue"></a>
+
+### 静态方法：`Stats.isStats(value)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `value` {any}
+* 返回：{boolean}
+
+如果 `value` 是 `fs.Stats` 对象，则返回 `true`，包括将 `bigint` 选项设为 `true` 时返回的对象。否则返回 `false`。
+
+优先使用此方法，而不使用 `value instanceof fs.Stats`。
+
+```mjs
+import { statSync, Stats } from 'node:fs';
+
+const stats = statSync('/etc/hosts');
+const statsBigInt = statSync('/etc/hosts', { bigint: true });
+
+Stats.isStats(stats); // true
+Stats.isStats(statsBigInt); // true
+stats instanceof Stats; // true
+statsBigInt instanceof Stats; // false
+```
+
+```cjs
+const { statSync, Stats } = require('node:fs');
+
+const stats = statSync('/etc/hosts');
+const statsBigInt = statSync('/etc/hosts', { bigint: true });
+
+Stats.isStats(stats); // true
+Stats.isStats(statsBigInt); // true
+stats instanceof Stats; // true
+statsBigInt instanceof Stats; // false
 ```
 
 #### `stats.isBlockDevice()`
@@ -7338,11 +7494,13 @@ added: v24.6.0
 * `callback` {Function}
   * `err` {Error|null} 如果刷新失败则为错误，否则为 `null`。
 
-如果写入未进行中，则将当前缓冲区写入文件。如果 `minLength` 为零或已经在写入，则不执行任何操作。
+将当前缓冲区写入文件。回调在待处理的写入完成后调用，且除非启用了 `fsync` 选项，否则会在通过 `fs.fsync()` 同步数据后调用。如果文件描述符不支持同步（例如管道或 TTY），则忽略相应的 `fsync` 错误。
 
 #### `utf8Stream.flushSync()`
 
 同步刷新缓冲数据。这是一个昂贵的操作。
+
+如果调用 `flushSync()` 时有异步写入正在进行，则只写入在该操作之后排队的数据。这些数据可能比进行中的写入更早到达文件。
 
 #### `utf8Stream.fsync`
 
@@ -8307,6 +8465,7 @@ fs.open('<directory>', 'a+', (err, fd) => {
 [`fs.lutimes()`]: #fslutimespath-atime-mtime-callback
 [`fs.mkdir()`]: #fsmkdirpath-options-callback
 [`fs.mkdtemp()`]: #fsmkdtempprefix-options-callback
+[`fs.mkstemp()`]: #fsmkstempprefix-options-callback
 [`fs.open()`]: #fsopenpath-flags-mode-callback
 [`fs.openAsBlob()`]: #fsopenasblobpath-options
 [`fs.opendir()`]: #fsopendirpath-options-callback
@@ -8346,6 +8505,7 @@ fs.open('<directory>', 'a+', (err, fd) => {
 [`path.matchesGlob()`]: path.md#pathmatchesglobpath-pattern
 [`statfs.bsize`]: #statfsbsize
 [`stream.getDefaultHighWaterMark()`]: stream.md#streamgetdefaulthighwatermarkobjectmode
+[`stream.setDefaultHighWaterMark()`]: stream.md#streamsetdefaulthighwatermarkobjectmode-value
 [`stream/iter pipeTo()`]: stream_iter.md#pipetosource-transforms-writer-options
 [`stream/iter pull()`]: stream_iter.md#pullsource-transforms-options
 [`stream/iter pullSync()`]: stream_iter.md#pullsyncsource-transforms

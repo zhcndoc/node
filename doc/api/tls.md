@@ -126,7 +126,7 @@ OpenSSL 中的 TLS-PSK 实现近年来出现了许多安全缺陷，主要是因
 PSK 密码套件默认禁用，因此使用 TLS-PSK 需要显式指定带有 `ciphers` 选项的密码套件。可用密码套件列表可以通过 `openssl ciphers -v 'PSK'` 检索。所有 TLS 1.3 密码套件都符合 PSK 资格，可以通过 `openssl ciphers -v -s -tls1_3 -psk` 检索。
 在客户端连接上，应该传递自定义 `checkServerIdentity`，因为默认的那个在没有证书的情况下会失败。
 
-根据 [RFC 4279][]，必须支持长度高达 128 字节的 PSK 身份和长度高达 64 字节的 PSK。截至 OpenSSL 1.1.0，最大身份大小为 128 字节，最大 PSK 长度为 256 字节。
+根据 [RFC 4279][]，必须支持长达 128 字节的 PSK 身份和长达 64 字节的 PSK。在 OpenSSL 中，身份的长度上限为 128 字节，PSK 的长度上限为 256 字节。
 
 由于底层 OpenSSL API 的限制，当前实现不支持异步 PSK 回调。
 
@@ -158,9 +158,11 @@ TLS 协议允许客户端重新协商 TLS 会话的某些方面。不幸的是�
 * `tls.CLIENT_RENEG_LIMIT` {number} 指定重新协商请求的数量。**默认：** `3`。
 * `tls.CLIENT_RENEG_WINDOW` {number} 指定重新协商时间窗口（秒）。**默认：** `600`（10 分钟）。
 
-除非完全理解含义和风险，否则不应修改默认重新协商限制。
+只有充分了解其影响和风险后，才应修改默认的重新协商限制。读取或写入这两个属性中的任意一个都会发出弃用警告（参见 [DEP0213][]）。
 
 TLSv1.3 不支持重新协商。
+
+重新协商已弃用（参见 [DEP0213][]），且服务器和客户端均默认禁用。可以将 [`tls.createServer()`][] 和 [`tls.connect()`][] 的 `allowRenegotiation` 选项设为 `true` 来启用。
 
 ### 会话恢复
 
@@ -658,6 +660,12 @@ added: v0.11.4
 <!-- YAML
 added: v0.11.4
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67618
+    description: The `allowRenegotiation` option now defaults to `false`.
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67532
+    description: The `allowRenegotiation` option is now supported.
   - version: v12.2.0
     pr-url: https://github.com/nodejs/node/pull/27497
     description: "现在支持 `enableTrace` 选项。"
@@ -677,6 +685,7 @@ changes:
   * `ALPNProtocols`：参见 [`tls.createServer()`][]
   * `SNICallback`：参见 [`tls.createServer()`][]
   * `ALPNCallback`：参见 [`tls.createServer()`][]
+  * `allowRenegotiation`：请参阅 [`tls.createServer()`][]
   * `session` {Buffer} 包含 TLS 会话的 `Buffer` 实例。
   * `requestOCSP` {boolean} 如果为 `true`，指定 OCSP 状态请求扩展将添加到客户端 hello 中，并且在建立安全通信之前将在 socket 上发出 `'OCSPResponse'` 事件
   * `secureContext`：使用 [`tls.createSecureContext()`][] 创建的 TLS 上下文对象。如果_未_提供 `secureContext`，则将把整个 `options` 对象传递给 `tls.createSecureContext()` 来创建一个。
@@ -803,7 +812,9 @@ added: v0.11.4
 <!-- YAML
 added: v0.11.4
 changes:
-  - version: v26.8.0
+  - version:
+    - v26.8.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/64677
     description: 在 TLS 1.3 上，客户端未提供证书的恢复会话不再报告为已授权。
 -->
@@ -818,9 +829,14 @@ changes:
 
 <!-- YAML
 added: v8.4.0
+deprecated: v27.0.0-alpha.0.2.0
 -->
 
+> 稳定性：0 - 已弃用。请参阅 [DEP0213][]。
+
 禁用此 `TLSSocket` 实例的 TLS 重新协商。一旦调用，尝试重新协商将触发 `TLSSocket` 上的 `'error'` 事件。
+
+默认禁用重新协商，此时会拒绝对端的重新协商尝试且不会报错。此方法仅对使用 `allowRenegotiation: true` 创建的连接有效。
 
 ### `tlsSocket.enableTrace()`
 
@@ -922,7 +938,7 @@ changes:
 }
 ```
 
-参见 [SSL\_CIPHER\_get\_name](https://www.openssl.org/docs/man1.1.1/man3/SSL_CIPHER_get_name.html) 获取更多信息。
+详情请参阅 [SSL\_CIPHER\_get\_name](https://www.openssl.org/docs/man3.0/man3/SSL_CIPHER_get_name.html)。
 
 ### `tlsSocket.getEphemeralKeyInfo()`
 
@@ -1113,7 +1129,7 @@ added: v12.11.0
 
 * 返回：{Array} 服务器和客户端之间共享的签名算法列表，按偏好递减顺序排列。
 
-参见 [SSL\_get\_shared\_sigalgs](https://www.openssl.org/docs/man1.1.1/man3/SSL_get_shared_sigalgs.html) 获取更多信息。
+详情请参阅 [SSL\_get\_shared\_sigalgs](https://www.openssl.org/docs/man3.0/man3/SSL_get_shared_sigalgs.html)。
 
 ### `tlsSocket.getTLSTicket()`
 
@@ -1205,11 +1221,20 @@ added: v0.11.4
 
 <!-- YAML
 added: v0.11.8
+deprecated: v27.0.0-alpha.0.2.0
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67618
+    description: Runtime deprecation. This method now fails unless the
+                 connection was created with the `allowRenegotiation` option.
   - version: v18.0.0
     pr-url: https://github.com/nodejs/node/pull/41678
-    description: "向 `callback` 参数传递无效的回调现在抛出 `ERR_INVALID_ARG_TYPE` 而不是`ERR_INVALID_CALLBACK`。"
+    description: Passing an invalid callback to the `callback` argument
+                 now throws `ERR_INVALID_ARG_TYPE` instead of
+                 `ERR_INVALID_CALLBACK`.
 -->
+
+> 稳定性：0 - 已弃用。请参阅 [DEP0213][]。
 
 * `options` {Object}
   * `rejectUnauthorized` {boolean} 如果不为 `false`，则根据提供的 CA 列表验证服务器证书。如果验证失败则发出 `'error'` 事件；`err.code` 包含 OpenSSL 错误代码。**默认值：** `true`。
@@ -1226,6 +1251,8 @@ changes:
 当作为服务器运行时，socket 将在 `handshakeTimeout` 超时后被销毁并报错。
 
 对于 TLSv1.3，无法启动重新协商，协议不支持。
+
+除非连接使用 `allowRenegotiation: true` 创建，否则此方法返回 `false`，并以 [`ERR_TLS_RENEGOTIATION_DISABLED`][] 错误调用 `callback`。
 
 ### `tlsSocket.servername`
 
@@ -1264,6 +1291,20 @@ added: v0.11.11
 
 较小的分片大小减少客户端上的缓冲延迟：较大的分片由 TLS 层缓冲，直到收到整个分片并验证其完整性；较大的分片可以跨越多个往返，并且由于数据包丢失或重新排序，它们的处理可能会延迟。然而，较小的分片增加额外的 TLS 帧字节和 CPU 开销，这可能会降低整体服务器吞吐量。
 
+### `tlsSocket.socket`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+* 类型：{net.Socket|stream.Duplex|null}
+
+此套接字用于读写 TLS 数据的底层套接字或流。它是传给 [`new tls.TLSSocket()`][] 或 [`tls.connect()`][] 的 `socket`，或 [`tls.Server`][] 通过其 `'connection'` 事件提供的连接。
+
+只有由 [`tls.connect()`][] 使用 `port` 或 `path` 创建并自行管理连接的客户端套接字，此属性才为 `null`。此时可以从当前 TLS 套接字直接获取 `remoteAddress` 等连接详情。服务器套接字始终有底层套接字。
+
+套接字销毁后此属性仍可用，例如可从 [`'tlsClientError'`][] 的监听器识别底层连接。
+
 ## 证书验证回调
 
 <!-- YAML
@@ -1299,6 +1340,12 @@ changes:
 <!-- YAML
 added: v0.11.3
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67618
+    description: The `allowRenegotiation` option now defaults to `false`.
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67532
+    description: The `allowRenegotiation` option is now supported.
   - version:
       - v15.1.0
       - v14.18.0
@@ -1361,6 +1408,8 @@ changes:
   * `session` {Buffer} `Buffer` 实例，包含 TLS 会话。
   * `requestOCSP` {boolean} 如果为 `true`，指定 OCSP 状态请求扩展将添加到客户端问候中，并且在建立安全通信之前将在套接字上发出 `'OCSPResponse'` 事件。
   * `minDHSize` {number} 接受 TLS 连接的 DH 参数的最小大小（位）。当服务器提供的 DH 参数大小小于 `minDHSize` 时，TLS 连接将被销毁并抛出错误。**默认：** `1024`。
+  * `allowRenegotiation` {boolean} 为 `true` 时，客户端会接受服务器请求的重新协商。重新协商已弃用（参见 [DEP0213][]）。
+    **默认值：** `false`。
   * `highWaterMark` {number} 与可读流 `highWaterMark` 参数一致。**默认：** `16 * 1024`。
   * `timeout`：{number} 如果设置且内部创建了套接字，将在套接字创建后但在开始连接之前调用 [`socket.setTimeout(timeout)`][]。
   * `secureContext`：使用 [`tls.createSecureContext()`][] 创建的 TLS 上下文对象。如果_未_提供 `secureContext`，将通过将整个 `options` 对象传递给 `tls.createSecureContext()` 来创建一个。
@@ -1493,9 +1542,11 @@ added: v0.11.3
 <!-- YAML
 added: v0.11.13
 changes:
-  - version: REPLACEME
-    pr-url: https://github.com/nodejs/node/pull/63966
-    description: "`clientCertEngine`、`privateKeyEngine` 和 `privateKeyIdentifier` 选项在运行时已弃用。"
+  - version: v27.0.0-alpha.0.0.0
+    pr-url: https://github.com/nodejs/node/pull/64777
+    description: Using the `clientCertEngine`, `privateKeyEngine`, or
+                 `privateKeyIdentifier` option now throws
+                 `ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED`.
   - version:
      - v26.4.0
      - v24.19.0
@@ -1560,19 +1611,15 @@ changes:
   * `cert` {string|string\[]|Buffer|Buffer\[]} PEM 格式的证书链。每个私钥应提供一条证书链。每条证书链应由为所提供私有 `key` 准备的 PEM 格式证书开始，随后按顺序跟随 PEM 格式的中间证书（如果有），且不包括根 CA（根 CA 必须对对等方预先已知，见 `ca`）。当提供多条证书链时，它们不必与 `key` 中私钥的顺序一致。如果未提供中间证书，对等方将无法验证证书，握手将失败。
   * `certificateCompression` {string\[]} 按优先顺序排列的受支持证书压缩算法名称数组。支持的值为 `'zlib'`、`'brotli'` 和 `'zstd'`。设置后，将启用 TLS 证书压缩（[RFC 8879][]），在 TLS 握手期间压缩证书，减小握手大小。仅在 TLSv1.3 中有效。
     **默认值：** `[]`（禁用）。
-  * `sigalgs` {string} 以冒号分隔的受支持签名算法列表。该列表可以包含摘要算法（`SHA256`、`MD5` 等）、公钥算法（`RSA-PSS`、`ECDSA` 等）、二者组合（例如 `'RSA+SHA384'`）或 TLS v1.3 方案名称（例如 `rsa_pss_pss_sha512`）。
-    详情参见 [OpenSSL 手册页](https://www.openssl.org/docs/man1.1.1/man3/SSL_CTX_set1_sigalgs_list.html)。
+  * `sigalgs` {string} 用冒号分隔的受支持签名算法列表。列表可包括摘要算法（`SHA256`、`MD5` 等）、公钥算法（`RSA-PSS`、`ECDSA` 等）、两者的组合（例如 'RSA+SHA384'），或 TLS v1.3 方案名称（例如 `rsa_pss_pss_sha512`）。
+    更多信息请参阅 [OpenSSL 手册页](https://www.openssl.org/docs/man3.0/man3/SSL_CTX_set1_sigalgs_list.html)。
   * `ciphers` {string} 密码套件规范，用于替换默认值。更多信息请参见 [修改默认 TLS 密码套件][]。可接受的密码套件可通过 [`tls.getCiphers()`][] 获取。为了让 OpenSSL 接受，密码名称必须大写。
-  * `clientCertEngine` {string} 可提供客户端证书的 OpenSSL 引擎名称。**已弃用。**
   * `crl` {string|string\[]|Buffer|Buffer\[]} PEM 格式的 CRL（证书吊销列表）。
   * `dhparam` {string|Buffer} `'auto'` 或自定义 Diffie-Hellman 参数，非 ECDHE [前向保密][] 需要它。如果省略或无效，这些参数会被静默丢弃，DHE 密码将不可用。[ECDHE][] 基于的 [前向保密][] 仍然可用。
   * `ecdhCurve` {string} 描述命名曲线、TLS 组，或用于密钥协商的由冒号分隔的命名曲线/TLS 组列表的字符串，例如 `P-521:P-384:P-256`、`X25519` 或 `X25519MLKEM768`。此选项的历史名称指的是 TLSv1.2 及以下版本中的 ECDH 密钥协商。在 TLSv1.3 中，此选项用于配置 TLS 栈提供或接受的 TLS 支持组和密钥共享组。设为 `auto` 可自动选择组。使用 [`crypto.getCurves()`][] 获取可用椭圆曲线名称列表。对于 TLS 组名称，请使用 `openssl list -tls-groups` 或查阅 [IANA TLS 支持组注册表][]。
     **默认值：** [`tls.DEFAULT_ECDH_CURVE`][]。
   * `honorCipherOrder` {boolean} 尝试使用服务器的密码套件偏好，而不是客户端的。为 `true` 时，会在 `secureOptions` 中设置 `SSL_OP_CIPHER_SERVER_PREFERENCE`，更多信息见 [OpenSSL 选项][]。
   * `key` {string|string\[]|Buffer|Buffer\[]|Object\[]} PEM 格式的私钥。PEM 允许私钥加密。加密的密钥将使用 `options.passphrase` 解密。可以提供多个使用不同算法的密钥，形式可以是未加密密钥字符串或缓冲区数组，也可以是对象数组，格式为 `{pem: <string|buffer>[, passphrase: <string>]}`。对象形式只能出现在数组中。`object.passphrase` 是可选的。如果提供，加密密钥将使用 `object.passphrase` 解密；否则使用 `options.passphrase`。
-  * `privateKeyEngine` {string} 用于获取私钥的 OpenSSL 引擎名称。应与 `privateKeyIdentifier` 一起使用。**已弃用。**
-  * `privateKeyIdentifier` {string} 由 OpenSSL 引擎管理的私钥标识符。应与 `privateKeyEngine` 一起使用。
-    不应与 `key` 一起设置，因为这两个选项以不同方式定义私钥。**已弃用。**
   * `maxVersion` {string} 可选地设置允许的最大 TLS 版本。可选值为 `'TLSv1.3'`、`'TLSv1.2'`、`'TLSv1.1'` 或 `'TLSv1'`。不能与 `secureProtocol` 选项同时指定；二者选其一。
     **默认值：** [`tls.DEFAULT_MAX_VERSION`][]。
   * `minVersion` {string} 可选地设置允许的最小 TLS 版本。可选值为 `'TLSv1.3'`、`'TLSv1.2'`、`'TLSv1.1'` 或 `'TLSv1'`。不能与 `secureProtocol` 选项同时指定；二者选其一。避免设置为低于 TLSv1.2，但在互操作性要求下可能需要。TLSv1.2 之前的版本可能需要降低 [OpenSSL 安全级别][]。
@@ -1605,8 +1652,15 @@ changes:
 added: v0.3.2
 changes:
   - version: REPLACEME
-    pr-url: https://github.com/nodejs/node/pull/63966
-    description: "`clientCertEngine` 选项已在运行时弃用。"
+    pr-url: https://github.com/nodejs/node/pull/67618
+    description: The `allowRenegotiation` option now defaults to `false`.
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67532
+    description: The `allowRenegotiation` option is now supported.
+  - version: v27.0.0-alpha.0.0.0
+    pr-url: https://github.com/nodejs/node/pull/64777
+    description: Using the `clientCertEngine` option now throws
+                 `ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED`.
   - version:
     - v22.4.0
     - v20.16.0
@@ -1635,22 +1689,17 @@ changes:
 -->
 
 * `options` {Object}
+  * `allowRenegotiation` {boolean} 为 `true` 时，与服务器的连接可以重新协商，包括客户端发起的请求或本地调用 [`tlsSocket.renegotiate()`][]。重新协商已弃用（参见 [DEP0213][]），将此项设为 `true` 会发出弃用警告。
+    如果 TLS 库不支持服务器端重新协商，将此项设为 `true` 会抛出 [`ERR_TLS_RENEGOTIATION_UNSUPPORTED`][]。
+    **默认值：** `false`。
   * `ALPNProtocols` {string\[]|Buffer|TypedArray|DataView} 字符串数组，
     或单个 `Buffer`、`TypedArray` 或 `DataView`，包含支持的
     ALPN 协议。Buffer 的格式应为 `[len][name][len][name]...`，
     例如 `0x05hello0x05world`，其中第一个字节是下一个
     协议名称的长度。传递数组通常更简单，例如
     `['hello', 'world']`。（协议应按其优先级排序。）
-  * `ALPNCallback` {Function} 如果设置，当客户端使用 ALPN 扩展打开连接时将调用此函数。
-    一个参数将被传递给回调：一个包含 `servername` 和
-    `protocols` 字段的对象，分别包含来自
-    SNI 扩展的服务器名称（如果有）和 ALPN 协议名称字符串数组。
-    回调必须返回 `protocols` 中列出的字符串之一，该字符串将作为选定的
-    ALPN 协议返回给客户端，或者返回 `undefined` 以拒绝连接并发出致命警报。
-    如果返回的字符串与客户端的 ALPN
-    协议之一不匹配，将抛出错误。此选项不能与
-    `ALPNProtocols` 选项一起使用，同时设置这两个选项将抛出错误。
-  * `clientCertEngine` {string} 可提供客户端证书的 OpenSSL 引擎名称。**已弃用。**
+  * `ALPNCallback` {Function} 如果设置了此项，当客户端使用 ALPN 扩展打开连接时会调用该函数（`this` 设为 `tls.TLSSocket` 实例）。回调收到一个参数，即包含 `servername` 和 `protocols` 字段的对象，分别表示来自 SNI 扩展的服务器名称（如果有）和 ALPN 协议名称字符串数组。回调须返回 `protocols` 中的一个字符串作为选定的 ALPN 协议返回给客户端，或返回 `undefined` 以通过致命警报拒绝连接。
+    如果返回的字符串不在 `protocols` 中，则抛出错误。此选项不能与 `ALPNProtocols` 选项同时使用，同时设置会抛出错误。
   * `enableTrace` {boolean} 如果为 `true`，将在新连接上调用 [`tls.TLSSocket.enableTrace()`][]。
     可以在安全连接建立后启用跟踪，但必须使用此选项来跟踪安全
     连接设置。**默认：** `false`。
@@ -1667,14 +1716,8 @@ changes:
   * `sessionTimeout` {number} 服务器创建的 TLS 会话
     不再可恢复之前的秒数。有关更多信息，请参阅
     [会话恢复][]。**默认：** `300`。
-  * `SNICallback(servername, callback)` {Function} 如果客户端支持 SNI TLS 扩展，将调用此函数。
-    调用时将传递两个参数：`servername` 和 `callback`。`callback` 是一个
-    错误优先的回调，接受两个可选参数：`error` 和 `ctx`。
-    如果提供了 `ctx`，它是一个 `SecureContext` 实例。
-    [`tls.createSecureContext()`][] 可用于获取适当的 `SecureContext`。
-    如果用假值 `ctx` 参数调用 `callback`，将使用服务器的默认安全
-    上下文。如果未提供 `SNICallback`，将使用带有高级 API 的默认
-    回调（见下文）。
+  * `SNICallback(servername, callback)` {Function} 如果客户端支持 SNI TLS 扩展，将调用此函数。调用时传入两个参数 `servername` 和 `callback`，且 `this` 设为与连接关联的 `tls.TLSSocket` 实例。`callback` 是错误优先回调，接受两个可选参数 `error` 和 `ctx`。如果提供 `ctx`，则应为 `SecureContext` 实例。
+    可以使用 [`tls.createSecureContext()`][] 获取适当的 `SecureContext`。如果调用 `callback` 时传入假值 `ctx`，则使用服务器默认的安全上下文。如果未提供 `SNICallback`，则使用采用高级 API 的默认回调（见下文）。
   * `ticketKeys` {Buffer} 48 字节的加密强伪随机
     数据。有关更多信息，请参阅 [会话恢复][]。
   * `pskCallback` {Function} 对于 TLS-PSK 协商，请参阅 [预共享密钥][]。
@@ -1883,7 +1926,11 @@ console.log(tls.getCertificateCompressionAlgorithms()); // ['zlib', 'brotli', 'z
 
 <!-- YAML
 added: v12.3.0
+deprecated: REPLACEME
 -->
+
+> 稳定性：0 - 已弃用。请改用 [`tls.getCACertificates()`][]。
+> 请参阅 [DEP0214][]。
 
 * 类型：{string\[]}
 
@@ -1934,6 +1981,8 @@ added: v0.11.3
 
 [CVE-2021-44531]: https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2021-44531
 [Chrome 的“现代加密”设置]: https://www.chromium.org/Home/chromium-security/education/tls#TOC-Cipher-Suites
+[DEP0213]: deprecations.md#dep0213-tls-renegotiation
+[DEP0214]: deprecations.md#dep0214-tlsrootcertificates
 [DHE]: https://en.wikipedia.org/wiki/Diffie%E2%80%93Hellman_key_exchange
 [ECDHE]: https://en.wikipedia.org/wiki/Elliptic_curve_Diffie%E2%80%93Hellman
 [IANA TLS Supported Groups registry]: https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8
@@ -1950,7 +1999,7 @@ added: v0.11.3
 [RFC 5077]: https://tools.ietf.org/html/rfc5077
 [RFC 5929]: https://tools.ietf.org/html/rfc5929
 [RFC 8879]: https://tools.ietf.org/html/rfc8879
-[SSL_METHODS]: https://www.openssl.org/docs/man1.1.1/man7/ssl.html#Dealing-with-Protocol-Methods
+[SSL_METHODS]: https://www.openssl.org/docs/man3.0/man7/ssl.html#Dealing-with-Protocol-Methods
 [会话恢复]: #session-resumption
 [流]: stream.md#stream
 [TLS 建议]: https://wiki.mozilla.org/Security/Server_Side_TLS
@@ -1960,21 +2009,25 @@ added: v0.11.3
 [`'secureConnect'`]: #event-secureconnect
 [`'secureConnection'`]: #event-secureconnection
 [`'session'`]: #event-session
+[`'tlsClientError'`]: #event-tlsclienterror
 [`--tls-cipher-list`]: cli.md#--tls-cipher-listlist
 [`--use-bundled-ca`]: cli.md#--use-bundled-ca---use-openssl-ca
 [`--use-openssl-ca`]: cli.md#--use-bundled-ca---use-openssl-ca
 [`--use-system-ca`]: cli.md#--use-system-ca
 [`Duplex`]: stream.md#class-streamduplex
+[`ERR_TLS_RENEGOTIATION_DISABLED`]: errors.md#err_tls_renegotiation_disabled
+[`ERR_TLS_RENEGOTIATION_UNSUPPORTED`]: errors.md#err_tls_renegotiation_unsupported
 [`NODE_EXTRA_CA_CERTS`]: cli.md#node_extra_ca_certsfile
 [`NODE_OPTIONS`]: cli.md#node_optionsoptions
-[`SSL_export_keying_material`]: https://www.openssl.org/docs/man1.1.1/man3/SSL_export_keying_material.html
-[`SSL_get_version`]: https://www.openssl.org/docs/man1.1.1/man3/SSL_get_version.html
+[`SSL_export_keying_material`]: https://www.openssl.org/docs/man3.0/man3/SSL_export_keying_material.html
+[`SSL_get_version`]: https://www.openssl.org/docs/man3.0/man3/SSL_get_version.html
 [`crypto.getCurves()`]: crypto.md#cryptogetcurves
 [`import()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import
 [`net.Server.address()`]: net.md#serveraddress
 [`net.Server`]: net.md#class-netserver
 [`net.Server`]: net.md#class-netserver
 [`net.createServer()`]: net.md#netcreateserveroptions-connectionlistener
+[`new tls.TLSSocket()`]: #new-tlstlssocketsocket-options
 [`server.addContext()`]: #serveraddcontexthostname-context
 [`server.getTicketKeys()`]: #servergetticketkeys
 [`server.listen()`]: net.md#serverlisten
@@ -1999,9 +2052,13 @@ added: v0.11.3
 [`tls.getCACertificates()`]: #tlsgetcacertificatestype
 [`tls.getCiphers()`]: #tlsgetciphers
 [`tls.rootCertificates`]: #tlsrootcertificates
+[`tlsSocket.renegotiate()`]: #tlssocketrenegotiateoptions-callback
 [`x509.checkHost()`]: crypto.md#x509checkhostname-options
 [asn1.js]: https://www.npmjs.com/package/asn1.js
 [证书对象]: #certificate-object
-[加密套件列表格式]: https://www.openssl.org/docs/man1.1.1/man1/ciphers.html#CIPHER-LIST-FORMAT
+[cipher list format]: https://www.openssl.org/docs/man3.0/man1/ciphers.html#CIPHER-LIST-FORMAT
 [前向保密]: https://en.wikipedia.org/wiki/Perfect_forward_secrecy
 [完美前向保密]: #perfect-forward-secrecy
+[`net.Socket`]: net.md#class-netsocket
+[Stream]: stream.md#stream
+[加密套件列表格式]: https://www.openssl.org/docs/man3.0/man1/ciphers.html#CIPHER-LIST-FORMAT

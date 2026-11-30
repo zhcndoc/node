@@ -152,27 +152,15 @@ if (isMainThread) {
 added:
   - v23.7.0
   - v22.14.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67090
+    description: Always `false`, as Node.js no longer runs code in internal threads.
 -->
 
 * 类型：{boolean}
 
-如果此代码在内部 [`Worker`][] 线程（例如加载器线程）内运行，则为 `true`。
-
-```bash
-node --experimental-loader ./loader.js main.js
-```
-
-```mjs
-// loader.js
-import { isInternalThread } from 'node:worker_threads';
-console.log(isInternalThread);  // true
-```
-
-```cjs
-// loader.js
-const { isInternalThread } = require('node:worker_threads');
-console.log(isInternalThread);  // true
-```
+始终为 `false`。Node.js 不再在内部 [`Worker`][] 线程中运行用户可见的代码，因此仅为向后兼容而保留此项。
 
 ```mjs
 // main.js
@@ -2130,3 +2118,5 @@ if (isMainThread) {
 [contextified]: vm.md#what-does-it-mean-to-contextify-an-object
 [locks.request()]: #locksrequestname-options-callback
 [v8.serdes]: v8.md#serialization-api
+[Addons worker support]: addons.md#worker-support
+[Signals events]: process.md#signal-events

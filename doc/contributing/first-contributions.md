@@ -189,9 +189,7 @@ Node.js 的 CI 已知存在不稳定性。请查阅
 
 如果更改被标记为 `dont-land-*`，它会在指定分支中被延后发布，直到该标签被移除。
 
-如果更改被标记为 `semver-major`，它不会被包含在下一个 “Current” 版本中。
-相反，它需要等待从 `main` 分支切出的下一个大版本，才会被包含进某个发布中。
-这可能需要数月，具体取决于拉取请求何时被合并。
+如果变更标记为 `semver-major`，则要到下一次 Alpha 发布才会纳入。Alpha 版本在 10 月至次年 4 月期间发布，所以最坏情况下，`semver-major` 变更可能要等约 6 个月才会纳入发布（如果同时有 `dont-land-*` 标签，则最长可能等 12 个月）。
 
 `main` 上的提交会在发布前使用 `git cherry-pick` 回移植到发布预备分支。
 请参见[回移植指南](./backporting-to-release-lines.md)。这个过程通常由 Release Working Group 的志愿者执行，

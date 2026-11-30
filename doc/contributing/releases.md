@@ -245,9 +245,6 @@ $ git reset --hard upstream/vN.x
 
 要使用 `git node land` 工具在 `nodejs-private` 组织中合并 Pull Request，需要指定 Pull Request 的完整 URL，并确保为私有仓库提供具有读取权限的 GitHub token。如果已知，还应在提交元数据中额外包含 `CVE-ID: CVE-XXXX-XXXXX`。请确保对结果提交进行签名，并推送到私有仓库而不是公开仓库。
 
-**注意**：在 CI 锁定之前，请勿在 `nodejs-private` 中的 PR 上运行任何 CI。
-您可以在不运行完整 CI 的情况下将 PR 集成到提案中。
-
 </details>
 
 ### 2. 为发布创建新分支
@@ -389,7 +386,7 @@ changelog-maker --group --format=markdown --filter-release --start-ref v1.2.2
 * 在此处包含自上次发布以来的完整提交列表。请勿包含“Working on X.Y.Z+1”提交。
 ```
 
-发布类型应为 Current、LTS 或 Maintenance，具体取决于所制作发布的类型。
+发布类型应为 Alpha、Current 或 LTS，取决于正在创建哪种发布。Node.js 27 之前的发布系列还有 Maintenance 阶段。
 
 默认情况下，`### Notable changes` 部分应填充发布中带有 `notable-change` 或 `semver-minor` 标签的提交。一些 `semver-minor` 功能可能被发布者确定，或被其他贡献者指示，不适合列为值得注意的。最终决定权在于发布者。
 
@@ -558,13 +555,6 @@ CitGM 测试的许多模块并不完全
 可靠，因此比较结果中显示的差异不会立刻成为
 担忧的原因。
 
-<details>
-<summary>安全发布</summary>
-
-如果存在私有安全补丁，在锁定 CI 之前，请勿在提案上运行任何 CI 作业。安全负责人应与构建工作组协调此事。
-
-</details>
-
 #### 7.1 更新发布 _(可选)_
 
 有时，由于多种原因，发布可能会推迟到第二天：
@@ -711,10 +701,16 @@ git secure-tag <vx.y.z> <commit-sha> -sm "YYYY-MM-DD Node.js vx.y.z (<release-ty
 
 <sup>commit-sha 是发布提交。您可以轻松地通过运行 `git rev-parse HEAD` 来获取它</sup>
 
-`release-type` 是“Current”或“LTS”。对于 LTS 发布，您还应包含发布代号。
+`release-type` 为 “Alpha”、“Current” 或 “LTS”。对于 LTS 发布，还应包含发布代号。
 
 ```text
 2019-10-22 Node.js v10.17.0 'Dubnium' (LTS) Release
+```
+
+对于 Alpha 发布，标签名包含完整的预发布版本号（参阅 [Alpha 发布](#alpha-releases-october-to-april)）：
+
+```text
+2026-10-28 Node.js v27.0.0-alpha.0.0.0 (Alpha) Release
 ```
 
 标签 **必须** 使用您在项目 README 中列出的 GPG 密钥进行签名。
@@ -735,6 +731,8 @@ git secure-tag <vx.y.z> <commit-sha> -sm "YYYY-MM-DD Node.js vx.y.z (<release-ty
 
 PR-URL: <您的发布提案 PR 的完整 URL>
 ```
+
+对于 Alpha 发布，请使用完整的预发布版本号，例如 `Working on v27.0.0-alpha.1.0.1`。
 
 这会将分支设置为生成带有下一个版本号 _和_ 预发布标签的 nightly 构建。
 
@@ -1115,11 +1113,25 @@ git node release --prepare --startLTS
 
 ### 分支分出（10 月）
 
+<a id="tracking-issue"></a>
+
+#### 跟踪议题
+
+在 [Release 仓库][Release repository]中创建标题为 `Prepare for vN` 的议题，列出准备此发布系列所需的拉取请求（例如工具更新或 Build 仓库中预期的资源）。随着拉取请求创建和合入，持续更新该议题。
+
 #### 发布分支
 
 在重大版本发布前大约 6 个月，应从 `main` 分支创建新的 `vN.x` 和 `vN.x-staging` 分支（其中 `N` 表示重大版本）。Alpha 版本应从 `main` 分支中获取提交并进行发布。第一版 Alpha 发布的目标日期应为上一条发布线升级为 LTS 状态的同一天。
 
 如果在重大版本发布日期前一个月内，有 `SEMVER-MAJOR` 拉取请求合并到默认分支，则不得将其包含在新的重大版本暂存分支中，除非 Node.js 发布负责人团队对此达成共识。此措施旨在确保发布候选（RC）阶段具有更好的稳定性，该阶段大约在正式发布前两周开始。
+
+新分支的推送会被仓库规则 [Require linear history][] 拒绝，因为创建分支时会检查其完整历史，而 `main` 包含 2015 年的合并提交。仓库管理员必须禁用此规则，推送分支，然后重新启用规则：
+
+```bash
+gh api -X PUT repos/nodejs/node/rulesets/714811 -f enforcement=disabled
+git push upstream main:refs/heads/vN.x main:refs/heads/vN.x-staging
+gh api -X PUT repos/nodejs/node/rulesets/714811 -f enforcement=active
+```
 
 通过限制此期间的 `SEMVER-MAJOR` 提交，我们可以留出更多时间进行全面测试，并降低发生重大故障的可能性。
 
@@ -1138,7 +1150,19 @@ git node release --prepare --startLTS
 
 #### 初始 Alpha 发布提案
 
-应在发布前创建发布提案草案。应创建一个单独的 `vN.x-proposal` 分支，用于跟踪 `vN.x` 分支。此分支将包含发布提交草案（以及变更日志草案）。
+应在发布前创建发布提案草稿。`vN.x-staging` 分支创建后，使用首个 Alpha 版本运行 [`create-release-proposal`][] 操作：
+
+```bash
+gh workflow run "Create Release Proposal" -f release-line=N -f release-date=YYYY-MM-DD -f release-version=N.0.0-alpha.0.0.0
+```
+
+也可以在本地运行：
+
+```bash
+git node release -S --prepare --newVersion=N.0.0-alpha.0.0.0
+```
+
+这会创建包含发布提交草稿的 `vN.0.0-alpha.0.0.0-proposal` 分支。该提交也会创建 `doc/changelogs/CHANGELOG_V{N}.md`，更新导航标题和根目录的 `CHANGELOG.md`，并以 `vN-1.x` 为基准生成变更日志，详见下文。开启发布提案前请审查这些更改。
 
 通知 `@nodejs/npm` 团队在发布提案 PR 中知晓即将发布的版本。
 
@@ -1155,7 +1179,11 @@ git node release --prepare --startLTS
 
 递增 `NODE_MODULE_VERSION` 时，应选择注册表中未列出的新值。同时，在提交中加入对注册表的修改，以反映新使用的值。确保发布提交移除正在准备的重大版本的 `-pre` 后缀。
 
-根据当前 TSC 政策，ABI 发生变更时应递增重大版本。如果你认为有必要在重大版本发布之外递增 `NODE_MODULE_VERSION`，则应咨询 TSC。可能需要回退提交，或者可能需要递增重大版本。
+从 Node.js 27 开始，破坏原生插件 ABI 且需要递增 `NODE_MODULE_VERSION` 的更改（例如 V8 更新）可以在发布系列的 Alpha 和 Current 阶段合入。这些更改在默认分支中仍应标记为 semver-major。将它们提升到发布系列时，只要在发布说明中明确记录 ABI 变更，就可以随 semver-minor 版本发布。
+
+发布系列进入 LTS 后，强烈不建议引入破坏 ABI 的更改。仅当更改确有必要（例如修复安全问题），且无法在保持 ABI 兼容的情况下实现时，才应合入。不属于 LTS 系列所必需的破坏性更改（例如通过向结构体添加字段让诊断 API 公开更多信息）不符合此标准，应先改造为兼容性更改，才能合入。实际情况是，V8 在发布系列进入 LTS 后通常保持稳定，除特殊情况外不会有破坏 ABI 或 API 的更改。
+
+此策略适用于依赖 V8、Node.js 或其他非 Node-API 原生接口的插件。需要保持跨 Node.js 版本的 ABI 稳定性的原生插件，仍建议使用 Node-API。
 
 ##### 变更日志
 
@@ -1191,21 +1219,71 @@ $ branch-diff upstream/vN-1.x upstream/vN.x --exclude-label=semver-major,semver-
 
 在 Build 仓库中创建一个拉取请求，为新的发布线添加预期文件列表。将其作为新文件 `v{N}.x`（其中 `{N}` 是发布版本的重大版本号）添加到[预期资源][]文件夹中。发布升级前，必须由[build-infra 团队][]成员将此变更部署到 Web 服务器。
 
+<a id="alpha-releases-october-to-april"></a>
+
+### Alpha 发布（10 月至次年 4 月）
+
+从创建分支到发布 semver-major 版本期间，`vN.x` 系列会以 Alpha 版本发布。Alpha 版本可能包含 `SEMVER-MAJOR` 更改，这一点与 Current 和 LTS 系列不同。
+
+<a id="versioning"></a>
+
+#### 版本编号
+
+Alpha 版本使用 `vN.0.0-alpha.X.Y.Z` 格式，其中 `X.Y.Z` 相对于上一个 Alpha 版本遵循[语义化版本规范][Semantic Versioning]，使用者可据此识别两个 Alpha 版本之间的更改类型。一个系列的首个 Alpha 版本为 `vN.0.0-alpha.0.0.0`。
+
+按下列规则设置 `src/node_version.h` 中的 `NODE_ALPHA_*_VERSION` 宏，使 `NODE_MAJOR_VERSION` 保持为 `N`，`NODE_MINOR_VERSION` 和 `NODE_PATCH_VERSION` 保持为 `0`：
+
+* 如果发布包含至少一个 `SEMVER-MAJOR` 提交，则递增 `NODE_ALPHA_MAJOR_VERSION`，并将 `NODE_ALPHA_MINOR_VERSION` 和 `NODE_ALPHA_PATCH_VERSION` 重置为 `0`。
+* 否则，如果包含至少一个 `SEMVER-MINOR` 提交，则递增 `NODE_ALPHA_MINOR_VERSION`，并将 `NODE_ALPHA_PATCH_VERSION` 重置为 `0`。
+* 否则，递增 `NODE_ALPHA_PATCH_VERSION`。
+
+例如，`v27.0.0-alpha.0.0.0` 之后，如果发布包含 `SEMVER-MAJOR` 提交，则版本为 `v27.0.0-alpha.1.0.0`。Git 标签、发布提交的标题和变更日志条目都使用此完整版本号：
+
+```text
+2026-10-28, Version 27.0.0-alpha.0.0.0 (Alpha)
+```
+
+<a id="preparing-an-alpha-release"></a>
+
+#### 准备 Alpha 发布
+
+Alpha 发布从 `main` 获取提交，包括 `SEMVER-MAJOR` 提交。列出要合入 `vN.x-staging` 的提交时，请勿排除 `semver-major` 标签：
+
+```bash
+N=27 sh -c 'branch-diff v$N.x-staging upstream/main --exclude-label=dont-land-on-v$N.x,backport-requested-v$N.x,backport-blocked-v$N.x,backport-open-v$N.x,backported-to-v$N.x --filter-release --format=simple'
+```
+
+[`create-release-proposal`][] 操作和 `git node release --prepare` 根据提交标签计算下一个 Alpha 版本号。提案分支按完整版本号命名，例如 `v27.0.0-alpha.1.0.0-proposal`。
+
+Alpha 发布与 Current 发布一样添加到 `doc/changelogs/CHANGELOG_V{N}.md`，并在变更日志表格中标记为 “Alpha”。将所有并非仅涉及内部实现、测试或文档的 `SEMVER-MAJOR` 提交列为重要变更。
+
+Alpha 版本在 GitHub 上以预发布形式发布，因此不会标记为最新版。
+
+`REPLACEME` 占位符会替换为完整的 Alpha 版本号（例如 `v27.0.0-alpha.1.0.0`）。
+
 ### Semver-major 发布（4 月）
 
 #### 发布提案
 
-应在发布前 6 周创建发布提案草案。应创建一个单独的 `vN.x-proposal` 分支，用于跟踪 `vN.x` 分支。此分支将包含发布提交草案（以及变更日志草案）。
+应在发布前两周创建发布提案草稿，可使用带 `-f release-version=N.0.0` 参数的 [`create-release-proposal`][] 操作，也可以在本地运行：
+
+```bash
+git node release -S --prepare --newVersion=N.0.0
+```
+
+这会创建包含发布提交草稿（含变更日志草稿）的 `vN.0.0-proposal` 分支。
 
 通知 `@nodejs/npm` 团队在发布提案 PR 中知晓即将发布的版本。
 
-重大版本发布提案应只包含一个提交，即发布提交。所有 semver-major 变更都必须在重大版本发布前已进入某个 Alpha 版本。错过 Alpha 阶段的 semver-major 变更将包含在下一条重大版本发布线中。
+主版本发布提案应只包含一个发布提交。主版本发布前，所有 semver-major 更改都必须已随某个 Alpha 版本发布。错过 Alpha 阶段的 semver-major 更改将纳入下一个主版本系列。
 
 ##### 将发布线标记为“退出 Alpha”
 
 要将发布线标记为稳定，必须对 `src/node_version.h` 进行以下修改：
 
 * 移除 `NODE_ALPHA_MAJOR_VERSION`、`NODE_ALPHA_MINOR_VERSION` 和 `NODE_ALPHA_PATCH_VERSION`。
+
+必须将 `doc/changelogs/CHANGELOG_V{N}.md` 和 `CHANGELOG.md` 中的 “Alpha” 标签更改为 “Current”。`git node release --prepare --newVersion=N.0.0` 同时更新两个文件。`git node release --promote` 会在将发布提交 cherry-pick 到 `main` 时递增 `NODE_MAJOR_VERSION`。
 
 #### 生成重要变更
 
@@ -1252,6 +1330,9 @@ Emitted 'error' event on DestroyableTransform instance at:
 
 [构建问题跟踪器]: https://github.com/nodejs/build/issues/new
 [Node.js Snap 管理仓库]: https://github.com/nodejs/snap
+[Release repository]: https://github.com/nodejs/Release
+[Require linear history]: https://github.com/nodejs/node/rules/714811
+[Semantic Versioning]: https://semver.org/
 [Snap]: https://snapcraft.io/node
 [`create-release-post.yml`]: https://github.com/nodejs/nodejs.org/actions/workflows/create-release-post.yml
 [`create-release-proposal`]: https://github.com/nodejs/node/actions/workflows/create-release-proposal.yml

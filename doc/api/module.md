@@ -160,45 +160,6 @@ isBuiltin('fs'); // true
 isBuiltin('wss'); // false
 ```
 
-## `module.register(specifier[, parentURL][, options])`
-
-<!-- YAML
-added:
-  - v20.6.0
-  - v18.19.0
-deprecated:
- - v25.9.0
- - v24.15.0
-changes:
-  - version: v26.0.0
-    pr-url: https://github.com/nodejs/node/pull/62401
-    description: 运行时弃用（DEP0205）。
-  - version:
-    - v23.6.1
-    - v22.13.1
-    - v20.18.2
-    pr-url: https://github.com/nodejs-private/node-private/pull/629
-    description: "在启用权限模型的情况下使用此功能需要传递 `--allow-worker`。"
-  - version:
-    - v20.8.0
-    - v18.19.0
-    pr-url: https://github.com/nodejs/node/pull/49655
-    description: 添加对 WHATWG URL 实例的支持。
--->
-
-> 稳定性：0 - 已弃用：请改用 [`module.registerHooks()`][]。
-
-* `specifier` {string|URL} 要注册的自定义钩子；这应该是与传递给 `import()` 相同的字符串，除非它是相对的，在这种情况下它相对于 `parentURL` 解析。
-* `parentURL` {string|URL} 如果你想相对于基本 URL（例如 `import.meta.url`）解析 `specifier`，可以在此处传递该 URL。**默认值：** `'data:'`
-* `options` {Object}
-  * `parentURL` {string|URL} 如果你想相对于基本 URL（例如 `import.meta.url`）解析 `specifier`，可以在此处传递该 URL。如果 `parentURL` 作为第二个参数提供，则此属性将被忽略。**默认值：** `'data:'`
-  * `data` {any} 任何任意的、可克隆的 JavaScript 值，传递给 [`initialize`][] 钩子。
-  * `transferList` {Object\[]} [可传输对象][] 传递给 `initialize` 钩子。
-
-注册导出[钩子][]的模块，以自定义 Node.js 模块解析和加载行为。参见[自定义钩子][]。
-
-如果与[权限模型][]一起使用，此功能需要 `--allow-worker`。
-
 ## `module.registerHooks(options)`
 
 <!-- YAML
@@ -222,7 +183,7 @@ changes:
   * `deregister()` {Function} 移除已注册的钩子，使其不再被调用。否则，钩子会在运行中的进程的整个生命周期内保留。
   * `[Symbol.dispose]` {Function} 与 `deregister` 相同。
 
-注册[钩子][]以自定义 Node.js 模块解析和加载行为。参见[自定义钩子][]。返回的对象可用于[注销同步自定义钩子][同步自定义钩子的注销]。
+注册用于自定义 Node.js 模块解析和加载行为的[钩子][hooks]。请参阅[自定义钩子][Customization hooks]。返回的对象可用于[取消注册钩子][deregistration of customization hooks]。
 
 ## `module.stripTypeScriptTypes(code[, options])`
 
@@ -332,7 +293,8 @@ changes:
     description: 添加用于运行时访问的初始 JavaScript API。
 -->
 
-模块编译缓存可以通过 [`module.enableCompileCache()`][] 方法或 [`NODE_COMPILE_CACHE=dir`][] 环境变量启用。启用后，每当 Node.js 编译 CommonJS、ECMAScript 模块或 TypeScript 模块时，它将使用指定目录中持久化到磁盘上的 [V8 代码缓存][] 来加速编译。这可能会减慢模块图的首次加载，但如果模块内容没有变化，后续对同一模块图的加载可能会显著加速。
+可以使用 [`module.enableCompileCache()`][] 方法或 [`NODE_COMPILE_CACHE=dir`][] 环境变量启用模块编译缓存。启用后，每当 Node.js 编译 CommonJS、ECMAScript 模块、TypeScript 模块或 WebAssembly 模块时，都会使用保存在指定目录中的 [V8 磁盘代码缓存][V8 code cache]加速编译。
+这可能会减慢模块图的首次加载，但如果模块内容未更改，后续加载同一模块图时可能会显著提速。
 
 要清理磁盘上生成的编译缓存，只需删除缓存目录即可。下次使用同一目录进行编译缓存存储时，将重新创建该缓存目录。为避免用过期缓存填满磁盘，建议使用 [`os.tmpdir()`][] 下的目录。如果通过调用 [`module.enableCompileCache()`][] 启用编译缓存而未指定 `directory`，Node.js 将使用 [`NODE_COMPILE_CACHE=dir`][] 环境变量（如果已设置），否则默认为 `path.join(os.tmpdir(), 'node-compile-cache')`。要定位正在运行的 Node.js 实例使用的编译缓存目录，请使用 [`module.getCompileCacheDir()`][]。
 
@@ -362,13 +324,27 @@ changes:
 
 2. 设置环境变量：[`NODE_COMPILE_CACHE_PORTABLE=1`][]
 
+<a id="webassembly-modules-in-the-compile-cache"></a>
+
+### 编译缓存中的 WebAssembly 模块
+
+对于通过 ES 模块集成加载的 WebAssembly 模块，编译缓存存储 V8 在编译时为该模块生成的机器代码。V8 只序列化其优化编译器所生成的代码。默认情况下，WebAssembly 函数由基线编译器延迟编译，只有在频繁运行后才会优化。因此编译模块时通常没有优化后的代码，也不会写入缓存条目。
+
+要缓存 WebAssembly 模块，请在创建模块时使用优化编译器编译所有函数：
+
+```console
+$ NODE_COMPILE_CACHE=/path/to/cache node --no-liftoff --no-wasm-lazy-compilation app.js
+```
+
+这样会使首次未缓存的加载变慢，后续加载则可以完全跳过编译。由于 V8 标志是缓存键的一部分，共享缓存的所有进程都必须使用相同的标志。
+
 ### 只读编译缓存
 
 预先生成的缓存（例如在构建时生成并随应用程序包一起发布的缓存）可以通过 `readOnly: true`（或 [`NODE_COMPILE_CACHE_READONLY=1`][]）启用。Node.js 随后会加载目录中的所有条目，但不会写入该目录：没有可用条目的模块会像往常一样编译，但不会持久化，[`module.flushCompileCache()`][] 不执行任何操作，且如果目录不存在，也不会创建该目录。
 
 ### 编译缓存的限制
 
-目前，当将编译缓存与 [V8 JavaScript 代码覆盖率][] 一起使用时，V8 收集的覆盖率在从代码缓存反序列化的函数中可能不够精确。建议在运行测试以生成精确覆盖率时关闭此功能。
+V8 无法为从代码缓存反序列化的函数收集块级 [V8 JavaScript 代码覆盖率][V8 JavaScript code coverage]。因此，使用 [`NODE_V8_COVERAGE=dir`][] 或 [`--experimental-test-coverage`][] 随进程启动开始收集覆盖率时，编译缓存会被禁用。稍后开始的覆盖率收集（例如通过检查器）对于已经从代码缓存反序列化的函数可能不够精确。
 
 由一个版本的 Node.js 生成的编译缓存不能被不同版本的 Node.js 重用。如果使用相同的基础目录来持久化缓存，由不同版本的 Node.js 生成的缓存将分别存储，因此它们可以共存。
 
@@ -412,7 +388,7 @@ changes:
   <tr>
     <td><code>DISABLED</code></td>
     <td>
-      Node.js 无法启用编译缓存，因为已设置环境变量 <code>NODE_DISABLE_COMPILE_CACHE=1</code>。
+      Node.js 无法启用编译缓存，因为已设置环境变量 <code>NODE_DISABLE_COMPILE_CACHE=1</code>，或因为正在收集 V8 覆盖率。
     </td>
   </tr>
 </table>
@@ -523,22 +499,17 @@ changes:
 
 <!-- type=misc -->
 
-Node.js 目前支持两种类型的模块自定义钩子：
-
-1. [`module.registerHooks(options)`][`module.registerHooks()`]：接受同步钩子函数，这些函数直接在加载模块的线程上运行。
-2. [`module.register(specifier[, parentURL][, options])`][`register`]：接受导出异步钩子函数的模块的标识符。函数在单独的加载器线程上运行。
-
-异步钩子会产生来自线程间通信的额外开销，并且在模块图中自定义 CommonJS 模块时有 [几个注意事项][异步自定义钩子的注意事项]。在大多数情况下，建议通过 `module.registerHooks()` 使用同步钩子以简化操作。
-
-### 同步自定义钩子
+Node.js 支持使用 [`module.registerHooks()`][] 注册的模块自定义钩子。
 
 > 稳定性：1.2 - 发布候选
 
 <i id="enabling_module_customization_hooks"></i>
 
-#### 同步自定义钩子的注册
+<a id="registration-of-customization-hooks"></a>
 
-要注册同步自定义钩子，请使用 [`module.registerHooks()`][]，它直接接受内联的 [同步钩子函数][]。
+### 注册自定义钩子
+
+要注册自定义钩子，请使用 [`module.registerHooks()`][]，它直接接受内联的[钩子函数][hook functions]。
 
 ```mjs
 // register-hooks.js
@@ -558,7 +529,7 @@ registerHooks({
 });
 ```
 
-##### 使用标志在应用程序代码运行之前注册钩子
+#### 使用标志在应用程序代码运行之前注册钩子
 
 可以通过使用 [`--import`][] 或 [`--require`][] 标志在应用程序代码运行之前注册钩子：
 
@@ -578,7 +549,7 @@ node --require some-package/register ./my-app.js
 
 使用 `--import` 或 `--require` 确保在任何应用程序代码加载之前注册钩子，包括应用程序的入口点，默认情况下也包括任何工作线程。
 
-##### 以编程方式在应用程序代码运行之前注册钩子
+#### 以编程方式在应用程序代码运行之前注册钩子
 
 或者，可以从入口点调用 `registerHooks()`。
 
@@ -587,7 +558,7 @@ node --require some-package/register ./my-app.js
 ```mjs
 import { registerHooks } from 'node:module';
 
-registerHooks({ /* 同步钩子的实现 */ });
+registerHooks({ /* implementation of hooks */ });
 
 // 如果使用静态导入加载，加载 my-app.mjs 时不会应用钩子，因为
 // 静态导入的模块都在其导入器之前执行，无论静态导入出现在何处。
@@ -600,7 +571,7 @@ await import('./my-app.mjs');
 ```cjs
 const { registerHooks } = require('node:module');
 
-registerHooks({ /* 同步钩子的实现 */ });
+registerHooks({ /* implementation of hooks */ });
 
 import('./my-app.mjs');
 // 或者，如果 my-app.mjs 没有顶层 await 或者它是 CommonJS 模块，
@@ -608,7 +579,7 @@ import('./my-app.mjs');
 // require('./my-app.mjs');
 ```
 
-##### 使用 `data:` URL 在应用程序代码运行之前注册钩子
+#### 使用 `data:` URL 在应用程序代码运行之前注册钩子
 
 或者，可以将内联 JavaScript 代码嵌入到 `data:` URL 中，以便在应用程序代码运行之前注册钩子。例如，
 
@@ -616,7 +587,7 @@ import('./my-app.mjs');
 node --import 'data:text/javascript,import {registerHooks} from "node:module"; registerHooks(/* 钩子代码 */);' ./my-app.js
 ```
 
-#### 钩子的约定和链式调用
+### 钩子的约定和链式调用
 
 钩子是链的一部分，即使该链只包含一个自定义（用户提供的）钩子和默认钩子，默认钩子始终存在。
 
@@ -656,11 +627,13 @@ Node.js 默认 `resolve` ← `hook1.resolve` ← `hook2.resolve`
 
 如果在加载其他钩子模块时应应用钩子，则应在注册钩子后加载其他钩子模块。
 
-#### 同步自定义钩子的注销
+<a id="deregistration-of-customization-hooks"></a>
+
+### 取消注册自定义钩子
 
 `registerHooks()` 返回的对象有一个 `deregister()` 方法，可用于从链中移除钩子。一旦调用 `deregister()`，在模块解析或加载期间将不再调用钩子。
 
-目前仅适用于通过 `registerHooks()` 注册的同步钩子，不适用于通过 `module.register()` 注册的异步钩子。
+通过 `registerHooks()` 注册的钩子支持此操作。
 
 ```mjs
 import { registerHooks } from 'node:module';
@@ -708,7 +681,7 @@ hooks.deregister();
 require('./another-module.cjs');
 ```
 
-#### `module.registerHooks()` 接受的钩子函数
+### `module.registerHooks()` 接受的钩子函数
 
 <!-- YAML
 added:
@@ -716,7 +689,7 @@ added:
   - v22.15.0
 -->
 
-`module.registerHooks()` 方法接受以下同步钩子函数。
+`module.registerHooks()` 方法接受下列钩子函数。
 
 ```mjs
 function resolve(specifier, context, nextResolve) {
@@ -728,11 +701,11 @@ function load(url, context, nextLoad) {
 }
 ```
 
-同步钩子在与加载模块相同的线程和相同的 [领域][] 中运行，钩子函数中的代码可以通过全局变量或其他共享状态直接将值传递给被引用的模块。
+钩子与加载的模块在同一个 [realm][] 中运行，因此钩子函数中的代码可以通过全局变量或其他共享状态，将值直接传递给所引用的模块。
 
-与异步钩子不同，同步钩子默认不会继承到子工作线程中，但如果使用 [`--import`][] 或 [`--require`][] 预加载的文件注册钩子，子工作线程可以通过 `process.execArgv` 继承预加载脚本。有关详细信息，请参阅 [`Worker` 的文档][]。
+子 Worker 线程默认不会继承钩子。如果使用 [`--import`][] 或 [`--require`][] 预加载的文件注册钩子，子 Worker 线程可以通过继承 `process.execArgv` 来继承这些预加载脚本。详情请参阅 [`Worker` 文档][the documentation of `Worker`]。
 
-#### 同步 `resolve(specifier, context, nextResolve)`
+### `resolve(specifier, context, nextResolve)`
 
 <!-- YAML
 changes:
@@ -796,7 +769,7 @@ function resolve(specifier, context, nextResolve) {
 registerHooks({ resolve });
 ```
 
-#### 同步 `load(url, context, nextLoad)`
+### `load(url, context, nextLoad)`
 
 <!-- YAML
 changes:
@@ -853,7 +826,7 @@ registerHooks({ load });
 
 在更高级的场景中，这也可用于将不支持的源转换为支持的源（参见下面的 [示例](#examples)）。
 
-##### `load` 返回的可接受的最终格式
+#### `load` 返回的可接受的最终格式
 
 `format` 的最终值必须是以下之一：
 
@@ -875,459 +848,11 @@ registerHooks({ load });
 * 特定的 {ArrayBuffer} 对象是 {SharedArrayBuffer}。
 * 特定的 {TypedArray} 对象是 {Uint8Array}。
 
-如果基于文本的格式（即 `'json'`，`'module'`）的源值不是字符串，则使用 [`util.TextDecoder`][] 将其转换为字符串。
-
-### 异步自定义钩子
-
-> 稳定性：1.1 - 积极开发中
-
-#### 异步自定义钩子的注意事项
-
-异步自定义钩子有许多注意事项，尚不确定其问题是否可以解决。鼓励用户使用 `module.registerHooks()` 通过同步自定义钩子来避免这些注意事项。
-
-* 异步钩子在单独的线程上运行，因此钩子函数不能直接改变被自定义模块的全局状态。通常使用消息通道和原子操作在两者之间传递数据或影响控制流。参见 [与异步模块自定义钩子通信](#与异步模块自定义钩子通信)。
-* 异步钩子不影响模块图中的所有 `require()` 调用。
-  * 使用 `module.createRequire()` 创建的自定义 `require` 函数不受影响。
-  * 如果异步 `load` 钩子不覆盖经过它的 CommonJS 模块的 `source`，则那些 CommonJS 模块通过内置 `require()` 加载的子模块也不会受到异步钩子的影响。
-* 自定义 CommonJS 模块时，异步钩子需要处理几个注意事项。有关详细信息，请参阅 [异步 `resolve` 钩子][] 和 [异步 `load` 钩子][]。
-* 当 CommonJS 模块内的 `require()` 调用被异步钩子自定义时，Node.js 可能需要多次加载 CommonJS 模块的源代码以保持与现有 CommonJS 猴子补丁的兼容性。如果模块代码在加载之间发生变化，这可能导致意外行为。
-  * 作为副作用，如果同时注册了异步钩子和同步钩子，并且异步钩子选择自定义 CommonJS 模块，则对于该 CommonJS 模块中的 `require()` 调用，同步钩子可能会被调用多次。
-
-#### 异步自定义钩子的注册
-
-异步自定义钩子使用 [`module.register()`][`register`] 注册，它接受导出 [异步钩子函数][] 的另一个模块的路径或 URL。
-
-类似于 `registerHooks()`，`register()` 可以在 `--import` 或 `--require` 预加载的模块中调用，或在入口点内直接调用。
-
-```mjs
-// 使用 module.register() 在专用线程中注册异步钩子。
-import { register } from 'node:module';
-register('./hooks.mjs', import.meta.url);
-
-// 如果 my-app.mjs 在此处作为 `import './my-app.mjs'` 静态加载，由于 ESM
-// 依赖项在导入它们的模块之前评估，
-// 它在上面的钩子注册_之前_加载，不会受到影响。
-// 为确保应用钩子，必须使用动态 import() 在注册钩子后加载 ESM。
-import('./my-app.mjs');
-```
-
-```cjs
-const { register } = require('node:module');
-const { pathToFileURL } = require('node:url');
-// 使用 module.register() 在专用线程中注册异步钩子。
-register('./hooks.mjs', pathToFileURL(__filename));
-
-import('./my-app.mjs');
-```
-
-在 `hooks.mjs` 中：
-
-```mjs
-// hooks.mjs
-export async function resolve(specifier, context, nextResolve) {
-  /* 实现 */
-}
-export async function load(url, context, nextLoad) {
-  /* 实现 */
-}
-```
-
-与同步钩子不同，异步钩子不会为调用 `register()` 的文件中加载的这些模块运行：
-
-```mjs
-// register-hooks.js
-import { register, createRequire } from 'node:module';
-register('./hooks.mjs', import.meta.url);
-
-// 异步钩子不影响通过 module.createRequire()
-// 创建的自定义 require() 函数加载的模块。
-const userRequire = createRequire(import.meta.filename);
-userRequire('./my-app-2.cjs');  // 钩子不会影响这个
-```
-
-```cjs
-// register-hooks.js
-const { register, createRequire } = require('node:module');
-const { pathToFileURL } = require('node:url');
-register('./hooks.mjs', pathToFileURL(__filename));
-
-// 异步钩子不影响通过调用 `register()` 的模块中的内置 require()
-// 加载的模块
-require('./my-app-2.cjs');  // 钩子不会影响这个
-// .. 或通过 module.createRequire() 创建的自定义 require() 函数。
-const userRequire = createRequire(__filename);
-userRequire('./my-app-3.cjs');  // 钩子不会影响这个
-```
-
-异步钩子也可以使用 `data:` URL 和 `--import` 标志注册：
-
-```bash
-node --import 'data:text/javascript,import { register } from "node:module"; import { pathToFileURL } from "node:url"; register("my-instrumentation", pathToFileURL("./"));' ./my-app.js
-```
-
-#### 异步自定义钩子的链式调用
-
-`register()` 的链式调用与 `registerHooks()` 类似。如果混合了同步和异步钩子，同步钩子总是在异步钩子开始运行之前运行，也就是说，在运行的最后一个同步钩子中，其下一个钩子包括异步钩子的调用。
-
-```mjs
-// entrypoint.mjs
-import { register } from 'node:module';
-
-register('./foo.mjs', import.meta.url);
-register('./bar.mjs', import.meta.url);
-await import('./my-app.mjs');
-```
-
-```cjs
-// entrypoint.cjs
-const { register } = require('node:module');
-const { pathToFileURL } = require('node:url');
-
-const parentURL = pathToFileURL(__filename);
-register('./foo.mjs', parentURL);
-register('./bar.mjs', parentURL);
-import('./my-app.mjs');
-```
-
-如果 `foo.mjs` 和 `bar.mjs` 定义了 `resolve` 钩子，它们将被这样调用（注意从右到左，从 `./bar.mjs` 开始，然后是 `./foo.mjs`，然后是 Node.js 默认）：
-
-Node.js 默认 ← `./foo.mjs` ← `./bar.mjs`
-
-使用异步钩子时，注册的钩子也会影响后续的 `register` 调用，这负责加载钩子模块。在上面的示例中，`bar.mjs` 将通过 `foo.mjs` 注册的钩子解析和加载（因为 `foo` 的钩子已经添加到链中）。这允许做一些事情，比如用非 JavaScript 语言编写钩子，只要早期注册的钩子转译为 JavaScript。
-
-`register()` 方法不能从运行导出异步钩子的钩子模块或其依赖项的线程中调用。
-
-#### 与异步模块自定义钩子的通信
-
-异步钩子在专用线程上运行，与运行应用程序代码的主线程分开。这意味着改变全局变量不会影响其他线程，必须使用消息通道在线程之间通信。
-
-`register` 方法可用于将数据传递给 [`initialize`][] 钩子。传递给钩子的数据可能包括可传输对象，如端口。
-
-```mjs
-import { register } from 'node:module';
-import { MessageChannel } from 'node:worker_threads';
-
-// 此示例演示如何使用消息通道与钩子通信，通过将 `port2` 发送给钩子。
-const { port1, port2 } = new MessageChannel();
-
-port1.on('message', (msg) => {
-  console.log(msg);
-});
-port1.unref();
-
-register('./my-hooks.mjs', {
-  parentURL: import.meta.url,
-  data: { number: 1, port: port2 },
-  transferList: [port2],
-});
-```
-
-```cjs
-const { register } = require('node:module');
-const { pathToFileURL } = require('node:url');
-const { MessageChannel } = require('node:worker_threads');
-
-// 此示例展示如何使用消息通道与钩子通信，通过将 `port2` 发送给钩子。
-const { port1, port2 } = new MessageChannel();
-
-port1.on('message', (msg) => {
-  console.log(msg);
-});
-port1.unref();
-
-register('./my-hooks.mjs', {
-  parentURL: pathToFileURL(__filename),
-  data: { number: 1, port: port2 },
-  transferList: [port2],
-});
-```
-
-#### `module.register()` 接受的异步钩子
-
-<!-- YAML
-added: v8.8.0
-changes:
-  - version:
-    - v20.6.0
-    - v18.19.0
-    pr-url: https://github.com/nodejs/node/pull/48842
-    description: "添加 `initialize` 钩子以替换 `globalPreload`。"
-  - version:
-    - v18.6.0
-    - v16.17.0
-    pr-url: https://github.com/nodejs/node/pull/42623
-    description: 添加对链式加载器的支持。
-  - version: v16.12.0
-    pr-url: https://github.com/nodejs/node/pull/37468
-    description: "移除 `getFormat`、`getSource`、`transformSource` 和 `globalPreload`；添加 `load` 钩子和 `getGlobalPreload` 钩子。"
--->
-
-[`register`][] 方法可用于注册导出的一组钩子的模块。钩子是 Node.js 调用的函数，用于自定义模块解析和加载过程。导出的函数必须具有特定的名称和签名，并且必须作为命名导出导出。
-
-```mjs
-export async function initialize({ number, port }) {
-  // 接收来自 `register` 的数据。
-}
-
-export async function resolve(specifier, context, nextResolve) {
-  // 接受 `import` 或 `require` 标识符并将其解析为 URL。
-}
-
-export async function load(url, context, nextLoad) {
-  // 接受已解析的 URL 并返回要评估的源代码。
-}
-```
-
-异步钩子在单独的线程中运行，与运行应用程序代码的主线程隔离。这意味着它是一个不同的 [领域][]。钩子线程可能随时被主线程终止，因此不要依赖异步操作（如 `console.log`）完成。它们默认继承到子工作线程中。
-
-#### `initialize()`
-
-<!-- YAML
-added:
-  - v20.6.0
-  - v18.19.0
--->
-
-* `data` {any} 来自 `register(loader, import.meta.url, { data })` 的数据。
-
-`initialize` 钩子仅由 [`register`][] 接受。`registerHooks()` 不支持也不需要它，因为同步钩子的初始化可以直接在调用 `registerHooks()` 之前运行。
-
-`initialize` 钩子提供了一种定义自定义函数的方法，该函数在钩子模块初始化时在钩子线程中运行。初始化发生在通过 [`register`][] 注册钩子模块时。
-
-此钩子可以接收来自 [`register`][] 调用的数据，包括端口和其他可传输对象。`initialize` 的返回值可以是 {Promise}，在这种情况下，在主应用程序线程执行恢复之前将等待它。
-
-模块自定义代码：
-
-```mjs
-// path-to-my-hooks.js
-
-export async function initialize({ number, port }) {
-  port.postMessage(`increment: ${number + 1}`);
-}
-```
-
-调用者代码：
-
-```mjs
-import assert from 'node:assert';
-import { register } from 'node:module';
-import { MessageChannel } from 'node:worker_threads';
-
-// 此示例展示如何使用消息通道在主（应用程序）线程和在钩子线程上运行的钩子之间通信，通过将 `port2` 发送给 `initialize` 钩子。
-const { port1, port2 } = new MessageChannel();
-
-port1.on('message', (msg) => {
-  assert.strictEqual(msg, 'increment: 2');
-});
-port1.unref();
-
-register('./path-to-my-hooks.js', {
-  parentURL: import.meta.url,
-  data: { number: 1, port: port2 },
-  transferList: [port2],
-});
-```
-
-```cjs
-const assert = require('node:assert');
-const { register } = require('node:module');
-const { pathToFileURL } = require('node:url');
-const { MessageChannel } = require('node:worker_threads');
-
-// 此示例展示如何使用消息通道在主（应用程序）线程和在钩子线程上运行的钩子之间通信，通过将 `port2` 发送给 `initialize` 钩子。
-const { port1, port2 } = new MessageChannel();
-
-port1.on('message', (msg) => {
-  assert.strictEqual(msg, 'increment: 2');
-});
-port1.unref();
-
-register('./path-to-my-hooks.js', {
-  parentURL: pathToFileURL(__filename),
-  data: { number: 1, port: port2 },
-  transferList: [port2],
-});
-```
-
-#### 异步 `resolve(specifier, context, nextResolve)`
-
-<!-- YAML
-changes:
-  - version:
-    - v21.0.0
-    - v20.10.0
-    - v18.19.0
-    pr-url: https://github.com/nodejs/node/pull/50140
-    description: "属性 `context.importAssertions` 被替换为 `context.importAttributes`。使用旧名称仍然受支持，但会发出实验性警告。"
-  - version:
-    - v18.6.0
-    - v16.17.0
-    pr-url: https://github.com/nodejs/node/pull/42623
-    description: "添加对链式 resolve 钩子的支持。每个钩子必须调用 `nextResolve()`，或在其返回值中包含设置为 `true` 的 `shortCircuit` 属性。"
-  - version:
-    - v17.1.0
-    - v16.14.0
-    pr-url: https://github.com/nodejs/node/pull/40250
-    description: 添加对导入断言的支持。
--->
-
-* `specifier` {string}
-* `context` {Object}
-  * `conditions` {string\[]} 相关 `package.json` 的导出条件
-  * `importAttributes` {Object} 一个对象，其键值对表示要导入的模块的属性
-  * `parentURL` {string|undefined} 导入此模块的模块，如果这是 Node.js 入口点则为 undefined
-* `nextResolve` {Function} 链中的后续 `resolve` 钩子，或在最后一个用户提供的 `resolve` 钩子之后的 Node.js 默认 `resolve` 钩子
-  * `specifier` {string}
-  * `context` {Object|undefined} 省略时，提供默认值。提供时，默认值与提供的属性合并，优先使用提供的属性。
-* 返回：{Object|Promise} 异步版本接受包含以下属性的对象，或解析为此类对象的 `Promise`。
-  * `format` {string|null|undefined} 给 `load` 钩子的提示（可能会被忽略）。它可以是模块格式（如 `'commonjs'` 或 `'module'`）或任意值如 `'css'` 或 `'yaml'`。
-  * `importAttributes` {Object|undefined} 缓存模块时使用的导入属性（可选；如果排除将使用输入）
-  * `shortCircuit` {undefined|boolean} 一个信号，表明此钩子打算终止 `resolve` 钩子链。**默认值：** `false`
-  * `url` {string} 此输入解析到的绝对 URL
-
-异步版本的工作方式与同步版本类似，只是 `nextResolve` 函数返回一个 `Promise`，并且 `resolve` 钩子本身可以返回一个 `Promise`。
-
-> **警告** 在异步版本的情况下，尽管支持返回 promises 和异步函数，但对 `resolve` 的调用仍可能阻塞主线程，从而影响性能。
-
-> **警告** 在被异步钩子自定义的 CommonJS 模块内的 `require()` 调用所调用的 `resolve` 钩子不会接收传递给 `require()` 的原始标识符。相反，它接收一个已经使用默认 CommonJS 解析完全解析的 URL。
-
-> **警告** 在被异步自定义钩子自定义的 CommonJS 模块中，`require.resolve()` 和 `require()` 将使用 `"import"` 导出条件而不是 `"require"`，这可能在加载双包时导致意外行为。
-
-```mjs
-export async function resolve(specifier, context, nextResolve) {
-  // 调用 `defaultResolve` 时，参数可以被修改。例如，
-  // 更改标识符或添加条件。
-  if (specifier.includes('foo')) {
-    specifier = specifier.replace('foo', 'bar');
-    return nextResolve(specifier, {
-      ...context,
-      conditions: [...context.conditions, 'another-condition'],
-    });
-  }
-
-  // 钩子也可以跳过默认解析并提供自定义 URL。
-  if (specifier === 'special-module') {
-    return {
-      url: 'file:///path/to/special-module.mjs',
-      format: 'module',
-      shortCircuit: true,  // 如果未调用 nextResolve()，这是必需的。
-    };
-  }
-
-  // 如果不需要自定义，则交由链中的下一个钩子处理；如果这是最后一个用户指定的加载器，则将由
-  // Node.js 默认 resolve 处理。
-  return nextResolve(specifier);
-}
-```
-
-#### 异步 `load(url, context, nextLoad)`
-
-<!-- YAML
-changes:
-  - version: v22.6.0
-    pr-url: https://github.com/nodejs/node/pull/56350
-    description: "添加对格式 `commonjs-typescript` 和 `module-typescript` 的 `source` 支持。"
-  - version: v20.6.0
-    pr-url: https://github.com/nodejs/node/pull/47999
-    description: "添加对格式 `commonjs` 的 `source` 支持。"
-  - version:
-    - v18.6.0
-    - v16.17.0
-    pr-url: https://github.com/nodejs/node/pull/42623
-    description: "添加对链式 load 钩子的支持。每个钩子必须调用 `nextLoad()`，或在其返回值中包含设置为 `true` 的 `shortCircuit` 属性。"
--->
-
-* `url` {string} `resolve` 链返回的 URL
-* `context` {Object}
-  * `conditions` {string\[]} 相关 `package.json` 的导出条件
-  * `format` {string|null|undefined} `resolve` 钩子链可选提供的格式。这可以是任何字符串值作为输入；输入值不需要符合下面描述的可接受返回值列表。
-  * `importAttributes` {Object}
-* `nextLoad` {Function} 链中的后续 `load` 钩子，或在最后一个用户提供的 `load` 钩子之后的 Node.js 默认 `load` 钩子
-  * `url` {string}
-  * `context` {Object|undefined} 省略时，提供默认值。提供时，默认值与提供的属性合并，优先使用提供的属性。在默认 `nextLoad` 中，如果 `url` 指向的模块没有明确的模块类型信息，则 `context.format` 是必需的。
-    <!-- TODO(joyeecheung): 使其至少可选地非必需，允许在格式未知时进行 JS 风格/TS 风格模块检测 -->
-* 返回：{Promise} 异步版本接受包含以下属性的对象，或解析为此类对象的 `Promise`。
-  * `format` {string}
-  * `shortCircuit` {undefined|boolean} 一个信号，表明此钩子打算终止 `load` 钩子链。**默认值：** `false`
-  * `source` {string|ArrayBuffer|TypedArray} 供 Node.js 评估的源
-
-> **警告**：异步 `load` 钩子和 CommonJS 模块的命名空间导出不兼容。尝试一起使用它们将导致导入返回一个空对象。这可能会在未来得到解决。这不适用于同步 `load` 钩子，在这种情况下，导出可以照常使用。
-
-异步版本的工作方式与同步版本类似，尽管在使用异步 `load` 钩子时，省略与提供 `'commonjs'` 的 `source` 具有非常不同的效果：
-
-* 当提供 `source` 时，此模块的所有 `require` 调用将由带有注册的 `resolve` 和 `load` 钩子的 ESM 加载器处理；此模块的所有 `require.resolve` 调用将由带有注册的 `resolve` 钩子的 ESM 加载器处理；只有一部分 CommonJS API 可用（例如，没有 `require.extensions`，没有 `require.cache`，没有 `require.resolve.paths`），并且 CommonJS 模块加载器上的猴子补丁将不适用。
-* 如果 `source` 为 undefined 或 null，它将由 CommonJS 模块加载器处理，`require`/`require.resolve` 调用将不会经过注册的钩子。这种针对 nullish `source` 的行为是暂时的 — 在未来，nullish `source` 将不受支持。
-
-这些注意事项不适用于同步 `load` 钩子，在这种情况下，自定义 CommonJS 模块可用完整的 CommonJS API 集，并且 `require`/`require.resolve` 始终通过注册的钩子。
-
-Node.js 内部异步 `load` 实现，它是 `load` 链中最后一个钩子的 `next` 值，当 `format` 为 `'commonjs'` 时为向后兼容返回 `null` 作为 `source`。这是一个将选择使用非默认行为的示例钩子：
-
-```mjs
-import { readFile } from 'node:fs/promises';
-
-// module.register() 接受的异步版本。module.registerHooks() 接受的同步版本不需要此修复。
-export async function load(url, context, nextLoad) {
-  const result = await nextLoad(url, context);
-  if (result.format === 'commonjs') {
-    result.source ??= await readFile(new URL(result.responseURL ?? url));
-  }
-  return result;
-}
-```
-
-这也不适用于同步 `load` 钩子，在这种情况下，返回的 `source` 包含由下一个钩子加载的源代码，无论模块格式如何。
+如果基于文本的格式（即 `'json'`、`'module'`）的源值不是字符串，则使用 [`TextDecoder`][] 将其转换为字符串。
 
 ### 示例
 
 各种模块自定义钩子可以一起使用，以完成 Node.js 代码加载和评估行为的广泛自定义。
-
-#### 从 HTTPS 导入
-
-下面的钩子注册钩子以启用对此类标识符的基本支持。虽然这似乎是对 Node.js 核心功能的重大改进，但实际使用这些钩子存在实质性缺点：性能比从磁盘加载文件慢得多，没有缓存，也没有安全性。
-
-```mjs
-// https-hooks.mjs
-import { get } from 'node:https';
-
-export function load(url, context, nextLoad) {
-  // 对于要通过网络加载的 JavaScript，我们需要获取并
-  // 返回它。
-  if (url.startsWith('https://')) {
-    return new Promise((resolve, reject) => {
-      get(url, (res) => {
-        let data = '';
-        res.setEncoding('utf8');
-        res.on('data', (chunk) => data += chunk);
-        res.on('end', () => resolve({
-          // 本示例假设所有网络提供的 JavaScript 都是 ES 模块
-          // 代码。
-          format: 'module',
-          shortCircuit: true,
-          source: data,
-        }));
-      }).on('error', (err) => reject(err));
-    });
-  }
-
-  // 让 Node.js 处理所有其他 URL。
-  return nextLoad(url);
-}
-```
-
-```mjs
-// main.mjs
-import { VERSION } from 'https://coffeescript.org/browser-compiler-modern/coffeescript.js';
-
-console.log(VERSION);
-```
-
-使用前面的钩子模块，运行
-`node --import 'data:text/javascript,import { register } from "node:module"; import { pathToFileURL } from "node:url"; register(pathToFileURL("./https-hooks.mjs"));' ./main.mjs`
-会根据 `main.mjs` 中 URL 处的模块打印 CoffeeScript 的当前版本。
-
-<!-- TODO(joyeecheung): 添加一个关于如何基于
-workers 和 Atomics.wait() 实现 fetchSync 的示例 - 或者所有这些示例对于 API
-文档来说已经太多了，应该放到仓库中？ -->
 
 #### 转译
 
@@ -1335,58 +860,6 @@ Node.js 无法理解的格式的来源可以使用 [`load` 钩子][load 钩子]�
 
 这比在运行 Node.js 之前转译源文件的性能要低；
 转译器钩子应仅用于开发和测试目的。
-
-##### 异步版本
-
-```mjs
-// coffeescript-hooks.mjs
-import { readFile } from 'node:fs/promises';
-import { findPackageJSON } from 'node:module';
-import coffeescript from 'coffeescript';
-
-const extensionsRegex = /\.(coffee|litcoffee|coffee\.md)$/;
-
-export async function load(url, context, nextLoad) {
-  if (extensionsRegex.test(url)) {
-    // CoffeeScript 文件可以是 CommonJS 或 ES 模块。使用自定义格式
-    // 告诉 Node.js 不要检测其模块类型。
-    const { source: rawSource } = await nextLoad(url, { ...context, format: 'coffee' });
-    // 此钩子将 CoffeeScript 源代码转换为 JavaScript 源代码
-    // 针对所有导入的 CoffeeScript 文件。
-    const transformedSource = coffeescript.compile(rawSource.toString(), url);
-
-    // 为了确定 Node.js 如何解释转译结果，
-    // 在文件系统中向上搜索最近的父级 package.json 文件
-    // 并读取其 "type" 字段。
-    return {
-      format: await getPackageType(url),
-      shortCircuit: true,
-      source: transformedSource,
-    };
-  }
-
-  // 让 Node.js 处理所有其他 URL。
-  return nextLoad(url, context);
-}
-
-async function getPackageType(url) {
-  // `url` 仅在第一次迭代时是文件路径，当从 load() 钩子传递
-  // 解析后的 url 时
-  // 来自 load() 的实际文件路径将包含文件扩展名，因为它是
-  // 规范所要求的
-  // 这个简单的真值检查 `url` 是否包含文件扩展名将
-  // 适用于大多数项目，但不涵盖某些边缘情况（例如
-  // 无扩展名的文件或以后跟空格结尾的 url）
-  const pJson = findPackageJSON(url);
-
-  return readFile(pJson, 'utf8')
-    .then(JSON.parse)
-    .then((json) => json?.type)
-    .catch(() => undefined);
-}
-```
-
-##### 同步版本
 
 ```mjs
 // coffeescript-sync-hooks.mjs
@@ -1453,33 +926,11 @@ export scream = (str) -> str.toUpperCase()
 
 这仅用于运行示例。在现实世界的加载器中，`getPackageType()` 必须能够返回一个 Node.js 已知的 `format`，即使 `package.json` 中没有显式类型，否则 `nextLoad` 调用将抛出 `ERR_UNKNOWN_FILE_EXTENSION`（如果为 undefined）或 `ERR_UNKNOWN_MODULE_FORMAT`（如果它不是 [load 钩子][] 文档中列出的知格式）。
 
-使用前面的钩子模块，运行
-`node --import 'data:text/javascript,import { register } from "node:module"; import { pathToFileURL } from "node:url"; register(pathToFileURL("./coffeescript-hooks.mjs"));' ./main.coffee`
-或 `node --import ./coffeescript-sync-hooks.mjs ./main.coffee`
-会导致 `main.coffee` 在其源代码从磁盘加载后但在 Node.js 执行之前转换为 JavaScript；任何通过已加载文件的 `import` 语句引用的 `.coffee`、`.litcoffee` 或 `.coffee.md` 文件也是如此。
+使用前面的钩子模块运行 `node --import ./coffeescript-sync-hooks.mjs ./main.coffee`，会在从磁盘加载 `main.coffee` 源码之后、Node.js 执行它之前将其转换为 JavaScript。通过 `import` 语句引用的任何 `.coffee`、`.litcoffee` 或 `.coffee.md` 文件也会以同样方式处理。
 
 #### 导入映射
 
 前两个示例定义了 `load` 钩子。这是一个 `resolve` 钩子的示例。此钩子模块读取一个 `import-map.json` 文件，该文件定义了要将哪些说明符覆盖为其他 URL（这是“导入映射”规范的一小部分的一个非常简化的实现）。
-
-##### 异步版本
-
-```mjs
-// import-map-hooks.js
-import fs from 'node:fs/promises';
-
-const { imports } = JSON.parse(await fs.readFile('import-map.json'));
-
-export async function resolve(specifier, context, nextResolve) {
-  if (Object.hasOwn(imports, specifier)) {
-    return nextResolve(imports[specifier], context);
-  }
-
-  return nextResolve(specifier, context);
-}
-```
-
-##### 同步版本
 
 ```mjs
 // import-map-sync-hooks.js
@@ -1522,9 +973,7 @@ import 'a-module';
 console.log('some module!');
 ```
 
-运行 `node --import 'data:text/javascript,import { register } from "node:module"; import { pathToFileURL } from "node:url"; register(pathToFileURL("./import-map-hooks.js"));' main.js`
-或 `node --import ./import-map-sync-hooks.js main.js`
-应该打印 `some module!`。
+运行 `node --import ./import-map-sync-hooks.js main.js` 应打印 `some module!`。
 
 ## 源代码映射支持
 
@@ -1601,7 +1050,7 @@ added:
 
 此函数启用或禁用用于堆栈跟踪的 [source map v3][source map] 支持。
 
-它提供与使用命令行选项 `--enable-source-maps` 启动 Node.js 进程相同的功能，并提供额外选项来更改对 `node_modules` 中文件或生成代码的支持。
+此方法提供与使用命令行选项 `--enable-source-maps` 启动 Node.js 进程相同的功能，并提供额外选项来支持 `node_modules` 中的文件或生成的代码。
 
 只有在启用 source map 后加载的 JavaScript 文件中的 source map 才会被解析和加载。最好使用命令行选项 `--enable-source-maps` 以避免丢失在此 API 调用之前加载的模块的 source map。
 
@@ -1631,8 +1080,8 @@ changes:
 
 * `file` {string}
 * `version` {number}
-* `sources` {string\[]}
-* `sourcesContent` {string\[]}
+* `sources` {string\[]|null\[]}
+* `sourcesContent` {string\[]|null\[]}
 * `names` {string\[]}
 * `mappings` {string}
 * `sourceRoot` {string}
@@ -1643,7 +1092,7 @@ changes:
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/62830
     description: 对象已冻结。
 -->
@@ -1700,13 +1149,13 @@ added:
 [条件导出]: packages.md#conditional-exports
 [自定义钩子]: #customization-hooks
 [ES 模块]: esm.md
-[权限模型]: permissions.md#permission-model
 [source map]: https://tc39.es/ecma426/
 [source map format]: https://tc39.es/ecma426/#sec-source-map-format
 [V8 JavaScript 代码覆盖率]: https://v8project.blogspot.com/2017/12/javascript-code-coverage.html
 [V8 代码缓存]: https://v8.dev/blog/code-caching-for-devs
 [`"exports"`]: packages.md#exports
 [`--enable-source-maps`]: cli.md#--enable-source-maps
+[`--experimental-test-coverage`]: cli.md#--experimental-test-coverage
 [`--import`]: cli.md#--importmodule
 [`--require`]: cli.md#-r---require-module
 [`NODE_COMPILE_CACHE=dir`]: cli.md#node_compile_cachedir
@@ -1716,7 +1165,7 @@ added:
 [`NODE_V8_COVERAGE=dir`]: cli.md#node_v8_coveragedir
 [`Object.freeze()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/freeze
 [`SourceMap`]: #class-modulesourcemap
-[`initialize`]: #initialize
+[`TextDecoder`]: globals.md#class-textdecoder
 [`module.constants.compileCacheStatus`]: #moduleconstantscompilecachestatus
 [`module.enableCompileCache()`]: #moduleenablecompilecacheoptions
 [`module.flushCompileCache()`]: #moduleflushcompilecache
@@ -1725,22 +1174,18 @@ added:
 [`module.registerHooks()`]: #moduleregisterhooksoptions
 [`module.setSourceMapsSupport()`]: #modulesetsourcemapssupportenabled-options
 [`os.tmpdir()`]: os.md#ostmpdir
-[`register`]: #moduleregisterspecifier-parenturl-options
-[`util.TextDecoder`]: util.md#class-utiltextdecoder
 [accepted final formats]: #accepted-final-formats-returned-by-load
-[asynchronous `load` hook]: #asynchronous-loadurl-context-nextload
-[asynchronous `resolve` hook]: #asynchronous-resolvespecifier-context-nextresolve
-[asynchronous hook functions]: #asynchronous-hooks-accepted-by-moduleregister
-[caveats of asynchronous customization hooks]: #caveats-of-asynchronous-customization-hooks
-[deregistration of synchronous customization hooks]: #deregistration-of-synchronous-customization-hooks
+[deregistration of customization hooks]: #deregistration-of-customization-hooks
+[hook functions]: #hook-functions-accepted-by-moduleregisterhooks
 [hooks]: #customization-hooks
-[load hook]: #synchronous-loadurl-context-nextload
+[load hook]: #loadurl-context-nextload
 [module compile cache]: #module-compile-cache
 [realm]: https://tc39.es/ecma262/#realm
-[resolve hook]: #synchronous-resolvespecifier-context-nextresolve
+[resolve hook]: #resolvespecifier-context-nextresolve
 [source map include directives]: https://tc39.es/ecma426/#sec-linking-generated-code
-[synchronous hook functions]: #hook-functions-accepted-by-moduleregisterhooks
 [the `module` object]: modules.md#the-module-object
 [the documentation of `Worker`]: worker_threads.md#new-workerfilename-options
-[transferable objects]: worker_threads.md#portpostmessagevalue-transferlist
 [type-stripping]: typescript.md#type-stripping
+[Customization hooks]: #customization-hooks
+[V8 code cache]: https://v8.dev/blog/code-caching-for-devs
+[V8 JavaScript code coverage]: https://v8project.blogspot.com/2017/12/javascript-code-coverage.html

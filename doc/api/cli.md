@@ -159,7 +159,7 @@ Error: 此 API 的访问已被限制
 ### `--allow-env`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.0.0
 -->
 
 > 稳定性：1.1 - 积极开发中
@@ -246,7 +246,7 @@ changes:
 
 示例可以在 [文件系统权限][] 文档中找到。
 
-初始化模块和自定义 `--require` 模块具有隐式读取权限。
+初始化模块和自定义 `--require` 模块隐式获得读取权限。入口点会按命令行传入的路径获得权限，模块加载器不会对该路径进行解析。详情请参阅[文件系统权限][File System Permissions]文档。
 
 ```console
 $ node --permission -r custom-require.js -r custom-require-2.js index.js
@@ -268,12 +268,12 @@ added: v26.9.0
 
 > 稳定性：1.1 - 积极开发中
 
-当使用 [权限模型][] 时，默认情况下无法挂载[虚拟文件系统][]：除非用户在启动 Node.js 时显式传递 `--allow-fs-vfs` 标志，否则 [`vfs.mount()`][] 会抛出 `ERR_INVALID_STATE`。
+使用[权限模型][Permission Model]时，默认无法挂载[虚拟文件系统][virtual file system]。除非用户在启动 Node.js 时显式传入 `--allow-fs-vfs` 标志，否则 [`vfs.mount()`][] 会抛出 `ERR_INVALID_STATE`。在审计模式（[`--permission-audit`](#--permission-audit)）下，允许挂载，也不会向诊断通道发布消息。
 
 已挂载的 VFS 提供的路径不由文件系统权限描述，因此挂载 VFS 由其自身的标志控制，而不是由 `--allow-fs-read` 或 `--allow-fs-write` 控制。
 
 ```console
-$ node --experimental-vfs --permission --allow-fs-vfs app.js
+$ node --permission --allow-fs-vfs app.js
 ```
 
 ### `--allow-fs-write`
@@ -471,6 +471,18 @@ node --experimental-bench --bench 'benchmarks/**/*.js'
 
 此标志不能与 `--test`、`--watch`、`--watch-path`、`--check`、`--eval` 或 `--interactive` 一起使用。
 
+### `--bench-gc=mode`
+
+<!-- YAML
+added: v27.0.0-alpha.0.2.0
+-->
+
+> 稳定性：1 - 实验性
+
+覆盖所有选定基准测试的垃圾回收模式。`mode` 为 `'once'` 时，在采集首个样本之前执行一次完整的垃圾回收。`mode` 为 `'sample'` 时，在采集每个样本之前都执行一次完整的垃圾回收。`mode` 为 `'none'` 时，不会强制执行垃圾回收。省略此选项时，每个基准测试使用自身的 `gc` 值，默认为 `'none'`。
+
+强制执行垃圾回收需要 `--expose-gc` 标志。使用进程隔离时，如果 `mode` 为 `'once'` 或 `'sample'`，基准测试子进程会自动获得 `--expose-gc`。使用 `--bench-isolation=none` 时，必须显式传入 `--expose-gc`。
+
 ### `--bench-isolation=mode`
 
 <!-- YAML
@@ -535,7 +547,7 @@ added: v26.9.0
 
 > 稳定性：1 - 实验性
 
-覆盖每个选定基准测试未报告的预热回调调用次数。`count` 必须是介于 `0` 和 `4294967295` 之间的整数。
+覆盖所有选定基准测试的预热回调调用次数，这些调用不计入报告。`count` 必须为 `0` 到 `4294967295` 之间的整数。省略此选项时，每个基准测试使用自身的 `warmup` 值，默认为 `10`。
 
 ### `--build-sea=config`
 
@@ -596,6 +608,8 @@ I am from the snapshot
 由于确保所有内置模块的可序列化性很复杂，而且这些模块也在不断增长，因此只有一部分内置模块经过充分测试，可以在快照构建过程中序列化。
 Node.js 核心测试套件检查了几个相当复杂的应用程序是否可以快照化。被 [__TRANSDOC_LOCK_14__][] 的内置模块列表被视为受支持。
 当快照构建器遇到无法序列化的内置模块时，它可能会导致快照构建过程崩溃。在这种情况下，典型的解决方法是延迟加载该模块直到运行时，使用 [`v8.startupSnapshot.setDeserializeMainFunction()`][] 或 [`v8.startupSnapshot.addDeserializeCallback()`][]。如果需要在快照构建过程中为额外的模块进行序列化，请在 [Node.js 问题跟踪器][] 中提交请求，并将其链接到 [用户态快照的跟踪问题][]。
+
+构建快照期间无法将调试器附加到进程。`--build-snapshot` 不能与 `--inspect`、`--inspect-brk` 或 `--inspect-wait` 一起使用。
 
 ### `--build-snapshot-config`
 
@@ -672,6 +686,141 @@ changes:
 ```bash
 node -C development app.js
 ```
+
+### `--config-file=path`, `--config-file`
+
+<!-- YAML
+added:
+ - v23.10.0
+ - v22.16.0
+changes:
+  - version: v26.12.0
+    pr-url: https://github.com/nodejs/node/pull/66431
+    description: This flag was renamed from `--experimental-config-file` to
+                 `--config-file` and is now stable. `--experimental-config-file`
+                 and `--experimental-default-config-file` are kept as aliases.
+  - version: v26.7.0
+    pr-url: https://github.com/nodejs/node/pull/64516
+    description: Marked as release candidate.
+-->
+
+提供此选项时，Node.js 会在指定路径查找配置文件。
+如果未指定路径，Node.js 会在当前工作目录查找 `node.config.json` 文件。
+使用 `--config-file=path` 形式可指定自定义路径。
+不支持以空格分隔的 `--config-file path` 形式。
+Node.js 会读取配置文件并应用其中的设置。配置文件应为以下结构的 JSON 文件。必须将 `$schema` 中的 `vX.Y.Z` 替换为实际使用的 Node.js 版本，也可用 `latest-vX.x` 表示该主版本发布系列中的最新版。
+
+```json
+{
+  "$schema": "https://nodejs.org/dist/vX.Y.Z/docs/node-config-schema.json",
+  "nodeOptions": {
+    "import": [
+      "amaro/strip"
+    ],
+    "watch-path": "src",
+    "watch-preserve-output": true
+  },
+  "test": {
+    "test-isolation": "process"
+  },
+  "watch": {
+    "watch-preserve-output": true
+  }
+}
+```
+
+配置文件支持特定于命名空间的选项：
+
+* `nodeOptions` 字段包含 [`NODE_OPTIONS`][] 中允许的 CLI 标志。
+
+* 命名空间字段（如 `test`、`watch` 和 `permission`）包含特定于该子系统的配置。
+
+配置文件可以使用 `nodeVersion` 目标指向特定的 Node.js 主版本：
+
+```json
+{
+  "nodeVersion": 25,
+  "nodeOptions": {
+    "watch-path": "src"
+  }
+}
+```
+
+要在同一文件中保留多个特定版本的配置，请使用 `configs` 数组。Node.js 将使用 `nodeVersion` 与当前 Node.js 主版本匹配的第一个条目：
+
+```json
+{
+  "$schema": "https://nodejs.org/dist/latest-v26.x/docs/node-config-schema.json",
+  "configs": [
+    {
+      "nodeVersion": 25,
+      "config": {
+        "$schema": "https://nodejs.org/dist/latest-v25.x/docs/node-config-schema.json",
+        "nodeOptions": {
+          "watch-path": "src"
+        }
+      }
+    }
+  ]
+}
+```
+
+使用 `configs` 时，顶层只能包含 `$schema` 和 `configs`。每个 `configs` 项必须定义一个整数 `nodeVersion` 和一个对象 `config`。单个顶层配置不需要 `nodeVersion`，但如果存在，则必须与当前 Node.js 主版本匹配。
+
+当配置文件中存在命名空间时，Node.js 会自动启用相应标志（例如 `--test`、`--watch`、`--permission`）。这允许您在不显式在命令行中传递该标志的情况下配置特定子系统的选项。
+
+例如：
+
+```json
+{
+  "test": {
+    "test-isolation": "process"
+  }
+}
+```
+
+等同于：
+
+```bash
+node --test --test-isolation=process
+```
+
+要禁用自动标志而仍使用命名空间选项，您可以在命名空间内将标志显式设置为 `false`：
+
+```json
+{
+  "test": {
+    "test": false,
+    "test-isolation": "process"
+  }
+}
+```
+
+不支持无操作标志。
+并非所有 V8 标志目前都受支持。
+
+可以使用[官方 JSON 模式](../node-config-schema.json)验证配置文件，这可能因 Node.js 版本而异。
+配置文件中的每个键对应于一个可以作为命令行参数传递的标志。键的值是将传递给标志的值。
+
+例如，上面的配置文件等同于以下命令行参数：
+
+```bash
+node --import amaro/strip --watch-path=src --watch-preserve-output --test-isolation=process
+```
+
+配置中的优先级如下：
+
+1. NODE\_OPTIONS 和命令行选项
+2. dotenv 文件中的 NODE\_OPTIONS
+3. 配置文件
+
+配置文件中的值不会覆盖环境变量、命令行选项或由 `--env-file` 标志解析的 `NODE_OPTIONS` env 文件中的值。
+
+键不能在同一或不同命名空间内重复。
+
+如果配置文件包含未知键或不能在命名空间中使用的键，配置解析器将抛出错误。
+
+Node.js 不会清理或验证用户提供的配置，因此**切勿**使用不可信的配置文件。
 
 ### `--cpu-prof`
 
@@ -896,14 +1045,14 @@ changes:
 added: v6.0.0
 -->
 
-在启动时启用 [FIPS 模式][]。使用 OpenSSL 3 时，必须有一个名为
-`fips` 的已配置提供程序，并且该提供程序必须成功初始化。使用 OpenSSL 1.1.1
-时，Node.js 必须基于支持 FIPS 的 OpenSSL 构建。
+在 OpenSSL 的默认属性查询中加入 `fips=yes`，以在启动时启用 [FIPS 模式][FIPS mode]。此操作不会加载或验证 FIPS 提供程序，也不会执行其自检。请另行配置 OpenSSL 加载该提供程序。
 
 ### `--enable-fips-indicator-events`
 
 <!-- YAML
-added: v26.9.0
+added:
+  - v26.9.0
+  - v24.22.0
 -->
 
 将 OpenSSL FIPS 指示器结果发布到
@@ -915,6 +1064,9 @@ added: v26.9.0
 <!-- YAML
 added: v12.12.0
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67627
+    description: Source maps in `node_modules` are skipped by default.
   - version:
       - v15.11.0
       - v14.18.0
@@ -925,6 +1077,8 @@ changes:
 启用堆栈跟踪的 [源映射][] 支持。
 
 使用转译器（如 TypeScript）时，应用程序抛出的堆栈跟踪引用的是转译后的代码，而不是原始源位置。`--enable-source-maps` 启用源映射的缓存，并尽最大努力报告相对于原始源文件的堆栈跟踪。
+
+默认跳过 `node_modules` 中文件的源映射。可以使用 [`module.setSourceMapsSupport()`][] 来为这些文件启用源映射。
 
 覆盖 `Error.prepareStackTrace` 可能会阻止 `--enable-source-maps` 修改堆栈跟踪。在覆盖函数中调用并返回原始 `Error.prepareStackTrace` 的结果以使用源映射修改堆栈跟踪。
 
@@ -1085,152 +1239,6 @@ added: v26.9.0
 
 启用实验性的 `node:bench` 模块和命令行基准测试运行器。
 
-### `--experimental-config-file=path`、`--experimental-config-file`
-
-<!-- YAML
-added:
- - v23.10.0
- - v22.16.0
-changes:
-  - version: v26.7.0
-    pr-url: https://github.com/nodejs/node/pull/64516
-    description: 标记为候选发布版。
--->
-
-> 稳定性：1.2 - 候选发布版
-
-如果存在，Node.js 将在指定路径查找配置文件。
-如果未指定路径，Node.js 将在当前工作目录中查找 `node.config.json` 文件。
-要指定自定义路径，请使用 `--experimental-config-file=path` 形式。
-不支持空格分隔的 `--experimental-config-file path` 形式。
-别名 `--experimental-default-config-file` 等同于不带参数的 `--experimental-config-file`。
-Node.js 将读取配置文件并应用设置。配置文件应为具有以下结构的 JSON 文件。`$schema` 中的 `vX.Y.Z` 必须替换为您正在使用的 Node.js 版本，或者为该主版本最新版本使用 `latest-vX.x`。
-
-```json
-{
-  "$schema": "https://nodejs.org/dist/vX.Y.Z/docs/node-config-schema.json",
-  "nodeOptions": {
-    "import": [
-      "amaro/strip"
-    ],
-    "watch-path": "src",
-    "watch-preserve-output": true
-  },
-  "test": {
-    "test-isolation": "process"
-  },
-  "watch": {
-    "watch-preserve-output": true
-  }
-}
-```
-
-配置文件支持特定于命名空间的选项：
-
-* `nodeOptions` 字段包含 [`NODE_OPTIONS`][] 中允许的 CLI 标志。
-
-* 命名空间字段（如 `test`、`watch` 和 `permission`）包含特定于该子系统的配置。
-
-配置文件可以使用 `nodeVersion` 目标指向特定的 Node.js 主版本：
-
-```json
-{
-  "nodeVersion": 25,
-  "nodeOptions": {
-    "watch-path": "src"
-  }
-}
-```
-
-要在同一文件中保留多个特定版本的配置，请使用 `configs` 数组。Node.js 将使用 `nodeVersion` 与当前 Node.js 主版本匹配的第一个条目：
-
-```json
-{
-  "$schema": "https://nodejs.org/dist/latest-v26.x/docs/node-config-schema.json",
-  "configs": [
-    {
-      "nodeVersion": 25,
-      "config": {
-        "$schema": "https://nodejs.org/dist/latest-v25.x/docs/node-config-schema.json",
-        "nodeOptions": {
-          "watch-path": "src"
-        }
-      }
-    }
-  ]
-}
-```
-
-使用 `configs` 时，顶层只能包含 `$schema` 和 `configs`。每个 `configs` 项必须定义一个整数 `nodeVersion` 和一个对象 `config`。单个顶层配置不需要 `nodeVersion`，但如果存在，则必须与当前 Node.js 主版本匹配。
-
-当配置文件中存在命名空间时，Node.js 会自动启用相应标志（例如 `--test`、`--watch`、`--permission`）。这允许您在不显式在命令行中传递该标志的情况下配置特定子系统的选项。
-
-例如：
-
-```json
-{
-  "test": {
-    "test-isolation": "process"
-  }
-}
-```
-
-等同于：
-
-```bash
-node --test --test-isolation=process
-```
-
-要禁用自动标志而仍使用命名空间选项，您可以在命名空间内将标志显式设置为 `false`：
-
-```json
-{
-  "test": {
-    "test": false,
-    "test-isolation": "process"
-  }
-}
-```
-
-不支持无操作标志。
-并非所有 V8 标志目前都受支持。
-
-可以使用[官方 JSON 模式](../node-config-schema.json)验证配置文件，这可能因 Node.js 版本而异。
-配置文件中的每个键对应于一个可以作为命令行参数传递的标志。键的值是将传递给标志的值。
-
-例如，上面的配置文件等同于以下命令行参数：
-
-```bash
-node --import amaro/strip --watch-path=src --watch-preserve-output --test-isolation=process
-```
-
-配置中的优先级如下：
-
-1. NODE\_OPTIONS 和命令行选项
-2. Dotenv NODE\_OPTIONS
-3. 配置文件
-
-配置文件中的值不会覆盖环境变量、命令行选项或由 `--env-file` 标志解析的 `NODE_OPTIONS` env 文件中的值。
-
-键不能在同一或不同命名空间内重复。
-
-如果配置文件包含未知键或不能在命名空间中使用的键，配置解析器将抛出错误。
-
-Node.js 不会清理或验证用户提供的配置，因此**切勿**使用不可信的配置文件。
-
-### `--experimental-default-config-file`
-
-<!-- YAML
-added:
- - v23.10.0
- - v22.16.0
--->
-
-> 稳定性：1.0 - 早期开发
-
-此标志是 `--experimental-config-file` 不带参数的别名。  
-如果存在，Node.js 将在当前工作目录中查找 `node.config.json` 文件并将其作为配置文件加载。
-
 ### `--experimental-dtls`
 
 <!-- YAML
@@ -1270,18 +1278,6 @@ changes:
 
 之前限制了整个 `import.meta.resolve` 功能。
 
-### `--experimental-import-text`
-
-<!-- YAML
-added:
-  - v26.5.0
-  - v24.19.0
--->
-
-> 稳定性：1.0 - 早期开发
-
-启用通过 `with { type: 'text' }` 导入模块的实验性支持。
-
 ### `--experimental-inspector-network-resource`
 
 <!-- YAML
@@ -1293,29 +1289,6 @@ added:
 > 稳定性：1.1 - 积极开发中
 
 启用对检查器网络资源的实验性支持。
-
-### `--experimental-loader=module`
-
-<!-- YAML
-added: v8.8.0
-changes:
-  - version:
-    - v23.6.1
-    - v22.13.1
-    - v20.18.2
-    pr-url: https://github.com/nodejs-private/node-private/pull/629
-    description: "在启用权限模型的情况下使用此功能需要传递 `--allow-worker`。"
-  - version: v12.11.1
-    pr-url: https://github.com/nodejs/node/pull/29752
-    description: "此标志已从 `--loader` 重命名为 `--experimental-loader`。"
--->
-
-> 不鼓励使用此标志，它可能会在未来的 Node.js 版本中被移除。
-> 请改用 [`--import` 使用 `register()`][预加载异步模块自定义钩子]。
-
-指定包含导出的[异步模块自定义钩子][]的 `module`。`module` 可以是任何可接受为 [`import` 说明符][] 的字符串。
-
-如果与[权限模型][]一起使用，此功能需要 `--allow-worker`。
 
 ### `--experimental-network-inspection`
 
@@ -1388,16 +1361,6 @@ added: v20.0.0
 
 使用此标志生成一个 blob，可以将其注入到 Node.js 二进制文件中以生成 [单文件可执行应用程序][]。有关详细信息，请参阅有关 [此配置][`--experimental-sea-config`] 的文档。
 
-### `--experimental-shadow-realm`
-
-<!-- YAML
-added:
-  - v19.0.0
-  - v18.13.0
--->
-
-使用此标志启用 [ShadowRealm][] 支持。
-
 ### `--experimental-storage-inspection`
 
 <!-- YAML
@@ -1421,6 +1384,18 @@ added:
 > 稳定性：1 - 实验性
 
 启用实验性 [`node:stream/iter`][] 模块。
+
+### `--experimental-strip-private-modules`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+> 稳定性：1 - 实验性
+
+默认情况下，Node.js 不会从 `node_modules` 目录下的 TypeScript 文件中剥离类型。此标志为其中属于私有包的文件启用类型剥离，私有包的 `package.json` 包含 `"private": true`。非私有包的文件仍会抛出 [`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`][]。
+由于强烈不建议发布包含 TypeScript 源码的包，此限制应始终保留。
+在 `node_modules` 中剥离类型仅供本地开发使用。
 
 ### `--experimental-test-coverage`
 
@@ -1477,16 +1452,6 @@ added:
 
 格式错误的表达式会导致测试运行器在运行任何测试之前以非零状态退出。
 
-### `--experimental-vfs`
-
-<!-- YAML
-added: v26.4.0
--->
-
-> 稳定性：1 - 实验性
-
-启用实验性的 [`node:vfs`][] 模块。
-
 ### `--experimental-vm-modules`
 
 <!-- YAML
@@ -1514,14 +1479,6 @@ changes:
 
 启用实验性的 WebAssembly 系统接口（WASI）支持。
 
-### `--experimental-web-worker`
-
-<!-- YAML
-added: v26.9.0
--->
-
-启用对 Web Worker API 的实验性支持。
-
 ### `--experimental-worker-inspection`
 
 <!-- YAML
@@ -1547,12 +1504,14 @@ added: v12.12.0
 <!-- YAML
 added: v6.0.0
 changes:
-  - version: v26.9.0
+  - version:
+    - v26.9.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/65645
     description: 添加可选的 `provider` 和 `strict` 模式。
 -->
 
-在启动时启用 [FIPS 模式][]，并阻止通过脚本代码禁用该模式。适用于与 [`--enable-fips`][] 相同的 OpenSSL 要求。
+在启动时启用 [FIPS 模式][FIPS mode]，并阻止脚本代码禁用该模式。此标志按 [`--enable-fips`][] 所述更改默认属性查询。
 
 可以使用 `--force-fips=mode` 指定可选模式：
 
@@ -1720,6 +1679,29 @@ added: v0.1.3
 
 打印 Node 命令行选项。  
 此选项的输出不如本文档详细。
+
+### `--hide-internal-stack-frames`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+折叠所打印堆栈跟踪中来自 Node.js 内部模块（文件名以 `node:internal/` 开头）的栈帧，以及 Node.js 为 [`--eval`][] 和标准输入生成的包装脚本的栈帧。每组连续的内部栈帧都会替换为一行 `at <node:internal> (N frames hidden)`。用户代码和 `node:fs` 等公共内置模块的栈帧会保留。
+
+```console
+$ node --hide-internal-stack-frames -e "require('node:fs').readFileSync('missing')"
+...
+Error: ENOENT: no such file or directory, open 'missing'
+    at Object.openSync (node:fs:779:18)
+    at Object.readFileSync (node:fs:625:35)
+    at [eval]:1:20
+    at <node:internal> (7 frames hidden) {
+...
+```
+
+这适用于 `error.stack` 和 Node.js 自行打印的堆栈跟踪，例如由 [`--trace-uncaught`][]、[`--trace-exit`][]、[`--trace-sync-io`][]、[`--process-timeout`][] 生成的堆栈跟踪，以及[诊断报告][diagnostic report]中的 JavaScript 堆栈。
+
+栈帧在 V8 收集之后才会折叠，因此跟踪中仍然最多包含 [`Error.stackTraceLimit`][] 个栈帧。该标志仅影响默认格式化程序。用户设置的 `Error.prepareStackTrace` 函数仍会收到所有栈帧，[`util.getCallSites()`][] 也不受影响。
 
 ### `--icu-data-dir=file`
 
@@ -1894,6 +1876,10 @@ added: v12.0.0
 
 禁用 [可执行内存的运行时分配][jitless]。出于安全原因，某些平台可能需要此功能。它还可以减少其他平台上的攻击面，但性能影响可能很大。
 
+在此模式下，如果 WebAssembly 不可用，解析 TypeScript 或导入 WebAssembly 模块会抛出 [`ERR_WEBASSEMBLY_NOT_SUPPORTED`][]。当 WebAssembly 或在运行时分配可执行内存的能力不可用时，Node.js 不保证为依赖这些能力的功能提供替代实现。
+
+此标志控制 V8 在运行时生成代码的行为。它不会在操作系统层面限制原生插件或 [`node:ffi`][] 分配可执行内存。如果 FFI 操作需要可执行内存而系统不支持，可能会抛出 [`ERR_RX_MEMORY_NOT_SUPPORTED`][]。
+
 ### `--localstorage-file=file`
 
 <!-- YAML
@@ -1956,14 +1942,6 @@ added:
 
 禁用 `node-addons` 导出条件以及禁用加载原生插件。当指定 `--no-addons` 时，调用 `process.dlopen` 或 require 原生 C++ 插件将失败并抛出异常。
 
-### `--no-async-context-frame`
-
-<!-- YAML
-added: v24.0.0
--->
-
-禁用由 `AsyncContextFrame` 支持的 [`AsyncLocalStorage`][] 的使用，并使用之前依赖 async_hooks 的实现。保留之前的模型是为了与 Electron 兼容以及用于上下文流可能不同的情况。但是，如果发现流程差异，请报告它。
-
 ### `--no-deprecation`
 
 <!-- YAML
@@ -2010,6 +1988,20 @@ added: v21.2.0
 
 禁用在全局作用域上暴露 [Navigator API][]。
 
+### `--no-experimental-import-text`
+
+<!-- YAML
+added:
+  - v26.5.0
+  - v24.19.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67778
+    description: Text imports are unflagged but still experimental.
+-->
+
+禁用使用 `with { type: 'text' }` 导入模块。
+
 ### `--no-experimental-require-module`
 
 <!-- YAML
@@ -2046,7 +2038,33 @@ changes:
     description: SQLite 已取消实验性标志，但仍处于实验阶段。
 -->
 
-禁用实验性的 [`node:sqlite`][] 模块。
+禁用 [`node:sqlite`][] 模块。
+
+### `--no-experimental-vfs`
+
+<!-- YAML
+added: v26.4.0
+changes:
+  - version: v27.0.0-alpha.0.0.0
+    pr-url: https://github.com/nodejs/node/pull/66318
+    description: VFS is unflagged but still experimental.
+-->
+
+禁用实验性模块 [`node:vfs`][] 和 `--vfs-load`。
+
+### `--no-experimental-web-worker`
+
+<!-- YAML
+added: v26.9.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/65323
+    description: This feature is now enabled by default.
+-->
+
+> 稳定性：1.1 - 积极开发中
+
+禁用 Web Worker API。
 
 ### `--no-experimental-webstorage`
 
@@ -2184,7 +2202,7 @@ added:
 added: v6.9.0
 -->
 
-在启动时加载 OpenSSL 配置文件。该文件可以激活 OpenSSL 3 FIPS 提供程序，或配置支持 FIPS 的 OpenSSL 1.1.1 构建版本。请参阅 [FIPS 模式][]。
+在启动时加载 OpenSSL 配置文件。该文件可以激活 OpenSSL FIPS 提供程序。请参阅 [FIPS 模式][FIPS mode]。
 
 此选项优先于 `OPENSSL_CONF` 环境变量。
 
@@ -2196,8 +2214,7 @@ added:
   - v16.17.0
 -->
 
-启用 OpenSSL 3.0 遗留提供程序。更多信息请参阅
-[OSSL_PROVIDER-legacy][OSSL_PROVIDER-legacy]。
+启用 OpenSSL 的旧版提供程序。详情请参阅 [OSSL\_PROVIDER-legacy][OSSL_PROVIDER-legacy]。
 
 ### `--openssl-shared-config`
 
@@ -2346,13 +2363,53 @@ changes:
 
 与 `-e` 相同，但会打印结果。
 
-### `--process-timeout=duration`
+### `--process-timeout-worker-stacks`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.2.0
 -->
 
 > 稳定性：1.1 - 积极开发中
+
+[`--process-timeout`][] 到期时，除了主线程摘要外，还将每个 [`Worker`][] 线程（包括其他 Worker 创建的 Worker）的执行状态及使其事件循环保持运行的资源打印到标准错误：
+
+```console
+$ node --process-timeout=5s --process-timeout-worker-stacks app.js
+(node:25418) Process timed out after 5s (--process-timeout). Exiting with code 124.
+Main thread was not executing JavaScript.
+Resources keeping the event loop alive:
+    Worker (thread 2, name 'WorkerThread')
+    Worker (thread 1, name 'compute')
+Worker thread 1 (name 'compute') was executing JavaScript:
+    at spin (/home/user/compute.js:3:3)
+    at /home/user/compute.js:6:1
+    at node:internal/modules/cjs/loader:1989:14
+    at node:internal/modules/cjs/loader:2129:10
+    at node:internal/modules/cjs/loader:1711:32
+    at node:internal/modules/cjs/loader:1501:12
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at executeUserEntryPoint (node:internal/modules/run_main:166:5)
+    at node:internal/main/worker_thread:247:26
+    at [nodejs.internal.kHybridDispatch] (node:internal/event_target:876:20)
+No resources keeping its event loop alive were found.
+Worker thread 2 (name 'WorkerThread') was not executing JavaScript.
+Resources keeping its event loop alive:
+    Timeout (next due in 28ms)
+```
+
+如果 Worker 线程在两秒内未响应，例如由于 [`child_process.execSync()`][] 等同步操作阻塞，则只列出该线程，不显示堆栈跟踪或资源。需要 [`--process-timeout`][]。
+
+### `--process-timeout=duration`
+
+<!-- YAML
+added: v26.11.0
+changes:
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67506
+    description: The flag is no longer experimental.
+-->
+
+> 稳定性：2 - 稳定
 
 如果进程在 `duration` 时间后仍在运行，则以代码 `124` 退出，计时从进程启动时开始。`duration` 是一个正整数，后跟单位：`ms`、`s`、`m` 或 `h`，例如 `500ms`、`30s`、`5m` 或
 `1h`。退出码与 `timeout(1)` 命令使用的退出码相同。
@@ -2368,8 +2425,7 @@ Resources keeping the event loop alive:
     Timeout x2 (next due in 2931ms)
 ```
 
-如果主线程正在执行 JavaScript，则会改为打印其堆栈跟踪。
-使用 [`--report-on-process-timeout`][] 还可生成[诊断报告][]。
+如果主线程正在执行 JavaScript，则改为打印其堆栈跟踪。使用 [`--process-timeout-worker-stacks`][] 可同时打印 Worker 线程的堆栈跟踪，使用 [`--report-on-process-timeout`][] 可同时生成[诊断报告][diagnostic report]。
 
 进程退出时不会触发 `'beforeExit'` 和 `'exit'` 事件，因为可能是 JavaScript 代码使进程保持运行。代码覆盖率和性能分析文件（例如通过 [`NODE_V8_COVERAGE=dir`][] 或
 [`--cpu-prof`][] 启用的文件）仍会写入。
@@ -2500,10 +2556,14 @@ changes:
 ### `--report-on-process-timeout`
 
 <!-- YAML
-added: REPLACEME
+added: v26.11.0
+changes:
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67506
+    description: The flag is no longer experimental.
 -->
 
-> 稳定性：1.1 - 积极开发中
+> 稳定性：2 - 稳定
 
 启用 [`--process-timeout`][] 超时时生成报告，除了打印到 stderr 的摘要之外。可用于检查 JavaScript 和原生堆栈、事件循环状态以及资源消耗，以推断进程未能退出的原因。需要 [`--process-timeout`][]。
 
@@ -2594,7 +2654,9 @@ changes:
 <!-- YAML
 added: v22.0.0
 changes:
-  - version: v26.9.0
+  - version:
+    - v26.9.0
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/64606
     description: 不带命令传入 `--run` 时，会列出可用脚本。
   - version: v22.3.0
@@ -2793,6 +2855,16 @@ added: v22.8.0
 
 要求最低百分比的覆盖行。如果代码覆盖率未达到
 指定的阈值，进程将以退出码 `1` 退出。
+
+### `--test-forbid-only`
+
+<!-- YAML
+added: v27.0.0-alpha.0.0.0
+-->
+
+如果测试或套件声明时使用了 `only: true`，包括使用 `test.only()`、`it.only()`、`suite.only()` 或 `describe.only()` 简写，或者调用了 `testContext.runOnly(true)`，则令测试运行失败。这可在 CI 中防止意外提交会排除套件中其他测试的独占测试。
+
+此选项适用于两种测试隔离模式，优先于 `--test-only`。按名称过滤、TODO 标记和预期失败都不会抑制检测出的违规。只检查运行期间求值的声明，跳过的测试回调中的代码不会求值。
 
 ### `--test-force-exit`
 
@@ -3439,9 +3511,9 @@ added: v26.10.0
 
 * `source` {string} 要挂载并运行的目录或归档文件。
 
-需要 [`--experimental-vfs`][]。最多只能指定一次。
+最多可指定一次。
 
-将 `source` 挂载为虚拟文件系统（[`node:vfs`][]），并通过该挂载而非真实文件系统解析入口点及后续所有 `require()`/`import`。挂载点是 Node.js 指定的保留挂载点，因此不会遮蔽真实路径，也无法选择目标位置。入口点的获取方式与 `node <directory>` 相同：使用挂载中的 `package.json` 的 `"main"`，或 `index.js`。任何位置命令行参数都属于程序自身的参数（可从 `process.argv[2]` 起获取），而不是入口点覆盖参数。
+将 `source` 挂载为虚拟文件系统（[`node:vfs`][]），并从该挂载点加载入口点及解析后续所有 `require()` 和 `import`。如果用 `--no-experimental-vfs` 禁用了 [`node:vfs`][]，则此选项不可用。Node.js 分配保留的挂载点，因此不会遮蔽真实路径，也无法自选挂载目标。入口点的选取方式与 `node <directory>` 相同，使用挂载内容自身的 `package.json` 中的 `"main"`，或使用 `index.js`。位置参数始终传给程序本身（可从 `process.argv[2]` 开始读取），无法覆盖入口点。
 
 `process.argv[1]` 报告的是 `source`，而非保留挂载点，因为挂载点是一个不透明的实现细节。
 
@@ -3456,12 +3528,14 @@ added: v26.10.0
 
 源在每个挂载它的线程中都会挂载到相同的保留挂载点，无论该线程还挂载了什么，因此指向挂载内的路径在所有线程中都表示相同内容。
 
-使用自己的 `execArgv` 创建的工作线程不会继承父线程的任何选项，因此根本不会挂载源。要运行来自该挂载的脚本，必须再次为此类工作线程提供相同的选项，即 `--experimental-vfs` 和 `--vfs-load`；否则，该线程没有可供脚本加载的挂载，工作线程将无法加载脚本。`--experimental-vfs` 也用于让工作线程自己的代码能够使用 [`node:vfs`][]。脚本来自其他位置（例如真实文件系统）的工作线程则无需添加任何内容。
+创建具有独立 `execArgv` 的 Worker 时，它不会继承父线程的选项，因此不会挂载源。要在这样的 Worker 中运行挂载点上的脚本，必须再次传入 `--vfs-load`。省略此选项时，该线程没有可供读取脚本的挂载点，因此无法加载脚本。Worker 代码无需实验性标志即可使用 [`node:vfs`][]。如果 Worker 的脚本来自真实文件系统等其他位置，则无需添加任何选项。
 
 [`NODE_OPTIONS`][] 中不允许使用 `--vfs-load`：运行哪个入口点由命令行决定，环境不得重定向它。
 
+`--vfs-load` 无法用于[单可执行应用程序][single executable application]。其入口点是构建时指定的 `"main"`，若使用 `"useVfs"`，其自身的虚拟文件系统会挂载到为 `--vfs-load` 保留的挂载点。
+
 ```console
-$ node --experimental-vfs --vfs-load=app.zip
+$ node --vfs-load=app.zip
 ```
 
 ### `--watch`
@@ -3545,10 +3619,6 @@ changes:
 ```bash
 node --watch-path=./src --watch-path=./tests index.js
 ```
-
-此选项仅在 macOS 和 Windows 上支持。
-当在不支持它的平台上使用此选项时，将抛出
-`ERR_FEATURE_UNAVAILABLE_ON_PLATFORM` 异常。
 
 ### `--watch-preserve-output`
 
@@ -3719,6 +3789,7 @@ node --require "./a.js" --require "./b.js"
 * `--allow-openssl-store`
 * `--allow-wasi`
 * `--allow-worker`
+* `--bench-gc`
 * `--bench-isolation`
 * `--bench-name-pattern`
 * `--bench-reporter-destination`
@@ -3748,24 +3819,20 @@ node --require "./a.js" --require "./b.js"
 * `--experimental-dtls`
 * `--experimental-eventsource`
 * `--experimental-import-meta-resolve`
-* `--experimental-import-text`
 * `--experimental-json-modules`
-* `--experimental-loader`
 * `--experimental-modules`
 * `--experimental-package-map`
 * `--experimental-print-required-tla`
 * `--experimental-quic`
 * `--experimental-repl-await`
 * `--experimental-require-module`
-* `--experimental-shadow-realm`
 * `--experimental-specifier-resolution`
 * `--experimental-stream-iter`
+* `--experimental-strip-private-modules`
 * `--experimental-test-isolation`
 * `--experimental-top-level-await`
-* `--experimental-vfs`
 * `--experimental-vm-modules`
 * `--experimental-wasi-unstable-preview1`
-* `--experimental-web-worker`
 * `--experimental-websocket`
 * `--force-context-aware`
 * `--force-fips`
@@ -3777,6 +3844,7 @@ node --require "./a.js" --require "./b.js"
 * `--heap-prof`
 * `--heapsnapshot-near-heap-limit`
 * `--heapsnapshot-signal`
+* `--hide-internal-stack-frames`
 * `--http-parser`
 * `--icu-data-dir`
 * `--import`
@@ -3792,12 +3860,14 @@ node --require "./a.js" --require "./b.js"
 * `--max-old-space-size-percentage`
 * `--network-family-autoselection-attempt-timeout`
 * `--no-addons`
-* `--no-async-context-frame`
 * `--no-deprecation`
 * `--no-experimental-ffi`
 * `--no-experimental-global-navigator`
+* `--no-experimental-import-text`
 * `--no-experimental-sqlite`
 * `--no-experimental-strip-types`
+* `--no-experimental-vfs`
+* `--no-experimental-web-worker`
 * `--no-experimental-webstorage`
 * `--no-extra-info-on-fatal-exception`
 * `--no-force-async-hooks-checks`
@@ -3838,6 +3908,7 @@ node --require "./a.js" --require "./b.js"
 * `--test-coverage-include-all`
 * `--test-coverage-include`
 * `--test-coverage-lines`
+* `--test-forbid-only`
 * `--test-global-setup`
 * `--test-isolation`
 * `--test-name-pattern`
@@ -4185,8 +4256,6 @@ V8 有一套自己的 CLI 选项。任何提供给 `node` 的 V8 CLI 选项都�
 
 ### `--expose-gc`
 
-### `--harmony-shadow-realm`
-
 ### `--heap-snapshot-on-oom`
 
 ### `--interpreted-frames-native-stack`
@@ -4280,7 +4349,6 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # 输出 12
 [Permission Model]: permissions.md#permission-model
 [REPL]: repl.md
 [ScriptCoverage]: https://chromedevtools.github.io/devtools-protocol/tot/Profiler#type-ScriptCoverage
-[ShadowRealm]: https://github.com/tc39/proposal-shadowrealm
 [Source Map]: https://tc39.es/ecma426/
 [Test tags]: test.md#test-tags
 [TypeScript type-stripping]: typescript.md#type-stripping
@@ -4305,8 +4373,8 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # 输出 12
 [`--enable-fips`]: #--enable-fips
 [`--env-file-if-exists`]: #--env-file-if-existsfile
 [`--env-file`]: #--env-filefile
+[`--eval`]: #-e---eval-script
 [`--experimental-sea-config`]: single-executable-applications.md#1-generating-single-executable-preparation-blobs
-[`--experimental-vfs`]: #--experimental-vfs
 [`--heap-prof-dir`]: #--heap-prof-dir
 [`--import`]: #--importmodule
 [`--no-require-module`]: #--no-require-module
@@ -4314,24 +4382,32 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # 输出 12
 [`--openssl-config`]: #--openssl-configfile
 [`--preserve-symlinks`]: #--preserve-symlinks
 [`--print`]: #-p---print-script
+[`--process-timeout-worker-stacks`]: #--process-timeout-worker-stacks
 [`--process-timeout`]: #--process-timeoutduration
 [`--redirect-warnings`]: #--redirect-warningsfile
 [`--report-on-process-timeout`]: #--report-on-process-timeout
 [`--require`]: #-r---require-module
+[`--trace-exit`]: #--trace-exit
+[`--trace-sync-io`]: #--trace-sync-io
+[`--trace-uncaught`]: #--trace-uncaught
 [`--use-env-proxy`]: #--use-env-proxy
 [`--use-system-ca`]: #--use-system-ca
 [`--watch`]: #--watch
-[`AsyncLocalStorage`]: async_context.md#class-asynclocalstorage
 [`Buffer`]: buffer.md#class-buffer
 [`CRYPTO_secure_malloc_init`]: https://www.openssl.org/docs/man3.0/man3/CRYPTO_secure_malloc_init.html
 [`ERR_INVALID_TYPESCRIPT_SYNTAX`]: errors.md#err_invalid_typescript_syntax
+[`ERR_RX_MEMORY_NOT_SUPPORTED`]: errors.md#err_rx_memory_not_supported
+[`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`]: errors.md#err_unsupported_node_modules_type_stripping
 [`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`]: errors.md#err_unsupported_typescript_syntax
+[`ERR_WEBASSEMBLY_NOT_SUPPORTED`]: errors.md#err_webassembly_not_supported
+[`Error.stackTraceLimit`]: errors.md#errorstacktracelimit
 [`NODE_OPTIONS`]: #node_optionsoptions
 [`NODE_USE_ENV_PROXY=1`]: #node_use_env_proxy1
 [`NODE_V8_COVERAGE=dir`]: #node_v8_coveragedir
 [`NO_COLOR`]: https://no-color.org
 [`RealFSProvider`]: vfs.md#class-realfsprovider
 [`Web Storage`]: https://developer.mozilla.org/en-US/docs/Web/API/Web_Storage_API
+[`Worker`]: worker_threads.md#class-worker
 [`YoungGenerationSizeFromSemiSpaceSize`]: https://chromium.googlesource.com/v8/v8.git/+/refs/tags/10.3.129/src/heap/heap.cc#328
 [`ZipProvider`]: vfs.md#class-zipprovider
 [`child_process.execSync()`]: child_process.md#child_processexecsynccommand-options
@@ -4341,8 +4417,8 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # 输出 12
 [`dns.setDefaultResultOrder()`]: dns.md#dnssetdefaultresultorderorder
 [`dnsPromises.lookup()`]: dns.md#dnspromiseslookuphostname-options
 [`import.meta.url`]: esm.md#importmetaurl
-[`import` specifier]: esm.md#import-specifiers
 [`inspector.open()`]: inspector.md#inspectoropenport-host-wait
+[`module.setSourceMapsSupport()`]: module.md#modulesetsourcemapssupportenabled-options
 [`net.getDefaultAutoSelectFamilyAttemptTimeout()`]: net.md#netgetdefaultautoselectfamilyattempttimeout
 [`node:ffi`]: ffi.md
 [`node:sqlite`]: sqlite.md
@@ -4354,11 +4430,11 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # 输出 12
 [`tls.DEFAULT_MAX_VERSION`]: tls.md#tlsdefault_max_version
 [`tls.DEFAULT_MIN_VERSION`]: tls.md#tlsdefault_min_version
 [`unhandledRejection`]: process.md#event-unhandledrejection
+[`util.getCallSites()`]: util.md#utilgetcallsitesframecount-options
 [`v8.startupSnapshot.addDeserializeCallback()`]: v8.md#v8startupsnapshotadddeserializecallbackcallback-data
 [`v8.startupSnapshot.setDeserializeMainFunction()`]: v8.md#v8startupsnapshotsetdeserializemainfunctioncallback-data
 [`v8.startupSnapshot` API]: v8.md#startup-snapshot-api
 [`vfs.mount()`]: vfs.md#vfsmount
-[asynchronous module customization hooks]: module.md#asynchronous-customization-hooks
 [benchmark runner]: bench.md#command-line-runner
 [captured by the built-in snapshot of Node.js]: https://github.com/nodejs/node/blob/b19525a33cc84033af4addd0f80acd4dc33ce0cf/test/parallel/test-bootstrap-modules.js#L24
 [collecting code coverage from tests]: test.md#collecting-code-coverage
@@ -4376,7 +4452,6 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # 输出 12
 [jitless]: https://v8.dev/blog/jitless
 [libuv threadpool documentation]: https://docs.libuv.org/en/latest/threadpool.html
 [module compile cache]: module.md#module-compile-cache
-[preloading asynchronous module customization hooks]: module.md#registration-of-asynchronous-customization-hooks
 [randomizing tests execution order]: test.md#randomizing-tests-execution-order
 [remote code execution]: https://www.owasp.org/index.php/Code_Injection
 [running tests from the command line]: test.md#running-tests-from-the-command-line

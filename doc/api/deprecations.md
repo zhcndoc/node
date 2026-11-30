@@ -692,6 +692,9 @@ npx codemod@latest @nodejs/slow-buffer-to-buffer-alloc-unsafe-slow
 
 <!-- YAML
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67493
+    description: End-of-Life.
   - version: v25.0.0
     pr-url: https://github.com/nodejs/node/pull/58620
     description: 运行时弃用。
@@ -703,15 +706,15 @@ changes:
     description: 仅文档弃用。
 -->
 
-类型：运行时
+类型：生命周期结束
 
-[`ecdh.setPublicKey()`][] 方法现已弃用，因为其在 API 中的包含并无用处。
+`ecdh.setPublicKey()` 没有实际用途，已从 API 中移除。`ECDH` 只需私钥和对方的公钥即可计算共享秘密。请改用 [`ecdh.generateKeys()`][] 或 [`ecdh.setPrivateKey()`][]，后者还会设置对应的公钥。
 
 ### DEP0032: `node:domain` 模块
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/65074
     description: Runtime deprecation.
   - version:
@@ -859,7 +862,7 @@ changes:
 
 类型：仅文档
 
-[`require.extensions`][] 属性已弃用。
+[`require.extensions`][] 属性已弃用。请改用 [`module.registerHooks()`][] 自定义模块加载。
 
 ### DEP0040: `node:punycode` 模块
 
@@ -2092,6 +2095,9 @@ changes:
 
 <!-- YAML
 changes:
+  - version: v27.0.0-alpha.0.0.0
+    pr-url: https://github.com/nodejs/node/pull/64777
+    description: End-of-Life.
   - version: v23.0.0
     pr-url: https://github.com/nodejs/node/pull/55019
     description: 运行时弃用。
@@ -2100,10 +2106,9 @@ changes:
     description: 仅文档弃用。
 -->
 
-类型：运行时
+类型：生命周期结束
 
-[`crypto.fips`][] 属性已弃用。请改用 `crypto.setFips()`
-和 `crypto.getFips()`。
+`crypto.fips` 属性已不再受支持。请改用 `crypto.setFips()` 和 `crypto.getFips()`。
 
 自动迁移可用（[来源](https://github.com/nodejs/userland-migrations/tree/main/recipes/crypto-fips-to-getFips)）。
 
@@ -2179,7 +2184,7 @@ npx codemod @nodejs/timers-deprecations
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/61095
     description: 生命周期结束。
   - version: v10.0.0
@@ -2776,6 +2781,9 @@ npx codemod @nodejs/timers-deprecations
 
 <!-- YAML
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67487
+    description: End-of-Life.
   - version: v16.0.0
     pr-url: https://github.com/nodejs/node/pull/37204
     description: 运行时弃用。
@@ -2784,12 +2792,9 @@ changes:
     description: 仅文档。
 -->
 
-类型：运行时
+类型：生命周期结束
 
-具有无效 `main` 入口（例如 `./does-not-exist.js`）且
-在顶层目录中也有 `index.js` 文件的模块将解析
-`index.js` 文件。这已弃用，并将在未来的
-Node.js 版本中抛出错误。
+`main` 入口无效的模块（例如 `./does-not-exist.js`）不再回退到解析顶级目录中的 `index.js` 文件。使用 `require()` 加载此类模块现在会抛出 `MODULE_NOT_FOUND` 错误。请修复 `main` 入口，使其指向现有文件。
 
 ### DEP0129：`ChildProcess._channel`
 
@@ -3318,6 +3323,9 @@ npx codemod@latest @nodejs/crypto-rsa-pss-update
 
 <!-- YAML
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67488
+    description: End-of-Life.
   - version: v17.0.0
     pr-url: https://github.com/nodejs/node/pull/40117
     description: 运行时弃用。
@@ -3326,9 +3334,9 @@ changes:
     description: "支持 `--pending-deprecation` 的仅文档弃用。"
 -->
 
-类型：运行时
+类型：生命周期结束
 
-对于包 `"exports"` 和 `"imports"` 模式解析，以 `"/"` 结尾的标识符（如 `import 'pkg/x/'`）的重映射已弃用。
+在包的 `"exports"` 和 `"imports"` 模式解析中，不再支持重新映射以 `"/"` 结尾的标识符，例如 `import 'pkg/x/'`。此类标识符会抛出 [`ERR_INVALID_MODULE_SPECIFIER`][] 错误。
 
 ### DEP0156：`http` 中的 `.aborted` 属性和 `'abort'`、`'aborted'` 事件
 
@@ -3552,6 +3560,9 @@ changes:
 
 <!-- YAML
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67488
+    description: End-of-Life.
   - version: v19.0.0
     pr-url: https://github.com/nodejs/node/pull/44495
     description: 运行时弃用。
@@ -3560,9 +3571,9 @@ changes:
     description: "仅文档弃用，支持 `--pending-deprecation`。"
 -->
 
-类型：运行时
+类型：生命周期结束
 
-包导入和导出目标映射到包含双斜杠（`"/"` 或 `"\\"`）的路径已被弃用，并将在未来的版本中因解析验证错误而失败。此弃用同样适用于以斜杠开头或结尾的模式匹配。
+包导入和导出的目标映射到含双斜杠（_"/"_ 或 _"\\"_）的路径时，会抛出 [`ERR_INVALID_PACKAGE_TARGET`][] 错误。模式匹配结果以斜杠开头或结尾，或包含双斜杠时，会抛出 [`ERR_INVALID_MODULE_SPECIFIER`][] 错误。
 
 ### DEP0167：弱 `DiffieHellmanGroup` 实例（`modp1`、`modp2`、`modp5`）
 
@@ -3802,6 +3813,9 @@ npx codemod@latest @nodejs/dirent-path-to-parent-path
 
 <!-- YAML
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67490
+    description: End-of-Life.
   - version: v22.0.0
     pr-url: https://github.com/nodejs/node/pull/51880
     description: 运行时弃用。
@@ -3812,9 +3826,9 @@ changes:
     description: 仅文档弃用。
 -->
 
-类型：运行时
+类型：生命周期结束
 
-直接使用 `Hash()` 或 `new Hash()` 调用 `Hash` 类已被弃用，因为它是内部实现，并非设计为供公开使用。请使用 [`crypto.createHash()`][] 方法来创建 Hash 实例。
+使用 `Hash()` 或 `new Hash()` 直接调用 `Hash` 类会抛出 `ERR_ILLEGAL_CONSTRUCTOR` 错误。该构造函数仅供内部使用。请使用 [`crypto.createHash()`][] 方法创建 Hash 实例。该类仍会导出，所以 `instanceof crypto.Hash` 检查仍然有效。
 
 ### DEP0180：`fs.Stats` 构造函数
 
@@ -3836,6 +3850,9 @@ changes:
 
 <!-- YAML
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67490
+    description: End-of-Life.
   - version: v22.0.0
     pr-url: https://github.com/nodejs/node/pull/52071
     description: 运行时弃用。
@@ -3844,9 +3861,9 @@ changes:
     description: 仅文档弃用。
 -->
 
-类型：运行时
+类型：生命周期结束
 
-直接使用 `Hmac()` 或 `new Hmac()` 调用 `Hmac` 类已被弃用，因为它是内部实现，并非供公开使用。请使用 [`crypto.createHmac()`][] 方法来创建 Hmac 实例。
+使用 `Hmac()` 或 `new Hmac()` 直接调用 `Hmac` 类会抛出 `ERR_ILLEGAL_CONSTRUCTOR` 错误。该构造函数仅供内部使用。请使用 [`crypto.createHmac()`][] 方法创建 Hmac 实例。该类仍会导出，所以 `instanceof crypto.Hmac` 检查仍然有效。
 
 ### DEP0182: 没有显式 `authTagLength` 的短 GCM 认证标签
 
@@ -3871,9 +3888,9 @@ changes:
 
 <!-- YAML
 changes:
-  - version: REPLACEME
-    pr-url: https://github.com/nodejs/node/pull/63966
-    description: 运行时弃用。
+  - version: v27.0.0-alpha.0.0.0
+    pr-url: https://github.com/nodejs/node/pull/64777
+    description: End-of-Life.
   - version:
     - v22.4.0
     - v20.16.0
@@ -3881,15 +3898,15 @@ changes:
     description: 仅文档弃用。
 -->
 
-类型：运行时
+类型：生命周期结束
 
-OpenSSL 3 已弃用对自定义引擎的支持，并建议切换到其新的提供者模型。`https.request()`、[`tls.createSecureContext()`][] 和 [`tls.createServer()`][] 的 `clientCertEngine` 选项；[`tls.createSecureContext()`][] 的 `privateKeyEngine` 和 `privateKeyIdentifier`；以及 [`crypto.setEngine()`][] 都依赖于 OpenSSL 的此功能。
+`crypto.setEngine()` API 和 `crypto.constants.ENGINE_METHOD_*` 常量已移除。使用 [`https.request()`][]、[`tls.createSecureContext()`][] 和 [`tls.createServer()`][] 的 `clientCertEngine` 选项，或 [`tls.createSecureContext()`][] 的 `privateKeyEngine` 和 `privateKeyIdentifier` 选项，现在会抛出 `ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED`。Node.js 没有可直接替代的 API。上游 OpenSSL 使用提供程序模型取代引擎。
 
 ### DEP0184：实例化 `node:zlib` 类时不使用 `new`
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64849
     description: 生命周期结束。
   - version: v24.0.0
@@ -3939,6 +3956,9 @@ npx codemod@latest @nodejs/repl-classes-with-new
 
 <!-- YAML
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67494
+    description: End-of-Life.
   - version: v24.0.0
     pr-url: https://github.com/nodejs/node/pull/55753
     description: 运行时弃用。
@@ -3950,9 +3970,9 @@ changes:
     description: 仅文档。
 -->
 
-类型：运行时
+类型：生命周期结束
 
-传递不支持的参数类型已被弃用，并且在未来的版本中将抛出错误，而不是返回 `false`。
+向 `fs.existsSync()` 传入不支持的参数类型会抛出 `ERR_INVALID_ARG_TYPE` 错误，以前会返回 `false`。
 
 ### DEP0188：`process.features.ipv6` 和 `process.features.uv`
 
@@ -4027,7 +4047,7 @@ npx codemod@latest @nodejs/repl-builtin-modules
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/60658
     description: 生命周期结束。
   - version:
@@ -4092,7 +4112,7 @@ npx codemod@latest @nodejs/http2-priority-signaling
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64853
     description: 运行时弃用。
   - version:
@@ -4157,7 +4177,7 @@ npx codemod@latest @nodejs/types-is-native-error
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64000
     description: 结束生命周期。
   - version: v25.0.0
@@ -4180,6 +4200,9 @@ changes:
 
 <!-- YAML
 changes:
+  - version: v27.0.0-alpha.0.0.0
+    pr-url: https://github.com/nodejs/node/pull/58535
+    description: Runtime deprecation.
   - version:
      - v24.6.0
      - v22.19.0
@@ -4187,7 +4210,7 @@ changes:
     description: 仅文档弃用。
 -->
 
-类型：仅文档
+类型：运行时
 
 `node:_http_agent`、`node:_http_client`、`node:_http_common`、`node:_http_incoming`、`node:_http_outgoing` 和 `node:_http_server` 模块已弃用，因为它们应被视为内部 Node.js 实现而不是公开 API，请改用 `node:http`。
 
@@ -4291,7 +4314,7 @@ const server = http2.createSecureServer({
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
     description: 终止支持。
   - version: v26.0.0
@@ -4312,7 +4335,7 @@ changes:
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63188
     description: 终止支持。
   - version: v26.0.0
@@ -4334,6 +4357,9 @@ changes:
 
 <!-- YAML
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67090
+    description: End-of-Life.
   - version: v26.0.0
     pr-url: https://github.com/nodejs/node/pull/62401
     description: 运行时弃用。
@@ -4344,18 +4370,17 @@ changes:
     description: 仅文档弃用。
 -->
 
-类型：运行时
+类型：生命周期结束
 
-[`module.register()`][] 已弃用。请改用 [`module.registerHooks()`][]。
+`module.register()` API 以及 `--experimental-loader` 和 `--loader` 标志已移除。请改用 [`module.registerHooks()`][]。
 
-`module.register()` API 为自定义 ES 模块提供了线程外异步钩子；`module.registerHooks()` API 提供了类似的钩子，这些钩子是同步的、在线程内运行的，并且适用于所有类型的模块。
-事实证明，支持异步钩子十分复杂，其中涉及工作线程编排，并且存在一些已被证明无法解决的问题。请参阅[异步自定义钩子的注意事项][]。由于 `module.register()` 将在 Node.js 的未来版本中移除，请尽快迁移到 `module.registerHooks()`。
+`module.register()` API 曾提供在独立线程上运行的异步模块自定义钩子，用于自定义 ES 模块。`module.registerHooks()` API 提供类似的钩子，它们同步运行在同一线程上，适用于所有类型的模块。若要继续在线程之外运行异步的模块自定义逻辑，用户可以自行创建线程来执行异步自定义逻辑，从本线程的同步钩子与其通信，并在主线程上阻塞以等待结果，类似 `module.register()` 的内部工作方式。
 
 ### DEP0206：在已完成最终化的 `Hmac` 实例上调用 `digest()`
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63624
     description: 运行时弃用。
   - version:
@@ -4373,7 +4398,7 @@ changes:
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/63249
     description: 仅文档弃用。
 -->
@@ -4423,9 +4448,14 @@ server.on('stream', (stream) => {
 
 <!-- YAML
 changes:
-  - version: v26.8.2
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64794
-    description: 运行时弃用。
+    description: Runtime deprecation.
+  - version:
+    - v26.8.2
+    - v24.22.0
+    pr-url: https://github.com/nodejs/node/pull/64794
+    description: Documentation-only.
 -->
 
 类型：运行时
@@ -4436,7 +4466,9 @@ changes:
 
 <!-- YAML
 changes:
-  - version: v26.8.2
+  - version:
+    - v26.8.2
+    - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/64342
     description: 仅文档弃用。
 -->
@@ -4514,7 +4546,7 @@ async function example() {
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/65988
     description: 仅文档弃用。
 -->
@@ -4528,7 +4560,7 @@ changes:
 
 <!-- YAML
 changes:
-  - version: REPLACEME
+  - version: v26.11.0
     pr-url: https://github.com/nodejs/node/pull/65988
     description: 仅文档弃用。
 -->
@@ -4537,6 +4569,68 @@ changes:
 
 `node:sqlite` 的 `StatementSync` 类已重命名为 `Statement`。
 `StatementSync` 作为已弃用的别名保留。请改用 `Statement`。
+
+<a id="DEP0212"></a>
+
+### DEP0212：`util.TextDecoder` 和 `util.TextEncoder`
+
+<!-- YAML
+changes:
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67461
+    description: Documentation-only deprecation.
+-->
+
+类型：仅文档
+
+`node:util` 的 `util.TextDecoder` 和 `util.TextEncoder` 已弃用。请改用全局的 `TextDecoder` 和 `TextEncoder`。
+
+<a id="DEP0213"></a>
+
+### DEP0213：TLS 重新协商
+
+<!-- YAML
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67618
+    description: Runtime deprecation. Renegotiation is disabled by default.
+  - version: v27.0.0-alpha.0.2.0
+    pr-url: https://github.com/nodejs/node/pull/67532
+    description: Documentation-only deprecation
+                 with `--pending-deprecation` support.
+-->
+
+类型：运行时
+
+TLS 重新协商已弃用且默认禁用。此功能的大部分将在后续版本中移除。预计只保留客户端接受服务器发起的重新协商请求的功能，且需主动启用以兼容旧服务器。
+
+这仅影响 TLS 1.2。TLS 1.3 标准已移除重新协商，因此从未支持此功能。
+
+请避免使用 TLS 重新协商。如果服务器需要客户端证书，应通过 [`tls.createServer()`][] 的 `requestCert` 选项在初始配置中请求证书。如果客户端需要更改已有连接的配置，应创建新连接。
+
+此变更影响多个 TLS API：
+
+* Node.js TLS 客户端若需要在本地发起重新协商，或接受服务器请求的重新协商，必须显式设置 [`tls.connect()`][] 的 `allowRenegotiation` 选项。接受服务器请求的重新协商不会发出弃用警告。
+* Node.js TLS 服务器若需要在本地发起重新协商，或接受客户端请求的重新协商，必须显式设置 [`tls.createServer()`][] 的 `allowRenegotiation` 选项，这会发出弃用警告。
+  如果未来移除客户端发起的重新协商，在服务器上将该选项设为 `true` 会抛出错误。
+* 两种情况下，发起重新协商（[`tlsSocket.renegotiate()`][]）都会发出弃用警告，应使用其他方式来避免此操作。此方法仅适用于通过 `allowRenegotiation` 选项创建的连接，否则会抛出错误。
+  如果未来移除主动发起重新协商的功能，该方法会抛出错误。
+* 无需再使用 [`tlsSocket.disableRenegotiation()`][] 禁用重新协商。除非连接创建时设置了 `allowRenegotiation` 选项，否则此调用无效果。
+* 只有服务器设置 `allowRenegotiation` 选项时，才会使用 `tls.CLIENT_RENEG_LIMIT` 和 `tls.CLIENT_RENEG_WINDOW` 属性来限制重新协商。读取或写入这两个属性中的任意一个都会发出弃用警告。
+  如果未来移除客户端发起的重新协商，这两个属性也很可能随之移除。
+
+### DEP0214: `tls.rootCertificates`
+
+<!-- YAML
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67827
+    description: Documentation-only deprecation.
+-->
+
+类型：仅文档
+
+[`tls.rootCertificates`][] 仅包含内置的 Mozilla CA 证书库。它不反映 Node.js TLS 客户端默认使用的 CA 证书，例如使用 [`--use-system-ca`][] 或 [`NODE_EXTRA_CA_CERTS`][] 添加的证书。使用 [`tls.getCACertificates('default')`][] 获取默认 CA 证书，或使用 `tls.getCACertificates('bundled')` 获取内置的 Mozilla CA 证书库。
 
 [DEP0142]: #dep0142-repl_builtinlibs
 [DEP0156]: #dep0156-aborted-property-and-abort-aborted-event-in-http
@@ -4551,6 +4645,7 @@ changes:
 [`--pending-deprecation`]: cli.md#--pending-deprecation
 [`--throw-deprecation`]: cli.md#--throw-deprecation
 [`--unhandled-rejections`]: cli.md#--unhandled-rejectionsmode
+[`--use-system-ca`]: cli.md#--use-system-ca
 [`Buffer.allocUnsafeSlow(size)`]: buffer.md#static-method-bufferallocunsafeslowsize-alignment
 [`Buffer.from(array)`]: buffer.md#static-method-bufferfromarray
 [`Buffer.from(buffer)`]: buffer.md#static-method-bufferfrombuffer
@@ -4559,8 +4654,11 @@ changes:
 [`CryptoKey`]: webcrypto.md#class-cryptokey
 [`Decipheriv`]: crypto.md#class-decipheriv
 [`Duplex.toWeb()`]: stream.md#streamduplextowebstreamduplex-options
+[`ERR_INVALID_MODULE_SPECIFIER`]: errors.md#err_invalid_module_specifier
+[`ERR_INVALID_PACKAGE_TARGET`]: errors.md#err_invalid_package_target
 [`Error.isError`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError
 [`KeyObject.from()`]: crypto.md#static-method-keyobjectfromkey
+[`NODE_EXTRA_CA_CERTS`]: cli.md#node_extra_ca_certsfile
 [`REPLServer.clearBufferedCommand()`]: repl.md#replserverclearbufferedcommand
 [`ReadStream.open()`]: fs.md#class-fsreadstream
 [`Server.getConnections()`]: net.md#servergetconnectionscallback
@@ -4583,18 +4681,17 @@ changes:
 [`crypto.createDecipheriv()`]: crypto.md#cryptocreatedecipherivalgorithm-key-iv-options
 [`crypto.createHash()`]: crypto.md#cryptocreatehashalgorithm-options
 [`crypto.createHmac()`]: crypto.md#cryptocreatehmacalgorithm-key-options
-[`crypto.fips`]: crypto.md#cryptofips
 [`crypto.pbkdf2()`]: crypto.md#cryptopbkdf2password-salt-iterations-keylen-digest-callback
 [`crypto.randomBytes()`]: crypto.md#cryptorandombytessize-callback
 [`crypto.scrypt()`]: crypto.md#cryptoscryptpassword-salt-keylen-options-callback
-[`crypto.setEngine()`]: crypto.md#cryptosetengineengine-flags
 [`decipher.final()`]: crypto.md#decipherfinaloutputencoding
 [`decipher.setAuthTag()`]: crypto.md#deciphersetauthtagbuffer-encoding
 [`dirent.parentPath`]: fs.md#direntparentpath
 [`dns.lookup()`]: dns.md#dnslookuphostname-options-callback
 [`dnsPromises.lookup()`]: dns.md#dnspromiseslookuphostname-options
 [`domain`]: domain.md
-[`ecdh.setPublicKey()`]: crypto.md#ecdhsetpublickeypublickey-encoding
+[`ecdh.generateKeys()`]: crypto.md#ecdhgeneratekeysencoding-format
+[`ecdh.setPrivateKey()`]: crypto.md#ecdhsetprivatekeyprivatekey-encoding
 [`emitter.listenerCount(eventName)`]: events.md#emitterlistenercounteventname-listener
 [`events.listenerCount(emitter, eventName)`]: events.md#eventslistenercountemitterortarget-eventname
 [`fs.Dir`]: fs.md#class-fsdir
@@ -4631,7 +4728,6 @@ changes:
 [`message.trailersDistinct`]: http.md#messagetrailersdistinct
 [`message.trailers`]: http.md#messagetrailers
 [`module.createRequire()`]: module.md#modulecreaterequirefilename
-[`module.register()`]: module.md#moduleregisterspecifier-parenturl-options
 [`module.registerHooks()`]: module.md#moduleregisterhooksoptions
 [`os.networkInterfaces()`]: os.md#osnetworkinterfaces
 [`os.tmpdir()`]: os.md#ostmpdir
@@ -4665,8 +4761,13 @@ changes:
 [`tls.SecureContext`]: tls.md#tlscreatesecurecontextoptions
 [`tls.TLSSocket`]: tls.md#class-tlstlssocket
 [`tls.checkServerIdentity()`]: tls.md#tlscheckserveridentityhostname-cert
+[`tls.connect()`]: tls.md#tlsconnectoptions-callback
 [`tls.createSecureContext()`]: tls.md#tlscreatesecurecontextoptions
 [`tls.createServer()`]: tls.md#tlscreateserveroptions-secureconnectionlistener
+[`tls.getCACertificates('default')`]: tls.md#tlsgetcacertificatestype
+[`tls.rootCertificates`]: tls.md#tlsrootcertificates
+[`tlsSocket.disableRenegotiation()`]: tls.md#tlssocketdisablerenegotiation
+[`tlsSocket.renegotiate()`]: tls.md#tlssocketrenegotiateoptions-callback
 [`url.format()`]: url.md#urlformaturlobject
 [`url.format(urlString)`]: url.md#urlformaturlstring
 [`url.parse()`]: url.md#urlparseurlstring-parsequerystring-slashesdenotehost
@@ -4687,7 +4788,6 @@ changes:
 [`zlib.bytesWritten`]: zlib.md#zlibbyteswritten
 [alloc]: buffer.md#static-method-bufferallocsize-fill-encoding
 [alloc_unsafe_size]: buffer.md#static-method-bufferallocunsafesize-alignment
-[异步自定义钩子的注意事项]: module.md#caveats-of-asynchronous-customization-hooks
 [from_arraybuffer]: buffer.md#static-method-bufferfromarraybuffer-byteoffset-length
 [from_string_encoding]: buffer.md#static-method-bufferfromstring-encoding
 [旧版 URL API]: url.md#legacy-url-api

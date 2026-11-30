@@ -1727,7 +1727,7 @@ added:
  - v20.5.0
  - v18.18.0
 changes:
- - version: REPLACEME
+ - version: v26.11.0
    pr-url: https://github.com/nodejs/node/pull/65640
    description: 当信号已中止时，监听器现在会收到一个
                 `abort` 事件，并且释放会取消待处理的调用。

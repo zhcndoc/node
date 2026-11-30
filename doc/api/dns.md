@@ -737,7 +737,7 @@ changes:
 <!-- YAML
 added: v0.1.16
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.0.0
     pr-url: https://github.com/nodejs/node/pull/64268
     description: 反向查询不再查阅 hosts 文件。
 -->
