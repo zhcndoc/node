@@ -835,12 +835,16 @@ added:
  - v23.10.0
  - v22.16.0
 changes:
-  - version: v26.12.0
+  - version:
+     - v26.12.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66431
     description: This flag was renamed from `--experimental-config-file` to
                  `--config-file` and is now stable. `--experimental-config-file`
                  and `--experimental-default-config-file` are kept as aliases.
-  - version: v26.7.0
+  - version:
+     - v26.7.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/64516
     description: Marked as release candidate.
 -->
@@ -1631,7 +1635,9 @@ Enable the experimental [`node:stream/iter`][] module.
 ### `--experimental-strip-private-modules`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 > Stability: 1 - Experimental
@@ -2383,20 +2389,6 @@ changes:
 > Stability: 3 - Legacy: Use [`--no-require-module`][] instead.
 
 Legacy alias for [`--no-require-module`][].
-
-### `--no-experimental-sqlite`
-
-<!-- YAML
-added: v22.5.0
-changes:
-  - version:
-    - v23.4.0
-    - v22.13.0
-    pr-url: https://github.com/nodejs/node/pull/55890
-    description: SQLite is unflagged but still experimental.
--->
-
-Disable the [`node:sqlite`][] module.
 
 ### `--no-experimental-vfs`
 
@@ -3326,7 +3318,9 @@ files must meet **both** criteria to be included in the coverage report.
 ### `--test-coverage-include-all`
 
 <!-- YAML
-added: v26.7.0
+added:
+ - v26.7.0
+ - v24.23.0
 -->
 
 > Stability: 1 - Experimental
@@ -3352,7 +3346,9 @@ the threshold specified, the process will exit with code `1`.
 ### `--test-forbid-only`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 Fails the test run if a test or suite is declared with `only: true`, including
@@ -4403,6 +4399,7 @@ one is included in the list below.
 * `--experimental-repl-await`
 * `--experimental-require-module`
 * `--experimental-specifier-resolution`
+* `--experimental-sqlite`
 * `--experimental-stream-iter`
 * `--experimental-strip-private-modules`
 * `--experimental-test-isolation`
@@ -4440,7 +4437,6 @@ one is included in the list below.
 * `--no-experimental-ffi`
 * `--no-experimental-global-navigator`
 * `--no-experimental-import-text`
-* `--no-experimental-sqlite`
 * `--no-experimental-strip-types`
 * `--no-experimental-vfs`
 * `--no-experimental-web-worker`
@@ -5088,7 +5084,6 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # prints 12
 [`module.setSourceMapsSupport()`]: module.md#modulesetsourcemapssupportenabled-options
 [`net.getDefaultAutoSelectFamilyAttemptTimeout()`]: net.md#netgetdefaultautoselectfamilyattempttimeout
 [`node:ffi`]: ffi.md
-[`node:sqlite`]: sqlite.md
 [`node:stream/iter`]: stream_iter.md
 [`node:vfs`]: vfs.md
 [`permission.drop()`]: permissions.md#permissiondropscope-reference

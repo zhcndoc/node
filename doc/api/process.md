@@ -2089,10 +2089,15 @@ Since it's not possible to build Node.js without libuv, this value is always `tr
 <!-- YAML
 added: v22.5.0
 changes:
-  - version: v27.0.0-alpha.0.0.0
+  - version:
+     - v27.0.0-alpha.0.0.0
+     - v26.14.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66482
     description: Returns a function that removes the registration.
-  - version: v26.12.0
+  - version:
+     - v26.12.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66436
     description: Marked as release candidate.
 -->
@@ -2217,10 +2222,15 @@ unregister();
 <!-- YAML
 added: v22.5.0
 changes:
-  - version: v27.0.0-alpha.0.0.0
+  - version:
+     - v27.0.0-alpha.0.0.0
+     - v26.14.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66482
     description: Returns a function that removes the registration.
-  - version: v26.12.0
+  - version:
+     - v26.12.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66436
     description: Marked as release candidate.
 -->
@@ -2246,7 +2256,9 @@ this means that there is a possibility that the callback will not be called unde
 <!-- YAML
 added: v22.5.0
 changes:
-  - version: v26.12.0
+  - version:
+     - v26.12.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66436
     description: Marked as release candidate.
 -->
@@ -3412,7 +3424,9 @@ added:
   - v23.6.0
   - v22.14.0
 changes:
-  - version: v26.11.0
+  - version:
+     - v26.11.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66213
     description: This API is no longer experimental.
 -->
@@ -4518,7 +4532,9 @@ added:
   - v23.6.0
   - v22.14.0
 changes:
-  - version: v26.11.0
+  - version:
+     - v26.11.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66213
     description: This API is no longer experimental.
 -->
