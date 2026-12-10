@@ -1764,7 +1764,7 @@ unless the user specified another socket type.
 <!-- YAML
 added: v0.1.90
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.3.0
     pr-url: https://github.com/nodejs/node/pull/67851
     description: Added the `options` argument with the `timeout` option.
   - version:
@@ -2119,7 +2119,7 @@ does not imply that the client has received anything yet.
 ### Event: `'sendingHeaders'`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.3.0
 -->
 
 Emitted synchronously, exactly once, immediately before the status line and
@@ -3719,6 +3719,19 @@ added: v12.9.0
 * Type: {number}
 
 The number of buffered bytes.
+
+### `outgoingMessage.writableNeedDrain`
+
+<!-- YAML
+added:
+  - v15.2.0
+  - v14.17.0
+-->
+
+* Type: {boolean}
+
+Is `true` if the message's buffer has been full and the message will emit
+`'drain'`.
 
 ### `outgoingMessage.writableObjectMode`
 

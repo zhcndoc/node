@@ -2939,8 +2939,11 @@ changes:
     frames retained by undrained streams, and unacknowledged `PING` and
     `SETTINGS` frames are all counted towards the current limit. When the limit
     is exceeded the session stops reading from the socket (applying
-    backpressure) until the application consumes the queued data. **Default:**
-    `10`.
+    backpressure) until the application consumes the queued data.
+    `stream.read(n)` can stall the whole session, including its other streams,
+    when the data it waits for — plus per-chunk overhead and data retained by
+    other streams — reaches `maxSessionMemory`.
+    **Default:** `10`.
   * `maxHeaderListPairs` {number} Sets the maximum number of header entries.
     This is similar to [`server.maxHeadersCount`][] or
     [`request.maxHeadersCount`][] in the `node:http` module. The minimum value
@@ -3174,8 +3177,11 @@ changes:
     frames retained by undrained streams, and unacknowledged `PING`
     and `SETTINGS` frames are all counted towards the current limit. When the
     limit is exceeded the session stops reading from the socket (applying
-    backpressure) until the application consumes the queued data. **Default:**
-    `10`.
+    backpressure) until the application consumes the queued data.
+    `stream.read(n)` can stall the whole session, including its other streams,
+    when the data it waits for — plus per-chunk overhead and data retained by
+    other streams — reaches `maxSessionMemory`.
+    **Default:** `10`.
   * `maxHeaderListPairs` {number} Sets the maximum number of header entries.
     This is similar to [`server.maxHeadersCount`][] or
     [`request.maxHeadersCount`][] in the `node:http` module. The minimum value
@@ -3374,6 +3380,9 @@ changes:
     informational responses and trailers, queued outbound data across the session
     is excluded from the memory check. Retained headers still count towards the
     limit. This exception does not apply to server push streams.
+    `stream.read(n)` can stall the whole session, including its other streams,
+    when the data it waits for — plus per-chunk overhead and data retained by
+    other streams — reaches `maxSessionMemory`.
     **Default:** `10`.
   * `maxHeaderListPairs` {number} Sets the maximum number of header entries.
     This is similar to [`server.maxHeadersCount`][] or
@@ -4494,7 +4503,7 @@ events, timed out sockets must be handled explicitly.
 #### `request.signal`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.3.0
 -->
 
 * Type: {AbortSignal}
@@ -4667,7 +4676,7 @@ After this event, no more events will be emitted on the response object.
 #### Event: `'sendingHeaders'`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.3.0
 -->
 
 Emitted synchronously, exactly once, immediately before the response headers are
@@ -5236,6 +5245,19 @@ added:
 The [`writable.writableLength`][] value of the [`Http2Stream`][] backing the
 response: the number of bytes queued to be written.
 
+#### `response.writableNeedDrain`
+
+<!-- YAML
+added:
+  - v26.1.0
+  - v24.16.0
+-->
+
+* Type: {boolean}
+
+The [`writable.writableNeedDrain`][] value of the [`Http2Stream`][] backing the
+response.
+
 #### `response.writableObjectMode`
 
 <!-- YAML
@@ -5621,4 +5643,5 @@ you need to implement any fall-back behavior yourself.
 [`writable.writableFinished`]: stream.md#writablewritablefinished
 [`writable.writableHighWaterMark`]: stream.md#writablewritablehighwatermark
 [`writable.writableLength`]: stream.md#writablewritablelength
+[`writable.writableNeedDrain`]: stream.md#writablewritableneeddrain
 [error code]: #error-codes-for-rst_stream-and-goaway

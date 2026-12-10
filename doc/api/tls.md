@@ -691,6 +691,13 @@ server.on('keylog', (line, tlsSocket) => {
 <!-- YAML
 added: v0.9.2
 changes:
+  - version:
+     - v27.0.0-alpha.0.3.0
+     - v26.15.0
+     - v24.24.0
+     - v22.24.0
+    pr-url: https://github.com/nodejs-private/node-private/pull/951
+    description: The `sessionData` is now opaque and bound to the SNI.
   - version: v0.11.12
     pr-url: https://github.com/nodejs/node-v0.x-archive/pull/7118
     description: The `callback` argument is now supported.
@@ -706,6 +713,13 @@ The listener callback is passed three arguments when called:
 * `sessionData` {Buffer} The TLS session data
 * `callback` {Function} A callback function taking no arguments that must be
   invoked in order for data to be sent or received over the secure connection.
+
+`sessionData` is an opaque Node.js value, not a DER-encoded TLS session. It is
+bound to the ClientHello SNI and must be stored and returned without
+modification. Session data cached by Node.js versions that predate this binding
+is rejected as a cache miss, and the connection continues with a full
+handshake. Applications sharing a session cache between Node.js versions during
+a rolling upgrade must tolerate temporary cache misses and full handshakes.
 
 Listening for this event will have an effect only on connections established
 after the addition of the event listener.
@@ -762,6 +776,14 @@ An npm module like [asn1.js][] may be used to parse the certificates.
 
 <!-- YAML
 added: v0.9.2
+changes:
+  - version:
+     - v27.0.0-alpha.0.3.0
+     - v26.15.0
+     - v24.24.0
+     - v22.24.0
+    pr-url: https://github.com/nodejs-private/node-private/pull/951
+    description: The `sessionData` is now opaque and bound to the SNI.
 -->
 
 The `'resumeSession'` event is emitted when the client requests to resume a
@@ -777,6 +799,7 @@ called:
 The event listener should perform a lookup in external storage for the
 `sessionData` saved by the [`'newSession'`][] event handler using the given
 `sessionId`. If found, call `callback(null, sessionData)` to resume the session.
+The value must be treated as opaque and returned without modification.
 If not found, the session cannot be resumed. `callback()` must be called
 without `sessionData` so that the handshake can continue and a new session can
 be created. It is possible to call `callback(err)` to terminate the incoming
@@ -1347,7 +1370,7 @@ to implement the `tls-unique` channel binding from [RFC 5929][].
 ### `tlsSocket.getNegotiatedGroup()`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.3.0
 -->
 
 * Returns: {string|undefined} The name of the TLS group used for key
@@ -1433,14 +1456,16 @@ certificate.
 The certificate may contain information about the public key, depending on
 the key type.
 
-For RSA keys, the following properties may be defined:
+For RSA and RSA-PSS keys, the following properties may be defined:
 
 * `bits` {number} The RSA bit size. Example: `1024`.
 * `exponent` {string} The RSA exponent, as a string in hexadecimal number
   notation. Example: `'0x010001'`.
 * `modulus` {string} The RSA modulus, as a hexadecimal string. Example:
   `'B56CE45CB7...'`.
-* `pubkey` {Buffer} The public key.
+* `pubkey` {Buffer} The DER-encoded SubjectPublicKeyInfo (SPKI). For RSA-PSS
+  keys, it includes the RSA-PSS algorithm identifier and any restrictions in
+  the public key's RSA-PSS parameters.
 
 For EC keys, the following properties may be defined:
 
@@ -1738,6 +1763,12 @@ added:
 The `tlsSocket.setKeyCert()` method sets the private key and certificate to use
 for the socket. This is mainly useful if you wish to select a server certificate
 from a TLS server's `ALPNCallback`.
+
+If `context` has no certificate, the socket keeps its current certificate and
+only the `ca` and `crl` of `context` are applied. A `ca` replaces the trust
+store used to verify the peer certificate, including any CRL added to it
+before, while a `crl` without a `ca` is added to the current trust store. A
+context without a certificate, `ca` or `crl` throws an error.
 
 ### `tlsSocket.setMaxSendFragment(size)`
 
@@ -2610,7 +2641,7 @@ console.log(tls.getCiphers()); // ['aes128-gcm-sha256', 'aes128-sha', ...]
 ## `tls.getGroups()`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.3.0
 -->
 
 * Returns: {string\[]}
@@ -2651,7 +2682,7 @@ console.log(tls.getCertificateCompressionAlgorithms()); // ['zlib', 'brotli', 'z
 
 <!-- YAML
 added: v12.3.0
-deprecated: REPLACEME
+deprecated: v27.0.0-alpha.0.3.0
 -->
 
 > Stability: 0 - Deprecated. Use [`tls.getCACertificates()`][] instead.
