@@ -1380,6 +1380,9 @@ variables which configure Node.js][environment_variables], such as `NODE_OPTIONS
 are parsed and applied. If the same variable is defined in the environment and
 in the file, the value from the environment takes precedence.
 
+The flag is only recognized before the script. Arguments after the script name
+or after `--` are passed to the script and are not read as Node.js options.
+
 You can pass multiple `--env-file` arguments. Subsequent files override
 pre-existing variables defined in previous files.
 
@@ -1534,6 +1537,16 @@ added:
 > Stability: 1.1 - Active Development
 
 Enable experimental support for inspector network resources.
+
+### `--experimental-jsonc`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> Stability: 1.0 - Early development
+
+Enable the experimental [`node:formats/jsonc`][] module.
 
 ### `--experimental-network-inspection`
 
@@ -4432,6 +4445,7 @@ one is included in the list below.
 * `--experimental-eventsource`
 * `--experimental-import-meta-resolve`
 * `--experimental-json-modules`
+* `--experimental-jsonc`
 * `--experimental-modules`
 * `--experimental-package-map`
 * `--experimental-print-required-tla`
@@ -5126,6 +5140,7 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # prints 12
 [`module.setSourceMapsSupport()`]: module.md#modulesetsourcemapssupportenabled-options
 [`net.getDefaultAutoSelectFamilyAttemptTimeout()`]: net.md#netgetdefaultautoselectfamilyattempttimeout
 [`node:ffi`]: ffi.md
+[`node:formats/jsonc`]: formats.md#jsonc
 [`node:formats/yaml`]: formats.md#yaml
 [`node:stream/iter`]: stream_iter.md
 [`node:vfs`]: vfs.md
