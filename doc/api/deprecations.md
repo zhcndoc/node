@@ -4975,6 +4975,9 @@ changes:
   - version: REPLACEME
     pr-url: https://github.com/nodejs/node/pull/67271
     description: Runtime deprecation.
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/68523
+    description: Documentation-only.
 -->
 
 Type: Runtime
@@ -4999,6 +5002,9 @@ changes:
   - version: REPLACEME
     pr-url: https://github.com/nodejs/node/pull/68009
     description: Runtime deprecation.
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/68523
+    description: Documentation-only.
 -->
 
 Type: Runtime

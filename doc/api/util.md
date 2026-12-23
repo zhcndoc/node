@@ -604,9 +604,11 @@ const results = await Promise.all([
 added:
   - v23.11.0
   - v22.15.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/68454
+    description: The API is no longer experimental.
 -->
-
-> Stability: 1 - Experimental
 
 * `actual` {Array|string} The first value to compare
 
@@ -794,6 +796,9 @@ util.formatWithOptions({ colors: true }, 'See object %O', { foo: 42 });
 <!-- YAML
 added: v22.9.0
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/68454
+    description: The API is no longer experimental.
   - version:
     - v23.7.0
     - v22.14.0
@@ -810,8 +815,6 @@ changes:
     pr-url: https://github.com/nodejs/node/pull/55626
     description: The API is renamed from `util.getCallSite` to `util.getCallSites()`.
 -->
-
-> Stability: 1.1 - Active development
 
 * `frameCount` {integer} Optional number of frames to capture as call site objects.
   **Default:** `10`. Allowable range is between 1 and 200.
