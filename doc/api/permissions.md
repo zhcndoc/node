@@ -12,7 +12,11 @@
 
 如果您发现潜在的安全漏洞，请参阅我们的 [安全策略][]。
 
+<a id="process-based-permissions"></a>
+
 ## 基于进程的权限
+
+<a id="permission-model"></a>
 
 ### 权限模型
 
@@ -43,7 +47,7 @@ Node.js 权限模型是一种在执行期间限制访问特定资源的机制。
 ```console
 $ node --permission index.js
 
-Error: Access to this API has been restricted
+Error: Access to this API has been restricted. Use --allow-fs-read to manage permissions.
     at node:internal/main/run_main_module:23:47 {
   code: 'ERR_ACCESS_DENIED',
   permission: 'FileSystemRead',
@@ -56,6 +60,8 @@ Error: Access to this API has been restricted
 要授予访问环境变量的权限，请使用 [`--allow-env`][]。
 
 要允许访问网络，请使用 [`--allow-net`][]；在使用权限模型时，要允许使用原生插件，请使用 [`--allow-addons`][] 标志。对于 WASI，请使用 [`--allow-wasi`][] 标志。对于 FFI，请使用 [`--allow-ffi`][] 标志。`node:ffi`（[`node:ffi`](ffi.md)）模块仅在支持 FFI 的构建中可用。
+
+Unix 域套接字和 Windows 命名管道由网络权限管控。通过 `node:net` 绑定、监听或连接它们需要 [`--allow-net`][]，文件系统标志 [`--allow-fs-read`][] 和 [`--allow-fs-write`][] 不适用于此检查。即使 Unix 域套接字会创建文件系统条目，也是如此。[`--allow-net`][] 因此涵盖了操作系统允许的本地服务连接及套接字创建权限。
 
 要允许使用 OpenSSL STORE 加载器（例如，从传递给 [`crypto.createPrivateKey()`][] 的 {URL} 中加载私钥），请使用 [`--allow-openssl-store`][] 标志。
 此标志会向已配置的 OpenSSL STORE 加载器授予广泛权限；这些加载器可能会访问文件、设备、令牌或网络。加载器执行的访问不受 `fs.read`、`fs.write` 或 `net` 权限范围的限制。
@@ -86,6 +92,8 @@ process.permission.has('fs.read', '/home/rafaelgss/protected-folder'); // false
 调用时省略引用会撤销整个作用域。传入引用时，只撤销该资源的权限。引用不得为空字符串或空 `Uint8Array`，否则会抛出 `ERR_INVALID_ARG_VALUE` 错误。
 撤销权限仅影响后续的访问检查，不会关闭文件描述符、网络套接字、子进程或 Worker 线程等已打开的资源，也不会撤销对这些资源的访问。应用程序应在不再需要时关闭或终止这些资源。
 
+权限被撤销后，如果不带 `execArgv` 选项创建 `worker_threads.Worker`，通过继承的标志也不会恢复该权限。撤销前已创建的 Worker 不受影响。
+
 您只能撤销明确授予的精确资源。传递给 `drop()` 的 reference 必须与原始授予内容匹配。如果权限是使用通配符（`*`）授予的，则只能通过不传入 reference 调用 `drop()` 来撤销整个作用域。如果授予的是目录（例如 `--allow-fs-read=/my/folder`），则不能撤销其中的单个文件——必须撤销最初授予的同一个目录。
 
 ```js
@@ -103,6 +111,8 @@ process.permission.has('fs.read', '/etc/myapp/config.json'); // false
 // 完全撤销子进程权限
 process.permission.drop('child');
 ```
+
+<a id="audit-mode"></a>
 
 #### 审计模式
 
@@ -200,6 +210,10 @@ $ node -r /path/to/custom-require.js --permission index.js
 部分 `node:fs` 操作使用已打开的文件描述符而非路径，因此无法关联到 `--allow-fs-read` 或 `--allow-fs-write` 授权。启用权限模型时，这些操作会被禁用，并抛出 `ERR_ACCESS_DENIED`，无论描述符如何获取。这既适用于顶层 `node:fs` 函数，也适用于等效的 `FileHandle` 方法，目前包括 `fsync`/`fdatasync`、`fchmod`、`fchown` 和 `futimes`（及其同步版本）。
 
 在[审计模式](#audit-mode)下，这些操作不会被禁用，仍可正常运行。不会为这些操作发布诊断通道消息。
+
+通过 `fs.symlink()`、`fs.symlinkSync()` 或 `fsPromises.symlink()` 创建符号链接时，需要全局文件系统读写权限，否则会产生 `ERR_ACCESS_DENIED`。符号链接可以指向已授权路径之外，因此作用域仅限特定目录的读写授予不满足此条件。若确需维护受信任环境中的链接，请评估 `--allow-fs-read=*` 和 `--allow-fs-write=*` 所授权限的范围。`fs.symlinkSync()` 会抛出该错误，`fs.symlink()` 将其传给回调，`fsPromises.symlink()` 则会拒绝 Promise。
+
+[审计模式](#audit-mode)不强制实施上述限制，而是通过诊断通道报告超出已授予路径范围的访问。
 
 #### 环境变量权限
 
@@ -328,7 +342,7 @@ npx --node-options="--permission" package-name
 
 在使用此系统之前，您需要了解一些约束：
 
-* 权限模型不会继承到工作线程。默认的 `worker_threads.Worker`（未设置 `execArgv` 选项）仍会接收父进程的 CLI 标志，包括传递给父进程的 `--permission` 和 `--allow-*`。显式设置 `execArgv`（包括 `execArgv: []`）会替换继承的标志。此时，除非在 `execArgv` 中再次列出这些标志，否则工作线程不会保留父进程的权限模型授权。这是有意为之的差异，并非绕过。
+* Worker 线程根据其命令行标志启用权限模型。默认的 `worker_threads.Worker`（未设置 `execArgv`）接收父进程的命令行参数，包括父进程收到的 `--permission` 和 `--allow-*`。如果显式指定 `execArgv`，Worker 会使用指定的参数；请在 `execArgv` 中显式纳入所需权限模型标志，使访问限制在 Worker 中生效。对于使用默认参数的 Worker，父进程创建 Worker 前通过 [`permission.drop()`][] 撤销的权限在 Worker 中同样会撤销。
 * 使用权限模型时，以下功能将受到限制：
   * 原生模块
   * 网络
@@ -343,7 +357,7 @@ npx --node-options="--permission" package-name
   * 挂载虚拟文件系统
 * 权限模型会在 Node.js 环境设置完成后初始化。不过，某些标志（例如 `--env-file` 或 `--openssl-config`）会在环境初始化前读取文件。因此，这些标志不受权限模型规则约束。通过 `v8.setFlagsFromString` 在运行时设置的 V8 标志也同样如此。
 * Node.js 自身在由操作员标志选定的位置创建、写入或读取的文件，可能不会始终受到权限模型检查，特别是在该标志接受会展开为多个路径的模板或模式时。例如，即使展开后的路径不在 `--allow-fs-write` 的授权范围内，`--trace-event-file-pattern`（`${rotation}`）轮换生成的跟踪文件仍可能被写入。由于位置由操作员选择，此类疏漏被视为常规 bug，而非漏洞。请通过常规问题跟踪器报告。
-* 启用权限模型时，无法加载运行时可加载扩展，这会影响 sqlite 模块。
+* 开启权限模型时，SQLite 模块无法加载运行时可加载扩展。[审计模式](#audit-mode)允许应用观察此类操作。如果扩展路径不在 `--allow-fs-read` 的授权范围内，`database.loadExtension()` 会发布诊断消息。
 * 启用权限模型时，SQLite 的 [URI 文件名][URI filenames]会被禁用。`node:sqlite` 模块拒绝 {URL} 对象和以 `file:` 开头的路径，`ATTACH DATABASE` 将此类名称视为普通文件路径。
 * 通过 `node:fs` 模块使用已有的文件描述符会绕过权限模型。
 
@@ -369,7 +383,9 @@ npx --node-options="--permission" package-name
 
 * 符号链接将被跟随，即使指向未授予访问权限的路径位置。相对符号链接可能允许访问任意文件和目录。当启用权限模型启动应用程序时，必须确保授予访问权限的路径不包含相对符号链接。
 
-[安全策略]: https://github.com/nodejs/node/blob/main/SECURITY.md
+* [`fs.watch()`][] 开始监听时会把路径解析为规范形式。如果解析结果不在授权范围内，例如授权目录中的符号链接指向外部，则会抛出 `ERR_ACCESS_DENIED`。在 macOS 上，`/var`、`/tmp` 和 `/etc` 会按各自对应的 `/private` 位置处理。对于其他符号链接，不会越过授权路径。在 POSIX 系统上，符号链接后的 `..` 会按解引用后的结果解析，并检查是否落在授权路径内；Windows 则先按文本规范路径中的 `..`。
+
+[Security Policy]: https://github.com/nodejs/node/blob/main/SECURITY.md
 [URI filenames]: https://www.sqlite.org/uri.html
 [`--allow-addons`]: cli.md#--allow-addons
 [`--allow-child-process`]: cli.md#--allow-child-process
@@ -390,6 +406,7 @@ npx --node-options="--permission" package-name
 [`--permission`]: cli.md#--permission
 [`--use-env-proxy`]: cli.md#--use-env-proxy
 [`crypto.createPrivateKey()`]: crypto.md#cryptocreateprivatekeykey
+[`fs.watch()`]: fs.md#fswatchfilename-options-listener
 [`npx`]: https://docs.npmjs.com/cli/commands/npx
 [`permission.drop()`]: process.md#processpermissiondropscope-reference
 [`permission.has()`]: process.md#processpermissionhasscope-reference

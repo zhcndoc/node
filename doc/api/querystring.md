@@ -14,7 +14,7 @@
 const querystring = require('node:querystring');
 ```
 
-`querystring` 的性能优于 {URLSearchParams}，但它不是一个标准化的 API。当性能不是关键因素或需要与浏览器代码兼容时，请使用 {URLSearchParams}。
+如需兼容浏览器端代码，请使用标准的 {URLSearchParams} API。
 
 ## `querystring.decode()`
 

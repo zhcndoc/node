@@ -250,6 +250,16 @@ REPL 支持类似于 [ZSH][] 的双向反向 i 搜索。它由
 改变方向会立即从当前位置开始向预期
 方向搜索下一个条目。
 
+### 粘贴输入
+
+<!-- YAML
+added: REPLACEME
+-->
+
+REPL 从终端读取并向终端写入时，会启用终端的括号式粘贴模式，由终端标记粘贴文本的起止位置。REPL 等全部文本到达后再逐行处理，就像逐行键入一样。粘贴文本中的 Tab 字符会按原样插入，不触发补全。终端退出原始模式时会禁用粘贴模式，例如启用 `breakEvalOnSigint` 求值代码期间、进程暂停或 REPL 关闭时。
+
+不支持括号式粘贴模式的终端不受影响。
+
 ### 自定义求值函数
 
 当创建新的 [`repl.REPLServer`][] 时，可以提供自定义求值函数。例如，这可用于实现完全自定义的 REPL
@@ -626,33 +636,43 @@ npx codemod@latest @nodejs/repl-builtin-modules
 <!-- YAML
 added: v0.1.91
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66289
+    description: The `defineDefaultCommands` option has been added.
   - version:
      - v25.9.0
     pr-url: https://github.com/nodejs/node/pull/62188
-    description: "已添加 `handleError` 参数。"
+    description: The `handleError` parameter has been added.
   - version: v24.1.0
     pr-url: https://github.com/nodejs/node/pull/58003
-    description: "在添加多行命令时，增加了添加/编辑/删除多行的可能性。"
+    description: Added the possibility to add/edit/remove multilines
+                 while adding a multiline command.
   - version: v24.0.0
     pr-url: https://github.com/nodejs/node/pull/57400
-    description: "多行指示符现在是 `|`，而不是 `...`。增加了对多行历史记录的支持。现在可以通过访问历史记录并编辑命令来“修复”带有语法错误的多行命令。当从旧版 node 访问多行历史记录时，多行结构不会被保留。"
+    description: The multi-line indicator is now "|" instead of "...".
+                 Added support for multi-line history.
+                 It is now possible to "fix" multi-line commands with syntax errors
+                 by visiting the history and editing the command.
+                 When visiting the multiline history from an old node version,
+                 the multiline structure is not preserved.
   - version:
      - v13.4.0
      - v12.17.0
     pr-url: https://github.com/nodejs/node/pull/30811
-    description: "现在可以使用 `preview` 选项。"
+    description: The `preview` option is now available.
   - version: v12.0.0
     pr-url: https://github.com/nodejs/node/pull/26518
-    description: "在所有情况下，`terminal` 选项现在都遵循默认描述，且 `useColors` 会在可用时检查 `hasColors()`。"
+    description: The `terminal` option now follows the default description in
+                 all cases and `useColors` checks `hasColors()` if available.
   - version: v10.0.0
     pr-url: https://github.com/nodejs/node/pull/19187
-    description: "移除了 `REPL_MAGIC_MODE` `replMode`。"
+    description: The `REPL_MAGIC_MODE` `replMode` was removed.
   - version: v6.3.0
     pr-url: https://github.com/nodejs/node/pull/6635
-    description: "现在支持 `breakEvalOnSigint` 选项。"
+    description: The `breakEvalOnSigint` option is supported now.
   - version: v5.8.0
     pr-url: https://github.com/nodejs/node/pull/5388
-    description: "现在 `options` 参数是可选的。"
+    description: The `options` parameter is optional now.
 -->
 
 * `options` {Object|string}
@@ -676,6 +696,7 @@ changes:
     * `'ignore'` 跳过所有剩余的错误处理。
     * `'unhandled'` 将异常视为完全未处理。在这种情况下，错误将传递给进程范围的异常处理程序，例如 [`'uncaughtException'`][] 事件。
       `'unhandled'` 值在 `REPLServer` 实例已关闭的情况下是否可取，取决于特定的用例。
+  * `defineDefaultCommands` {boolean} 若为 `false`，则不注册内置命令（`.break`、`.clear`、`.editor`、`.exit`、`.help`、`.load` 和 `.save`），REPL 会以无命令状态启动。仍可通过 [`replServer.defineCommand()`][] 添加自定义命令。**默认值：** `true`。
 * 返回：{repl.REPLServer}
 
 `repl.start()` 方法创建并启动 [`repl.RePLServer`][] 实例。
@@ -1023,6 +1044,7 @@ server.listen(8000);
 [`readline.InterfaceCompleter`]: readline.md#use-of-the-completer-function
 [`repl.ReplServer`]: #class-replserver
 [`repl.start()`]: #replstartoptions
+[`replServer.defineCommand()`]: #replserverdefinecommandkeyword-cmd
 [`reverse-i-search`]: #reverse-i-search
 [`util.inspect()`]: util.md#utilinspectobject-options
 [自定义评估函数]: #custom-evaluation-functions

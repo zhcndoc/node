@@ -11,7 +11,7 @@ export default {
   ],
 
   global: {
-    version: "v27.0.0-alpha.0.2.0",
+    version: "v27.0.0-alpha.0.5.0",
     repository: "zhcndoc/node",
     ref: "main",
     baseURL: "https://node.zhcndoc.com",

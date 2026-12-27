@@ -1115,7 +1115,9 @@ imports 字段中的条目必须是以 `#` 开头的字符串。
 ### `"private"`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 * 类型：{boolean}
@@ -1136,8 +1138,8 @@ added: v27.0.0-alpha.0.0.0
 [条件导出]: #conditional-exports
 [ES 模块]: esm.md
 [ES 模块]: esm.md
-[本节的 Node.js 文档]: https://github.com/nodejs/node/blob/HEAD/doc/api/packages.md#conditions-definitions
-[运行时键]: https://runtime-keys.proposal.wintercg.org/
+[Node.js documentation for this section]: https://github.com/nodejs/node/blob/HEAD/doc/api/packages.md#conditions-definitions
+[Runtime Keys]: https://runtime-keys.proposal.wintercg.org/
 [语法检测]: #syntax-detection
 [TypeScript]: typescript.md
 [Web Worker]: globals.md#class-worker
@@ -1163,11 +1165,11 @@ added: v27.0.0-alpha.0.0.0
 [自定义钩子]: module.md#customization-hooks
 [入口点]: #package-entry-points
 [文件夹作为模块]: modules.md#folders-as-modules
-[导入映射]: https://github.com/WICG/import-maps
+[import maps]: https://github.com/WICG/import-maps
 [从 CommonJS 模块加载 ECMAScript 模块]: modules.md#loading-ecmascript-modules-using-require
 [merve]: https://github.com/anonrig/merve
 [package resolution algorithm]: esm.md#resolution-algorithm-specification
-[包文件夹映射]: https://github.com/WICG/import-maps#packages-via-trailing-slashes
+[packages folder mapping]: https://github.com/WICG/import-maps#packages-via-trailing-slashes
 [path rules for export targets]: #path-rules-and-validation-for-export-targets
 [解析算法伪代码]: modules.md#all-together
 [使用包名自引用]: #self-referencing-a-package-using-its-name
@@ -1175,6 +1177,4 @@ added: v27.0.0-alpha.0.0.0
 [子路径导入]: #subpath-imports
 [双重 CommonJS/ES 模块包部分]: #dual-commonjses-module-packages
 [完整的说明符路径]: esm.md#mandatory-file-extensions
-[包示例仓库]: https://github.com/nodejs/package-examples
-[ES module]: esm.md
-[Runtime Keys]: https://runtime-keys.proposal.wintercg.org/
+[the package examples repository]: https://github.com/nodejs/package-examples

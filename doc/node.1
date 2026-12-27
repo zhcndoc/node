@@ -8,6 +8,7 @@
 .\"======================================================================
 .Dd $Mdocdate$
 .Dt NODE 1
+.Os
 .
 .Sh NAME
 .Nm node
@@ -102,7 +103,7 @@ $ node --permission --allow-fs-read=* index.js
 node:internal/child_process:388
   const err = this._handle.spawn(options);
                            ^
-Error: Access to this API has been restricted
+Error: Access to this API has been restricted. Use --allow-child-process to manage permissions.
     at ChildProcess.spawn (node:internal/child_process:388:28)
     at node:internal/main/run_main_module:17:47 {
   code: 'ERR_ACCESS_DENIED',
@@ -256,6 +257,8 @@ When using the Permission Model, the process will not be able to access
 network by default.
 Attempts to do so will throw an \fBERR_ACCESS_DENIED\fR unless the
 user explicitly passes the \fB--allow-net\fR flag when starting Node.js.
+This includes Unix domain sockets and Windows named pipes. Their paths are not
+checked against \fB--allow-fs-read\fR or \fB--allow-fs-write\fR.
 Example:
 .Bd -literal
 const http = require('node:http');
@@ -308,7 +311,7 @@ new WASI({
 .Bd -literal
 $ node --permission --allow-fs-read=* index.js
 
-Error: Access to this API has been restricted
+Error: Access to this API has been restricted. Use --allow-wasi to manage permissions.
     at node:internal/main/run_main_module:30:49 {
   code: 'ERR_ACCESS_DENIED',
   permission: 'WASI',
@@ -329,7 +332,7 @@ new Worker(__filename);
 .Bd -literal
 $ node --permission --allow-fs-read=* index.js
 
-Error: Access to this API has been restricted
+Error: Access to this API has been restricted. Use --allow-worker to manage permissions.
     at node:internal/main/run_main_module:17:47 {
   code: 'ERR_ACCESS_DENIED',
   permission: 'WorkerThreads'
@@ -817,6 +820,8 @@ making them available to applications on \fBprocess.env\fR. The environment
 variables which configure Node.js, such as \fBNODE_OPTIONS\fR,
 are parsed and applied. If the same variable is defined in the environment and
 in the file, the value from the environment takes precedence.
+The flag is only recognized before the script. Arguments after the script name
+or after \fB--\fR are passed to the script and are not read as Node.js options.
 You can pass multiple \fB--env-file\fR arguments. Subsequent files override
 pre-existing variables defined in previous files.
 An error is thrown if the file does not exist.
@@ -875,6 +880,10 @@ dtls documentation for details.
 .It Fl -experimental-eventsource
 Enable exposition of EventSource Web API on the global scope.
 .
+.It Fl -experimental-fileapi
+Enable exposition of the File API globals \fBFileReader\fR, \fBFileReaderSync\fR,
+and \fBProgressEvent\fR on the global scope.
+.
 .It Fl -experimental-import-meta-resolve
 Enable experimental \fBimport.meta.resolve()\fR parent URL support, which allows
 passing a second \fBparentURL\fR argument for contextual resolution.
@@ -882,6 +891,12 @@ Previously gated the entire \fBimport.meta.resolve\fR feature.
 .
 .It Fl -experimental-inspector-network-resource
 Enable experimental support for inspector network resources.
+.
+.It Fl -experimental-jsonc
+Enable the experimental \fBnode:formats/jsonc\fR module.
+.
+.It Fl -experimental-logger
+Enable the experimental \fBnode:logger\fR module.
 .
 .It Fl -experimental-network-inspection
 Enable experimental support for the network inspection with Chrome DevTools.
@@ -937,6 +952,15 @@ collecting code coverage from tests for more details.
 Enable module mocking in the test runner.
 This feature requires \fB--allow-worker\fR if used with the Permission Model.
 .
+.It Fl -experimental-test-repeat
+The total number of times to execute each selected test, including the first
+execution. The value must be an integer between \fB1\fR and \fB4294967295\fR. The
+default is \fB1\fR. Test and suite \fBrepeat\fR options take precedence over this
+value. See the documentation on repeating tests for more details.
+A value greater than \fB1\fR cannot be used with \fB--test-update-snapshots\fR. Snapshot
+update mode executes every test once, so run the tests again without
+\fB--test-update-snapshots\fR to check them across repetitions.
+.
 .It Fl -experimental-test-tag-filter Ns = Ns Ar '<expr>'
 Run only tests that match the provided boolean tag-filter expression. Tests
 declare tags via the \fBtags\fR option on \fBtest()\fR, \fBit()\fR, \fBsuite()\fR, or
@@ -958,6 +982,9 @@ Enable experimental WebAssembly System Interface (WASI) support.
 .
 .It Fl -experimental-worker-inspection
 Enable experimental support for the worker inspection with Chrome DevTools.
+.
+.It Fl -experimental-yaml
+Enable the experimental \fBnode:formats/yaml\fR module.
 .
 .It Fl -force-context-aware
 Disable loading native addons that are not context-aware.
@@ -1275,9 +1302,6 @@ Disable importing modules with \fBwith { type: 'text' }\fR.
 .It Fl -no-experimental-require-module
 Legacy alias for \fB--no-require-module\fR.
 .
-.It Fl -no-experimental-sqlite
-Disable the \fBnode:sqlite\fR module.
-.
 .It Fl -no-experimental-vfs
 Disable the experimental \fBnode:vfs\fR module and \fB--vfs-load\fR.
 .
@@ -1352,7 +1376,6 @@ developers may leverage to detect deprecated API usage.
 .It Fl -permission
 Enable the Permission Model for current process. When enabled, the
 following permissions are restricted:
-
 .Bl -bullet
 .It
 File System - manageable through
@@ -1802,6 +1825,7 @@ subtests inherit this value from their parent. The default value is \fBInfinity\
 .
 .It Fl -test-update-snapshots
 Regenerates the snapshot files used by the test runner for snapshot testing.
+It cannot be used with an \fB--experimental-test-repeat\fR value greater than \fB1\fR.
 .
 .It Fl -throw-deprecation
 Throw errors for deprecations.
@@ -1812,6 +1836,10 @@ Set \fBprocess.title\fR on startup.
 .It Fl -tls-cipher-list Ns = Ns Ar list
 Specify an alternative default TLS cipher list. Requires Node.js to be built
 with crypto support (default).
+.
+.It Fl -tls-groups Ns = Ns Ar list
+Set \fBtls.DEFAULT_ECDH_CURVE\fR, the default colon-separated list of TLS
+groups used for key agreement. \fBDefault:\fR \fB'auto'\fR.
 .
 .It Fl -tls-keylog Ns = Ns Ar file
 Log TLS key material to a file. The key material is in NSS \fBSSLKEYLOGFILE\fR
@@ -1991,9 +2019,11 @@ Chromium's policy for locally trusted certificates, but with some differences:
 On macOS, the following settings are respected:
 .Bl -bullet
 .It
-Default and System Keychains.Bl -bullet
+Default and System Keychains
+.Bl -bullet
 .It
-Trust:.Bl -bullet
+Trust:
+.Bl -bullet
 .It
 Any certificate where the “When using this certificate” flag is set to “Always Trust” or
 .It
@@ -2006,9 +2036,11 @@ The certificate must also be valid, with "X.509 Basic Policy" set to  “Always 
 On Windows, the following settings are respected:
 .Bl -bullet
 .It
-Local Machine (accessed via \fBcertlm.msc\fR).Bl -bullet
+Local Machine (accessed via \fBcertlm.msc\fR)
+.Bl -bullet
 .It
-Trust:.Bl -bullet
+Trust:
+.Bl -bullet
 .It
 Trusted Root Certification Authorities
 .It
@@ -2024,9 +2056,11 @@ Enterprise Trust -> Group Policy -> Trusted People
 .El
 .El
 .It
-Current User (accessed via \fBcertmgr.msc\fR).Bl -bullet
+Current User (accessed via \fBcertmgr.msc\fR)
+.Bl -bullet
 .It
-Trust:.Bl -bullet
+Trust:
+.Bl -bullet
 .It
 Trusted Root Certification Authorities
 .It
@@ -2160,7 +2194,6 @@ node --watch --watch-preserve-output test.js
 .It Fl -zero-fill-buffers
 Automatically zero-fills all newly allocated \fBBuffer\fR instances.
 .
-
 .El
 .
 .Sh ENVIRONMENT
@@ -2203,7 +2236,6 @@ its directory: nothing is written to it and it is not created if missing.
 When set, colors will not be used in the REPL.
 .
 .It Ev NODE_DISABLE_COMPILE_CACHE Ar 1
-
 Disable the module compile cache for the Node.js instance. See the documentation of
 module compile cache for details.
 .
@@ -2339,9 +2371,15 @@ one is included in the list below.
 .It
 \fB--experimental-eventsource\fR
 .It
+\fB--experimental-fileapi\fR
+.It
 \fB--experimental-import-meta-resolve\fR
 .It
 \fB--experimental-json-modules\fR
+.It
+\fB--experimental-jsonc\fR
+.It
+\fB--experimental-logger\fR
 .It
 \fB--experimental-modules\fR
 .It
@@ -2357,6 +2395,8 @@ one is included in the list below.
 .It
 \fB--experimental-specifier-resolution\fR
 .It
+\fB--experimental-sqlite\fR
+.It
 \fB--experimental-stream-iter\fR
 .It
 \fB--experimental-strip-private-modules\fR
@@ -2370,6 +2410,8 @@ one is included in the list below.
 \fB--experimental-wasi-unstable-preview1\fR
 .It
 \fB--experimental-websocket\fR
+.It
+\fB--experimental-yaml\fR
 .It
 \fB--force-context-aware\fR
 .It
@@ -2430,8 +2472,6 @@ one is included in the list below.
 \fB--no-experimental-global-navigator\fR
 .It
 \fB--no-experimental-import-text\fR
-.It
-\fB--no-experimental-sqlite\fR
 .It
 \fB--no-experimental-strip-types\fR
 .It
@@ -2548,6 +2588,8 @@ one is included in the list below.
 \fB--title\fR
 .It
 \fB--tls-cipher-list\fR
+.It
+\fB--tls-groups\fR
 .It
 \fB--tls-keylog\fR
 .It
@@ -2705,7 +2747,6 @@ This makes TLS, and HTTPS by extension, insecure. The use of this environment
 variable is strongly discouraged.
 .
 .It Ev NODE_USE_ENV_PROXY Ar 1
-
 When enabled, Node.js parses the \fBHTTP_PROXY\fR, \fBHTTPS_PROXY\fR and \fBNO_PROXY\fR
 environment variables during startup, and routes requests through the
 specified proxy.
@@ -2802,8 +2843,19 @@ the process using \fBprocess.env.UV_THREADPOOL_SIZE=size\fR is not guaranteed to
 as the threadpool would have been created as part of the runtime initialisation
 much before user code is run. For more information, see the libuv threadpool documentation.
 .
-
 .El
+.
+.Sh SEE ALSO
+Website:
+.Sy https://nodejs.org/
+.
+.Pp
+Documentation:
+.Sy https://nodejs.org/api/
+.
+.Pp
+GitHub repository and issue tracker:
+.Sy https://github.com/nodejs/node
 .
 .Sh BUGS
 Bugs are tracked in GitHub Issues:
@@ -2818,15 +2870,3 @@ Node.js also includes external libraries that are available under a variety of l
 See
 .Sy https://github.com/nodejs/node/blob/HEAD/LICENSE
 for the full license text.
-.
-.Sh SEE ALSO
-Website:
-.Sy https://nodejs.org/
-.
-.Pp
-Documentation:
-.Sy https://nodejs.org/api/
-.
-.Pp
-GitHub repository and issue tracker:
-.Sy https://github.com/nodejs/node

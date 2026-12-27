@@ -5,6 +5,9 @@
 <!-- YAML
 added: v22.5.0
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67698
+    description: No longer disableable with the `--no-experimental-sqlite` CLI flag.
   - version: v27.0.0-alpha.0.2.0
     pr-url: https://github.com/nodejs/node/pull/67654
     description: SQLite is now stable.
@@ -12,12 +15,12 @@ changes:
      - v25.7.0
      - v24.15.0
     pr-url: https://github.com/nodejs/node/pull/61262
-    description: SQLite 现在是发布候选版本。
+    description: SQLite is now a release candidate.
   - version:
     - v23.4.0
     - v22.13.0
     pr-url: https://github.com/nodejs/node/pull/55890
-    description: "SQLite 不再位于 `--experimental-sqlite` 之后，但仍处于实验阶段。"
+    description: SQLite is no longer behind `--experimental-sqlite` but still experimental.
 -->
 
 > 稳定性：2 - 稳定
@@ -36,6 +39,8 @@ const sqlite = require('node:sqlite');
 ```
 
 此模块仅在 `node:` 方案下可用。SQL 跟踪事件可以通过 [`diagnostics_channel`][] 模块观察。详情请参阅 [`'sqlite.db.query'`][]。
+
+构建 Node.js 时如果未包含 SQLite 支持，加载此模块会抛出 [`ERR_NO_SQLITE`][]。
 
 下面的示例演示了 `node:sqlite` 模块的基本用法，
 用于打开一个内存数据库、向其中写入数据，然后再读取出来。
@@ -173,21 +178,24 @@ changes:
 <!-- YAML
 added: v22.5.0
 changes:
+  - version: v27.0.0-alpha.0.4.0
+    pr-url: https://github.com/nodejs/node/pull/68097
+    description: Add the `wal` option.
   - version:
      - v25.5.0
      - v24.14.0
     pr-url: https://github.com/nodejs/node/pull/61266
-    description: "默认启用 `defensive`。"
+    description: Enable `defensive` by default.
   - version:
       - v25.1.0
       - v24.12.0
     pr-url: https://github.com/nodejs/node/pull/60217
-    description: "添加了 `defensive` 选项。"
+    description: Add `defensive` option.
   - version:
       - v24.4.0
       - v22.18.0
     pr-url: https://github.com/nodejs/node/pull/58697
-    description: 添加了新的 SQLite 数据库选项。
+    description: Add new SQLite database options.
 -->
 
 * `path` {string | Buffer | URL} 数据库的路径。SQLite 数据库可以存储在文件中，也可以完全存储在[内存][in memory]中。对于基于文件的数据库，路径应为文件路径。对于内存数据库，路径应为特殊名称 `':memory:'`。启用[权限模型][Permission Model]时，不支持 {URL} 对象和 [URI 文件名][URI filenames]（以 `file:` 开头的路径），使用时会抛出异常。
@@ -205,6 +213,7 @@ changes:
   * `allowUnknownNamedParameters` {boolean} 如果为 `true`，绑定时会忽略未知命名参数。如果为 `false`，遇到未知命名参数时会抛出异常。**默认：** `false`。
   * `defensive` {boolean} 如果为 `true`，则启用防御性标志。启用防御性标志后，允许普通 SQL 有意损坏数据库文件的语言特性将被禁用。
     也可以使用 `enableDefensive()` 设置该标志。**默认：** `true`。
+  * `wal` {boolean} 为 `true` 时执行 `PRAGMA journal_mode = WAL`，以 [WAL 模式][WAL mode]打开数据库。写入器活动时，读取器仍可运行。日志模式保存在数据库文件中，因此后续连接使用默认选项时会保留 WAL 模式。为 `false` 时不改变当前日志模式。新的磁盘数据库使用 SQLite 默认的 `delete` 模式。打开数据库后也可用 [`PRAGMA journal_mode`][] 修改日志模式。若 SQLite 无法切换到 WAL，打开数据库时会抛出错误，其中包含实际保留的模式，内存数据库也是如此。`readOnly` 为 `true` 时，此选项不能设为 `true`。**默认值：** `false`。
   * `limits` {Object} 各种 SQLite 限制的配置。这些限制可用于在处理潜在恶意输入时防止过度消耗资源。更多信息请参阅 SQLite 文档中的 [运行时限制][] 和 [限制常量][]。支持以下属性：
     * `length` {number} 字符串或 BLOB 的最大长度。
     * `sqlLength` {number} SQL 语句的最大长度。
@@ -217,6 +226,7 @@ changes:
     * `likePatternLength` {number} LIKE 模式的最大长度。
     * `variableNumber` {number} SQL 变量的最大数量。
     * `triggerDepth` {number} 触发器递归的最大深度。
+    * `ctes` {number} 单条 SQL 语句中允许的[公共表表达式][common table expressions]数量上限。如果 Node.js 所用的 SQLite 版本不支持此限制，可能没有此属性。
 
 构造一个新的 `Database` 实例。
 
@@ -510,6 +520,10 @@ added：
 added:
  - v25.8.0
  - v24.15.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/68378
+    description: Added the `ctes` limit.
 -->
 
 * 类型：{Object}
@@ -530,9 +544,7 @@ db.limits.sqlLength = 100000;
 db.limits.sqlLength = Infinity;
 ```
 
-可用属性：`length`、`sqlLength`、`column`、`exprDepth`、
-`compoundSelect`、`vdbeOp`、`functionArg`、`attach`、`likePatternLength`、
-`variableNumber`、`triggerDepth`。
+可用属性：`length`、`sqlLength`、`column`、`exprDepth`、`compoundSelect`、`vdbeOp`、`functionArg`、`attach`、`likePatternLength`、`variableNumber`、`triggerDepth`、`ctes`。
 
 将某个属性设置为 `Infinity` 会将该限制重置为其编译时最大值。
 
@@ -1847,11 +1859,14 @@ added:
 [SQL injection]: https://en.wikipedia.org/wiki/SQL_injection
 [Type conversion between JavaScript and SQLite]: #type-conversion-between-javascript-and-sqlite
 [URI filenames]: https://www.sqlite.org/uri.html
+[WAL mode]: https://www.sqlite.org/wal.html
 [Writing numbers and BigInts]: #writing-numbers-and-bigints
 [`'sqlite.db.query'`]: diagnostics_channel.md#event-sqlitedbquery
 [`ATTACH DATABASE`]: https://www.sqlite.org/lang_attach.html
 [`ERR_INVALID_STATE`]: errors.md#err_invalid_state
+[`ERR_NO_SQLITE`]: errors.md#err_no_sqlite
 [`PRAGMA foreign_keys`]: https://www.sqlite.org/pragma.html#pragma_foreign_keys
+[`PRAGMA journal_mode`]: https://www.sqlite.org/pragma.html#pragma_journal_mode
 [`SQLITE_DBCONFIG_DEFENSIVE`]: https://www.sqlite.org/c3ref/c_dbconfig_defensive.html#sqlitedbconfigdefensive
 [`SQLITE_DETERMINISTIC`]: https://www.sqlite.org/c3ref/c_deterministic.html
 [`SQLITE_DIRECTONLY`]: https://www.sqlite.org/c3ref/c_deterministic.html
@@ -1901,13 +1916,14 @@ added:
 [`statement.setAllowBareNamedParameters()`]: #statementsetallowbarenamedparametersenabled
 [`statement.setAllowUnknownNamedParameters()`]: #statementsetallowunknownnamedparametersenabled
 [`statement.stat()`]: #statementstatcounter
-[忙碌超时]: https://sqlite.org/c3ref/busy_timeout.html
-[连接]: https://www.sqlite.org/c3ref/sqlite3.html
-[数据类型]: https://www.sqlite.org/datatype3.html
-[双引号字符串字面量]: https://www.sqlite.org/quirks.html#dblquote
-[内存中]: https://www.sqlite.org/inmemorydb.html
-[参数已绑定]: https://www.sqlite.org/c3ref/bind_blob.html
-[预处理语句]: https://www.sqlite.org/c3ref/stmt.html
-[安全整数]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isSafeInteger
-[type affinity]: https://www.sqlite.org/datatype3.html#type_affinity
+[busy timeout]: https://sqlite.org/c3ref/busy_timeout.html
+[common table expressions]: https://www.sqlite.org/lang_with.html
+[connection]: https://www.sqlite.org/c3ref/sqlite3.html
+[data types]: https://www.sqlite.org/datatype3.html
+[double-quoted string literals]: https://www.sqlite.org/quirks.html#dblquote
 [in memory]: https://www.sqlite.org/inmemorydb.html
+[parameters are bound]: https://www.sqlite.org/c3ref/bind_blob.html
+[prepared statement]: https://www.sqlite.org/c3ref/stmt.html
+[safe integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isSafeInteger
+[type affinity]: https://www.sqlite.org/datatype3.html#type_affinity
+[安全整数]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isSafeInteger

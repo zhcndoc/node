@@ -1268,6 +1268,16 @@ emitMyWarning();
 // 不发出任何内容
 ```
 
+## `process.entrypoint`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* 类型：{string|undefined}
+
+Node.js 启动时所用入口的 URL，例如 `'file:///path/to/app.js'`。Worker 线程会继承此值。没有入口文件时值为 {undefined}，例如 REPL 中。
+
 ## `process.env`
 
 <!-- YAML
@@ -1438,12 +1448,16 @@ added:
   - v23.11.0
   - v22.15.0
 changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68454
+    description: The API is no longer experimental.
   - version: v26.1.0
     pr-url: https://github.com/nodejs/node/pull/62878
-    description: 失败的 `execve(2)` 系统调用现在会抛出异常，而不是中止进程。通过 embedder API 注册的原生 `AtExit` 回调在 `execve(2)` 调用之前不再被调用。
+    description: A failed `execve(2)` system call now throws an exception
+                 instead of aborting the process. Native `AtExit`
+                 callbacks registered via the embedder API are no longer
+                 invoked before the `execve(2)` call.
 -->
-
-> 稳定性：1 - 实验性
 
 * `file` {string} 要运行的可执行文件的名称或路径。
 * `args` {string\[]} 字符串参数列表。任何参数都不能包含空字节（`\u0000`）。
@@ -1746,10 +1760,15 @@ deprecated:
 <!-- YAML
 added: v22.5.0
 changes:
-  - version: v27.0.0-alpha.0.0.0
+  - version:
+     - v27.0.0-alpha.0.0.0
+     - v26.14.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66482
     description: Returns a function that removes the registration.
-  - version: v26.12.0
+  - version:
+     - v26.12.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66436
     description: Marked as release candidate.
 -->
@@ -1760,7 +1779,6 @@ changes:
 * `callback` {Function} 资源完成时要调用的回调函数。
   * `ref` {Object | Function} 对所跟踪资源的引用。
   * `event` {string} 触发完成的事件。默认为 `'exit'`。
-
 * 返回：{Function} 一个函数，调用时移除此注册。
 
 此函数注册一个回调函数，当进程发出 `exit` 事件且 `ref` 对象未被垃圾回收时调用该回调。如果对象 `ref` 在 `exit` 事件发出之前已被垃圾回收，则该回调将从完成注册表中移除，并且在进程退出时不会调用该回调。
@@ -1863,10 +1881,15 @@ unregister();
 <!-- YAML
 added: v22.5.0
 changes:
-  - version: v27.0.0-alpha.0.0.0
+  - version:
+     - v27.0.0-alpha.0.0.0
+     - v26.14.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66482
     description: Returns a function that removes the registration.
-  - version: v26.12.0
+  - version:
+     - v26.12.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66436
     description: Marked as release candidate.
 -->
@@ -1877,7 +1900,6 @@ changes:
 * `callback` {Function} 资源完成终结时调用的回调函数。
   * `ref` {Object | Function} 对正在跟踪的资源的引用。
   * `event` {string} 触发终结的事件。默认为 `'beforeExit'`。
-
 * 返回：{Function} 一个函数，调用时移除此注册。
 
 此函数的行为与 `register` 完全相同，但如果 `ref` 对象尚未被垃圾回收，则当进程发出 `beforeExit` 事件时，将调用该回调函数。
@@ -1889,7 +1911,9 @@ changes:
 <!-- YAML
 added: v22.5.0
 changes:
-  - version: v26.12.0
+  - version:
+     - v26.12.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66436
     description: Marked as release candidate.
 -->
@@ -2918,7 +2942,9 @@ added:
   - v23.6.0
   - v22.14.0
 changes:
-  - version: v26.11.0
+  - version:
+     - v26.11.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66213
     description: This API is no longer experimental.
 -->
@@ -3849,7 +3875,9 @@ added:
   - v23.6.0
   - v22.14.0
 changes:
-  - version: v26.11.0
+  - version:
+     - v26.11.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66213
     description: This API is no longer experimental.
 -->
@@ -3950,6 +3978,7 @@ console.log(versions);
   merve: '1.0.0',
   cldr: '48.0',
   icu: '78.2',
+  igname: '0.1.0',
   llhttp: '9.3.0',
   modules: '144',
   napi: '10',

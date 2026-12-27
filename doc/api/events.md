@@ -623,7 +623,8 @@ added: v0.1.26
 changes:
   - version: v7.0.0
     pr-url: https://github.com/nodejs/node/pull/6881
-    description: "For listeners attached using `.once()` this returns theoriginal listeners instead of wrapper functions now."
+    description: For listeners attached using `.once()` this returns the
+                 original listeners instead of wrapper functions now.
 -->
 
 * `eventName` {string|symbol}
@@ -636,7 +637,7 @@ server.on('connection', (stream) => {
   console.log('someone connected!');
 });
 console.log(util.inspect(server.listeners('connection')));
-// 打印：[ [Function] ]
+// Prints: [ [Function (anonymous)] ]
 ```
 
 ### `emitter.off(eventName, listener)`
@@ -2226,6 +2227,14 @@ target.removeEventListener('foo', handler, { capture: true });
 
 <!-- YAML
 added: v14.5.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67765
+    description: Keep the event in its dispatching state across all listeners.
+                 Re-dispatching the same event or calling `initEvent()` from any
+                 listener while it is being dispatched now throws
+                 `ERR_EVENT_RECURSION` or is ignored, respectively, not only in
+                 the first listener.
 -->
 
 * `event` {Event}

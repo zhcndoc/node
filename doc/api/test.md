@@ -115,6 +115,8 @@ test('顶级测试', async (t) => {
 将被取消并视为失败。任何子测试失败都会导致父
 测试失败。
 
+<a id="rerunning-failed-tests"></a>
+
 ## 重新运行失败的测试
 
 测试运行器支持将运行状态持久化到文件，方便重跑失败的测试，无需重跑整个测试套件。
@@ -147,6 +149,91 @@ test('顶级测试', async (t) => {
 
 ```bash
 node --test-rerun-failures /path/to/state/file
+```
+
+[重复运行的测试][repeating tests]会作为一组重新运行。如果该组任一轮曾失败，下次调用时将按当次配置的次数重新执行整组及其全部子测试。全部通过的组会像只执行一次的测试一样计为一项，即使后来更改了重复次数。若要对已通过的组应用新的次数，请开始一次全新运行。
+
+<a id="repeating-tests"></a>
+
+## 重复运行测试
+
+<!-- YAML
+added: v27.0.0-alpha.0.5.0
+-->
+
+> 稳定性：1.0 - 早期开发
+
+无需复制代码，即可执行同一测试多次。这有助于发现间歇性故障，对服务器之类的共用资源执行重复操作，以及发现状态积累所致的故障。结果只反映这些测试条件下的表现。
+
+重试会重新执行失败测试，直到通过，可能掩盖间歇性故障。重复运行则无论前几次结果如何都会执行每一轮，任一轮失败都会导致本次运行失败。若只需重跑上次失败的测试，参见[重跑失败的测试][rerunning failed tests]。
+
+重复次数指总执行轮数，包含首次执行。可通过 `test()`、`it()`、`suite()`、`describe()`、它们的简写形式，以及 [`context.test()`][] 的 `repeat` 选项设置。可通过 [`--experimental-test-repeat`][] 或 [`run()`][] 的 `repeat` 选项为每项测试设置默认次数。次数必须是 `1` 到 `4294967295` 之间的整数。
+
+```bash
+node --test --test-name-pattern='serves requests' --experimental-test-repeat=1000 server.test.js
+```
+
+测试的次数按以下顺序确定：测试自己的 `repeat`、最近的外层套件的 `repeat`、命令行或 `run()` 提供的根值，最后是 `1`。套件本身不重复，套件的 `repeat` 只为其测试提供默认值。继承的值相互覆盖，不会相乘。设置 `repeat: 1` 可取消继承的次数。测试执行体会终止继承范围。执行测试期间创建的子测试默认使用 `1`，除非自行设置 `repeat`，或者声明在设置了该选项的套件中。
+
+每一次执行都是同一父项下的普通同级测试：
+
+* 父项的并发限制对各轮执行及普通同级测试均适用。测试自身的 `concurrency` 选项只影响它的子测试。
+* 父项的 `before()` 和 `after()` 钩子各执行一次，`beforeEach()` 和 `afterEach()` 钩子则在每次执行时运行。
+* 每一轮执行都获得新的 [`TestContext`][]、中止信号、断言计划、模拟跟踪器和子测试集合。模块状态及外部资源仍在各轮执行间共享。
+* 某一轮执行失败不会停止其余执行。任何意外失败都会导致本次运行失败，后续通过无法抵消此前的失败。
+* 静态标为跳过的测试每轮各产生一个跳过结果。
+* 每轮执行在父项的[断言计划][assertion plan]中计为一个子测试。
+* 测试文件仅加载一次，只有实际注册的测试会重复执行。
+
+```mjs
+import { after, before, describe, it } from 'node:test';
+import { createServer } from 'node:http';
+
+describe('server', { repeat: 1000, concurrency: 10 }, () => {
+  let server;
+  before(() => {
+    server = createServer((req, res) => res.end('ok')).listen(0);
+  });
+  after(() => server.close());
+
+  it('serves requests', async () => {
+    const res = await fetch(`http://localhost:${server.address().port}`);
+    if (await res.text() !== 'ok') {
+      throw new Error('unexpected response');
+    }
+  });
+});
+```
+
+```cjs
+const { after, before, describe, it } = require('node:test');
+const { createServer } = require('node:http');
+
+describe('server', { repeat: 1000, concurrency: 10 }, () => {
+  let server;
+  before(() => {
+    server = createServer((req, res) => res.end('ok')).listen(0);
+  });
+  after(() => server.close());
+
+  it('serves requests', async () => {
+    const res = await fetch(`http://localhost:${server.address().port}`);
+    if (await res.text() !== 'ok') {
+      throw new Error('unexpected response');
+    }
+  });
+});
+```
+
+重复次数大于 `1` 时，内置报告器会在每轮测试名称后添加从 1 开始的 `[index/count]` 后缀，例如 `serves requests [3/1000]`。测试事件包含 `repetition` 对象，自定义报告器可用它对同组执行归类。测试摘要将每轮执行计为一项测试。
+
+测试的所有执行都与同一套快照比较。每轮会从头计算快照断言次数，以前未开启重复功能时录制的快照仍有效。同名不同测试共用的快照，仍按断言的运行顺序分配。
+
+更新快照时，每项测试只执行一次。使用 [`--test-update-snapshots`][] 时，测试和套件的 `repeat` 选项会通过验证，但不会用于重复运行。如果次数从 `1` 以上降为 `1`，测试运行器会输出诊断消息。在更新模式下，[`--experimental-test-repeat`][] 和 [`run()`][] 的 `repeat` 选项都不能大于 `1`。退出更新模式后再次运行，以检测多轮执行结果：
+
+```bash
+node --test --test-update-snapshots
+node --test --experimental-test-repeat=10
 ```
 
 ## `describe()` 和 `it()` 别名
@@ -567,7 +654,9 @@ added:
   - v19.2.0
   - v18.13.0
 changes:
-  - version: v27.0.0-alpha.0.0.0
+  - version:
+     - v27.0.0-alpha.0.0.0
+     - v26.14.0
     pr-url: https://github.com/nodejs/node/pull/66708
     description: Watch mode is now stable.
 -->
@@ -766,6 +855,7 @@ describe('math', () => {
 
 * `--test` - 为避免递归执行测试而被禁用
 * `--experimental-test-coverage` - 由测试运行器管理
+* `--experimental-test-repeat`。父进程管理解析后的重复次数，并将其传给子进程
 * `--experimental-test-tag-filter` - 筛选表达式由父进程验证并重新发送给子进程
 * `--watch` - 监视模式在父进程级别处理
 * `--test-reporter` - 报告由父进程管理
@@ -1256,22 +1346,25 @@ added:
   - v19.6.0
   - v18.15.0
 changes:
+  - version: v27.0.0-alpha.0.4.0
+    pr-url: https://github.com/nodejs/node/pull/68100
+    description: Added the `tree` reporter.
   - version: v23.0.0
     pr-url: https://github.com/nodejs/node/pull/54548
-    description: "非 TTY 标准输出上的默认报告器已从 `tap` 更改为 `spec`，与 TTY 标准输出保持一致。"
+    description: The default reporter on non-TTY stdout is changed from `tap` to
+                 `spec`, aligning with TTY stdout.
   - version:
     - v19.9.0
     - v18.17.0
     pr-url: https://github.com/nodejs/node/pull/47238
-    description: "报告器现在暴露在 `node:test/reporters` 上。"
+    description: Reporters are now exposed at `node:test/reporters`.
 -->
 
 `node:test` 模块支持传递 [`--test-reporter`][] 标志，以便测试运行器使用特定的报告器。
 
 支持以下内置报告器：
 
-* `spec`
-  `spec` 报告器以人类可读格式输出测试结果。这是默认报告器。
+* `spec`。`spec` 报告器以便于阅读的格式输出测试结果，并在报告末尾显示错误详情。此为默认报告器。
 
 * `tap`
   `tap` 报告器以 [TAP][] 格式输出测试结果。
@@ -1285,16 +1378,18 @@ changes:
 * `lcov`
   `lcov` 报告器在与 [`--experimental-test-coverage`][] 标志一起使用时输出测试覆盖率。
 
-这些报告器的确切输出可能会在 Node.js 版本之间发生变化，不应以编程方式依赖。如果需要以编程方式访问测试运行器的输出，请使用由 {TestsStream} 发出的事件。
+* `tree`。`tree` 报告器按文件归类测试结果，并在父项下显示每个测试，格式便于阅读。失败测试旁显示错误详情，末尾给出执行摘要、失败测试及文件列表。适合定位大型测试套件中跨文件的失败。
+
+便于人工阅读的报告器（`spec`、`tree` 和 `dot`）的具体输出可能随 Node.js 版本变化，不宜作为程序接口。与自动化工具集成时，可选用该工具支持的 `tap`、`junit` 或 `lcov` 格式。要直接以编程方式获取测试运行器事件，请使用 {TestsStream}。
 
 报告器可通过 `node:test/reporters` 模块获得：
 
 ```mjs
-import { tap, spec, dot, junit, lcov } from 'node:test/reporters';
+import { tap, spec, dot, junit, lcov, tree } from 'node:test/reporters';
 ```
 
 ```cjs
-const { tap, spec, dot, junit, lcov } = require('node:test/reporters');
+const { tap, spec, dot, junit, lcov, tree } = require('node:test/reporters');
 ```
 
 ### 自定义报告器
@@ -1508,46 +1603,51 @@ added:
   - v18.9.0
   - v16.19.0
 changes:
-  - version: v27.0.0-alpha.0.0.0
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68082
+    description: Added the experimental `repeat` option.
+  - version:
+     - v27.0.0-alpha.0.0.0
+     - v26.14.0
     pr-url: https://github.com/nodejs/node/pull/66578
     description: Added the `forbidOnly` option.
   - version:
      - v26.2.0
      - v24.19.0
     pr-url: https://github.com/nodejs/node/pull/63221
-    description: 添加了 `testTagFilters` 选项。
+    description: Added the `testTagFilters` option.
   - version:
      - v25.6.0
      - v24.14.0
     pr-url: https://github.com/nodejs/node/pull/61367
-    description: "添加了 `env` 选项。"
+    description: Add the `env` option.
   - version: v24.7.0
     pr-url: https://github.com/nodejs/node/pull/59443
-    description: 添加了 rerunFailuresFilePath 选项。
+    description: Added a rerunFailuresFilePath option.
   - version: v23.0.0
     pr-url: https://github.com/nodejs/node/pull/54705
-    description: "添加了 `cwd` 选项。"
+    description: Added the `cwd` option.
   - version:
     - v23.0.0
     - v22.10.0
     pr-url: https://github.com/nodejs/node/pull/53937
-    description: 添加了覆盖率选项。
+    description: Added coverage options.
   - version: v22.8.0
     pr-url: https://github.com/nodejs/node/pull/53927
-    description: "添加了 `isolation` 选项。"
+    description: Added the `isolation` option.
   - version: v22.6.0
     pr-url: https://github.com/nodejs/node/pull/53866
-    description: "添加了 `globPatterns` 选项。"
+    description: Added the `globPatterns` option.
   - version:
     - v22.0.0
     - v20.14.0
     pr-url: https://github.com/nodejs/node/pull/52038
-    description: "添加了 `forceExit` 选项。"
+    description: Added the `forceExit` option.
   - version:
     - v20.1.0
     - v18.17.0
     pr-url: https://github.com/nodejs/node/pull/47628
-    description: 添加 testNamePatterns 选项。
+    description: Add a testNamePatterns option.
 -->
 
 * `options` {Object} 用于运行测试的配置选项。支持以下属性：
@@ -1591,6 +1691,7 @@ changes:
     **默认：** `false`。
   * `randomSeed` {number} 随机化执行顺序时使用的种子。设置此选项后，可确定性地重放相同的随机顺序，同时也会启用随机化。该值必须是介于 `0` 和 `4294967295` 之间的整数。
     **默认：** `undefined`。
+  * `repeat` {integer} 每项测试默认执行的总次数，包括首次执行。这是实验性选项。测试和套件的 `repeat` 选项优先。更新快照时不得大于 `1`。参见[重复运行测试][repeating tests]。**默认值：** [`--experimental-test-repeat`][] 的值，未设置时为 `1`。
   * `rerunFailuresFilePath` {string} 测试运行器用于存储测试状态的文件路径，以便在下次运行时只重新运行失败的测试。有关详细信息，请参见 \[重新运行失败的测试]\[]。
     **默认：** `undefined`。
   * `coverage` {boolean} 启用[代码覆盖率][]收集。
@@ -1646,6 +1747,10 @@ run({ files: [path.resolve('./tests/test.js')] })
 added:
   - v22.0.0
   - v20.13.0
+changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68082
+    description: Added the experimental `repeat` option.
 -->
 
 * `name` {string} 套件的名称，在报告测试结果时显示。**默认：** `fn` 的 `name` 属性；如果 `fn` 没有名称，则为 `'<anonymous>'`。
@@ -1693,26 +1798,29 @@ added:
   - v18.0.0
   - v16.17.0
 changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68082
+    description: Added the experimental `repeat` option.
   - version:
      - v26.2.0
      - v24.19.0
     pr-url: https://github.com/nodejs/node/pull/63221
-    description: 添加了 `tags` 选项。
+    description: Added the `tags` option.
   - version:
     - v20.2.0
     - v18.17.0
     pr-url: https://github.com/nodejs/node/pull/47909
-    description: "添加了 `skip`、`todo` 和 `only` 简写。"
+    description: Added the `skip`, `todo`, and `only` shorthands.
   - version:
     - v18.8.0
     - v16.18.0
     pr-url: https://github.com/nodejs/node/pull/43554
-    description: "添加了 `signal` 选项。"
+    description: Add a `signal` option.
   - version:
     - v18.7.0
     - v16.17.0
     pr-url: https://github.com/nodejs/node/pull/43505
-    description: "添加了 `timeout` 选项。"
+    description: Add a `timeout` option.
 -->
 
 * `name` {string} 测试的名称，在报告测试结果时显示。**默认值：** `fn` 的 `name` 属性；如果 `fn` 没有名称，则为 `'<anonymous>'`。
@@ -1735,6 +1843,7 @@ changes:
   * `plan` {number} 测试中预期运行的断言和子测试数量。
     如果测试中运行的断言数量与计划中指定的数量不匹配，测试将失败。
     **默认值：** `undefined`。
+  * `repeat` {integer} 测试执行的总次数，包括首次执行。这是实验性选项。在套件上使用时，为套件中的测试设置默认次数。参见[重复运行测试][repeating tests]。**默认值：** 最近外层套件的次数、根次数，或 `1`。
   * `fn` {Function|AsyncFunction} 要测试的函数。如果提供，则优先于 `fn` 参数。
   * `name` {string} 测试的名称。如果提供，则优先于 `name` 参数。
 * `fn` {Function|AsyncFunction} 要测试的函数。此函数的第一个参数是 [`TestContext`][] 对象。如果测试使用回调，则回调函数作为第二个参数传入。**默认值：** 空操作函数。
@@ -2132,7 +2241,9 @@ test('只更改一次 mock 行为', (t) => {
 ### `ctx.mockRejectedValue(reason)`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 * `reason` {any} 返回的 Promise 拒绝时使用的值。
@@ -2151,7 +2262,9 @@ test('mocks a rejected value', async (t) => {
 ### `ctx.mockResolvedValue(value)`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 * `value` {any} 返回的 Promise 兑现时使用的值。
@@ -2170,7 +2283,9 @@ test('mocks a resolved value', async (t) => {
 ### `ctx.mockReturnValue(value)`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 * `value` {any} 模拟函数返回的值。
@@ -2190,7 +2305,9 @@ test('mocks a return value', (t) => {
 ### `ctx.mockThrownValue(value)`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 * `value` {any} 模拟函数抛出的值。
@@ -3167,22 +3284,26 @@ added:
   - v18.9.0
   - v16.19.0
 changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68082
+    description: Added the experimental `repetition` property to events of repeated test executions.
   - version:
      - v26.6.0
      - v24.20.0
     pr-url: https://github.com/nodejs/node/pull/64309
-    description: 为在进程隔离模式下运行测试时从子进程转发的事件添加了 `entryFile`
+    description: Added `entryFile` to events forwarded from child processes
+                 when tests run with process isolation.
   - version:
      - v26.3.0
      - v24.19.0
     pr-url: https://github.com/nodejs/node/pull/63435
-    description: 为携带 `testId` 的测试事件添加了 `parentId`。
+    description: Added `parentId` to test events that carry a `testId`.
   - version:
     - v20.0.0
     - v19.9.0
     - v18.17.0
     pr-url: https://github.com/nodejs/node/pull/47094
-    description: "当测试为套件时，为 test:pass 和 test:fail 事件添加了类型。"
+    description: added type to test:pass and test:fail events for when the test is a suite.
 -->
 
 * 继承自 {Readable}
@@ -3197,13 +3318,13 @@ changes:
 测试作用域事件会在每个测试或套件中发出一次。它们中的大多数成对出现：一个按声明顺序的事件，会被缓冲，以便事件按测试定义的顺序发出；以及一个或多个对应的按执行顺序的事件，会在测试执行时立即发出。
 
 | 声明顺序（缓冲）           | 执行顺序（立即）                                  |
-| -------------------------- | -------------------------------------------------- |
+| ------------------------------ | ----------------------------------------------------- |
 | [`'test:start'`][]         | [`'test:enqueue'`][] 后跟 [`'test:dequeue'`][]    |
 | [`'test:pass'`][]          | [`'test:complete'`][]（`details.passed` 为 `true`） |
 | [`'test:fail'`][]          | [`'test:complete'`][]（`details.passed` 为 `false`） |
-| [`'test:plan'`][]          |                                                    |
-| [`'test:diagnostic'`][]    |                                                    |
-|                            | [`'test:log'`][]                                   |
+| [`'test:plan'`][]              |                                                       |
+| [`'test:diagnostic'`][]        |                                                       |
+|                                | [`'test:log'`][]                                      |
 
 [`'test:log'`][] 特意只按执行顺序发出：它是 [`'test:diagnostic'`][] 的缓冲报告的实时对应项。
 
@@ -3220,14 +3341,14 @@ changes:
 全局事件会在每次测试运行中发出一次：
 
 | 事件                       | 说明                               |
-| -------------------------- | ---------------------------------- |
+| ---------------------------- | ------------------------------------ |
 | [`'test:summary'`][]       | 最终的累计摘要。                   |
 | [`'test:coverage'`][]      | 仅在启用代码覆盖率时。             |
 | [`'test:interrupted'`][]    | 仅在运行接收到 `SIGINT` 时。       |
 | [`'test:watch:drained'`][]  | 仅限监视模式。                     |
 | [`'test:watch:restarted'`][] | 仅限监视模式。                    |
 
-根测试还会在运行结束时发出 [`'test:plan'`][] 和 [`'test:diagnostic'`][] 事件，以报告运行级别的总计。
+根测试也会在运行结束时发出 [`'test:plan'`][] 和 [`'test:diagnostic'`][] 事件，报告整次运行的汇总数据。此类 [`'test:diagnostic'`][] 事件的 `kind` 属性为 `'summary'`。
 
 ### 事件生命周期
 
@@ -3352,6 +3473,10 @@ changes:
   * `name` {string} 测试名称。
   * `nesting` {number} 测试的嵌套层级。
   * `parentId` {number|undefined} 包含该测试的 `testId`，顶层测试则为 `undefined`。用于在同一嵌套层级的并发兄弟测试交错执行时，让自定义报告器跟踪继承关系。
+  * `repetition` {Object|undefined} 仅当测试是次数大于 `1` 的[重复测试][repeating tests]的一轮执行时提供。此属性为实验性。
+    * `groupId` {number} 组内首次执行的 `testId`。同一声明在同一父项下的每轮执行共用该值。与 `testId` 一样，这个值仅在测试文件所在的进程中唯一。
+    * `index` {number} 本轮执行的索引，从 0 开始。
+    * `count` {number} 组内总执行次数。
   * `tags` {string\[]} 测试及其祖先套件上声明的、已展平并转为小写的标签，按声明顺序排列。未标记的测试为空。
     参见 [Test tags][]。
   * `testId` {number} 此测试实例的数字标识符，在测试文件的进程内唯一。
@@ -3374,6 +3499,10 @@ changes:
   * `name` {string} 测试名称。
   * `nesting` {number} 测试的嵌套层级。
   * `parentId` {number|undefined} 所包含测试的 `testId`；顶层测试为 `undefined`。用于在同一嵌套层级的并发同级测试交错执行时，让自定义报告器跟踪继承关系。
+  * `repetition` {Object|undefined} 仅当测试是次数大于 `1` 的[重复测试][repeating tests]的一轮执行时提供。此属性为实验性。
+    * `groupId` {number} 组内首次执行的 `testId`。同一声明在同一父项下的每轮执行共用该值。与 `testId` 一样，这个值仅在测试文件所在的进程中唯一。
+    * `index` {number} 本轮执行的索引，从 0 开始。
+    * `count` {number} 组内总执行次数。
   * `tags` {string\[]} 在测试及其祖先套件上声明的、展开后并小写化的标签，按声明顺序排列。未标记的测试为空。参见 [Test tags][]。
   * `testId` {number} 此测试实例的数字标识符，在测试文件的进程内唯一。对于同一测试实例，在所有事件中保持一致，使自定义报告器能够可靠地关联。
   * `type` {string} 测试类型。可以是 `'suite'` 或 `'test'`。
@@ -3388,6 +3517,8 @@ changes:
   * `entryFile` {string|undefined} 作为触发此事件的子进程入口点执行的测试文件路径。
     仅在测试使用进程隔离运行时存在。如果测试定义在入口文件导入的模块中，可能与 `file` 不同。
   * `file` {string|undefined} 测试文件的路径，如果测试是通过 REPL 运行的，则为 `undefined`。
+  * `kind` {string|undefined} 诊断消息类型。普通消息（包括通过 [`context.diagnostic`][] 报告的消息）为 `undefined`。可能的值如下：
+    * `'summary'`。根测试在运行结束时报告的一个汇总指标，可为 `tests`、`suites`、`pass`、`fail`、`cancelled`、`skipped`、`todo` 或 `duration_ms`。[`'test:summary'`][] 事件还以结构化形式提供了这些信息。
   * `line` {number|undefined} 定义测试的行号，或者如果测试是通过 REPL 运行的，则为 `undefined`。
   * `message` {string} 诊断消息。
   * `nesting` {number} 测试的嵌套层级。
@@ -3410,6 +3541,10 @@ changes:
   * `name` {string} 测试名称。
   * `nesting` {number} 测试的嵌套层级。
   * `parentId` {number|undefined} 外层测试的 `testId`；顶层测试为 `undefined`。当同一嵌套层级的并发同级测试交错执行时，可帮助自定义报告器跟踪来源关系。
+  * `repetition` {Object|undefined} 仅当测试是次数大于 `1` 的[重复测试][repeating tests]的一轮执行时提供。此属性为实验性。
+    * `groupId` {number} 组内首次执行的 `testId`。同一声明在同一父项下的每轮执行共用该值。与 `testId` 一样，这个值仅在测试文件所在的进程中唯一。
+    * `index` {number} 本轮执行的索引，从 0 开始。
+    * `count` {number} 组内总执行次数。
   * `tags` {string\[]} 按声明顺序展开并转为小写后的标签，包含测试及其祖先套件上声明的标签。未标记的测试为空。另见 [Test tags][]。
   * `testId` {number} 此测试实例的数值标识符，在该测试文件的进程内唯一。对同一测试实例的所有事件保持一致，便于自定义报告器可靠关联。
   * `type` {string} 测试类型。为 `'suite'` 或 `'test'`。
@@ -3440,6 +3575,10 @@ changes:
   * `nesting` {number} 测试的嵌套层级。
   * `parentId` {number|undefined} 包含该测试的 `testId`，或者
     对于顶层测试为 `undefined`。当同一嵌套层级的并发同级测试交错执行时，允许自定义报告器跟踪其来源关系。
+  * `repetition` {Object|undefined} 仅当测试是次数大于 `1` 的[重复测试][repeating tests]的一轮执行时提供。此属性为实验性。
+    * `groupId` {number} 组内首次执行的 `testId`。同一声明在同一父项下的每轮执行共用该值。与 `testId` 一样，这个值仅在测试文件所在的进程中唯一。
+    * `index` {number} 本轮执行的索引，从 0 开始。
+    * `count` {number} 组内总执行次数。
   * `tags` {string\[]} 在测试及其祖先套件上声明的、展开并转为小写的标签，按声明顺序排列。未打标签的测试为空。
     参见 [测试标签][]。
   * `testId` {number} 该测试实例的数字标识符，在测试文件的进程内唯一。
@@ -3467,6 +3606,10 @@ added:
     * `line` {number|undefined} 测试定义所在的行号，如果测试是通过 REPL 运行的，则为 `undefined`。
     * `name` {string} 测试名称。
     * `nesting` {number} 测试的嵌套级别。
+    * `repetition` {Object|undefined} 仅当测试是次数大于 `1` 的[重复测试][repeating tests]的一轮执行时提供。此属性为实验性。
+      * `groupId` {number} 组内首次执行的 `testId`。同一声明在同一父项下的每轮执行共用该值。与 `testId` 一样，这个值仅在测试文件所在的进程中唯一。
+      * `index` {number} 本轮执行的索引，从 0 开始。
+      * `count` {number} 组内总执行次数。
 
 当测试运行器被 `SIGINT` 信号中断时发出（例如，按下 <kbd>Ctrl</kbd>+<kbd>C</kbd> 时）。该事件包含有关中断时正在运行的测试的信息。
 
@@ -3490,6 +3633,10 @@ added:
   * `name` {string} 测试名称。
   * `nesting` {number} 测试的嵌套层级。
   * `parentId` {number|undefined} 外层测试的 `testId`；顶层测试为 `undefined`。
+  * `repetition` {Object|undefined} 仅当测试是次数大于 `1` 的[重复测试][repeating tests]的一轮执行时提供。此属性为实验性。
+    * `groupId` {number} 组内首次执行的 `testId`。同一声明在同一父项下的每轮执行共用该值。与 `testId` 一样，这个值仅在测试文件所在的进程中唯一。
+    * `index` {number} 本轮执行的索引，从 0 开始。
+    * `count` {number} 组内总执行次数。
   * `testId` {number} 生成该日志消息的测试实例的数字标识符。
 
 当调用 [`context.log`][] 时触发。不同于 [`'test:diagnostic'`][], 此事件会立即按测试执行顺序触发，因此适合用于以无缓冲方式渲染测试输出的报告器。
@@ -3509,6 +3656,10 @@ added:
   * `name` {string} 测试名称。
   * `nesting` {number} 测试的嵌套层级。
   * `parentId` {number|undefined} 包含该测试的父测试的 `testId`；对于顶层测试为 `undefined`。可让自定义报告器在同一嵌套层级的并发同级测试交错执行时跟踪其血缘关系。
+  * `repetition` {Object|undefined} 仅当测试是次数大于 `1` 的[重复测试][repeating tests]的一轮执行时提供。此属性为实验性。
+    * `groupId` {number} 组内首次执行的 `testId`。同一声明在同一父项下的每轮执行共用该值。与 `testId` 一样，这个值仅在测试文件所在的进程中唯一。
+    * `index` {number} 本轮执行的索引，从 0 开始。
+    * `count` {number} 组内总执行次数。
   * `tags` {string\[]} 在测试及其祖先套件上声明的、展平后的小写标签，按声明顺序排列。未加标签的测试为空。参见 [测试标签][]。
   * `testId` {number} 此测试实例的数值标识符，在测试文件的进程内唯一。对于同一测试实例，在所有事件中保持一致，便于自定义报告器进行可靠关联。
   * `testNumber` {number} 测试的序号。
@@ -3552,6 +3703,10 @@ added:
   * `nesting` {number} 测试的嵌套层级。
   * `parentId` {number|undefined} 包含该测试的父测试的 `testId`，或者
     顶层测试为 `undefined`。即使同一嵌套层级的并发兄弟测试交错执行，也能帮助自定义报告器跟踪谱系。
+  * `repetition` {Object|undefined} 仅当测试是次数大于 `1` 的[重复测试][repeating tests]的一轮执行时提供。此属性为实验性。
+    * `groupId` {number} 组内首次执行的 `testId`。同一声明在同一父项下的每轮执行共用该值。与 `testId` 一样，这个值仅在测试文件所在的进程中唯一。
+    * `index` {number} 本轮执行的索引，从 0 开始。
+    * `count` {number} 组内总执行次数。
   * `tags` {string\[]} 在测试及其祖先套件上声明的、展平并转换为小写的标签，按声明顺序排列。未加标签的测试为空。
     参见 [测试标签][]。
   * `testId` {number} 此测试实例的数字标识符，在测试文件的进程内唯一。
@@ -3847,7 +4002,9 @@ test('test', (t) => {
 #### `context.assert.callCount(fn, times[, message])`
 
 <!-- YAML
-added: v26.12.0
+added:
+ - v26.12.0
+ - v24.23.0
 -->
 
 * `fn` {Function} 由测试运行器的模拟 API 创建的模拟函数。
@@ -3868,7 +4025,9 @@ test('mock was called twice', (t) => {
 #### `context.assert.called(fn[, message])`
 
 <!-- YAML
-added: v26.12.0
+added:
+ - v26.12.0
+ - v24.23.0
 -->
 
 * `fn` {Function} 由测试运行器的模拟 API 创建的模拟函数。
@@ -3916,7 +4075,9 @@ test('使用默认序列化的快照测试', (t) => {
 #### `context.assert.lastCalledWith(fn[, ...args])`
 
 <!-- YAML
-added: v26.12.0
+added:
+ - v26.12.0
+ - v24.23.0
 -->
 
 * `fn` {Function} 由测试运行器的模拟 API 创建的模拟函数。
@@ -3936,7 +4097,9 @@ test('mock was last called with arguments', (t) => {
 #### `context.assert.nthCalledWith(fn, n[, ...args])`
 
 <!-- YAML
-added: v26.12.0
+added:
+ - v26.12.0
+ - v24.23.0
 -->
 
 * `fn` {Function} 由测试运行器的模拟 API 创建的模拟函数。
@@ -4286,21 +4449,24 @@ added:
   - v18.0.0
   - v16.17.0
 changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68082
+    description: Added the experimental `repeat` option.
   - version:
      - v26.2.0
      - v24.19.0
     pr-url: https://github.com/nodejs/node/pull/63221
-    description: 添加了 `tags` 选项。
+    description: Added the `tags` option.
   - version:
     - v18.8.0
     - v16.18.0
     pr-url: https://github.com/nodejs/node/pull/43554
-    description: "添加 `signal` 选项。"
+    description: Add a `signal` option.
   - version:
     - v18.7.0
     - v16.17.0
     pr-url: https://github.com/nodejs/node/pull/43505
-    description: "添加 `timeout` 选项。"
+    description: Add a `timeout` option.
 -->
 
 * `name` {string} 子测试的名称，在报告测试结果时显示。**默认值：** `fn` 的 `name` 属性，若 `fn` 没有名称，则为 `'<anonymous>'`。
@@ -4323,6 +4489,7 @@ changes:
   * `plan` {number} 测试中预期运行的断言和子测试数量。
     如果测试中运行的断言数量与计划中指定的数量不匹配，测试将失败。
     **默认值：** `undefined`。
+  * `repeat` {integer} 测试执行的总次数，包括首次执行。这是实验性选项。在套件上使用时，为套件中的测试设置默认次数。参见[重复运行测试][repeating tests]。**默认值：** 最近外层套件的次数、根次数，或 `1`。
 * `fn` {Function|AsyncFunction} 被测试的函数。此函数的第一个参数是一个 [`TestContext`][] 对象。如果测试使用回调，则回调函数作为第二个参数传递。**默认值：** 一个空操作函数。
 * 返回值：{Promise} 在测试完成后解析为 `undefined`。
 
@@ -4490,7 +4657,7 @@ test.describe('my suite', (suite) => {
 });
 ```
 
-[HTML 结构化克隆算法]: https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm
+[HTML structured clone algorithm]: https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm
 [TAP]: https://testanything.org/
 [测试标签]: #test-tags
 [`'test:complete'`]: #event-testcomplete
@@ -4511,7 +4678,8 @@ test.describe('my suite', (suite) => {
 [`'test:watch:restarted'`]: #event-testwatchrestarted
 [`--experimental-test-coverage`]: cli.md#--experimental-test-coverage
 [`--experimental-test-module-mocks`]: cli.md#--experimental-test-module-mocks
-[`--experimental-test-tag-filter`]: cli.md#--experimental-test-tag-filtertag
+[`--experimental-test-repeat`]: cli.md#--experimental-test-repeat
+[`--experimental-test-tag-filter`]: cli.md#--experimental-test-tag-filterexpr
 [`--import`]: cli.md#--importmodule
 [`--no-strip-types`]: cli.md#--no-strip-types
 [`--test-concurrency`]: cli.md#--test-concurrency
@@ -4541,6 +4709,7 @@ test.describe('my suite', (suite) => {
 [`context.log`]: #contextlogmessage-data
 [`context.skip`]: #contextskipmessage
 [`context.tags`]: #contexttags
+[`context.test()`]: #contexttestname-options-fn
 [`context.todo`]: #contexttodomessage
 [`describe()`]: #describename-options-fn
 [`diagnostics_channel`]: diagnostics_channel.md
@@ -4549,20 +4718,17 @@ test.describe('my suite', (suite) => {
 [`run()`]: #runoptions
 [`suite()`]: #suitename-options-fn
 [`test()`]: #testname-options-fn
+[assertion plan]: #contextplancountoptions
 [代码覆盖率]: #collecting-code-coverage
 [configuration files]: cli.md#--config-filepath---config-file
 [describe 选项]: #describename-options-fn
 [it 选项]: #testname-options-fn
 [模块自定义钩子]: module.md#customization-hooks
+[repeating tests]: #repeating-tests
+[rerunning failed tests]: #rerunning-failed-tests
 [从命令行运行测试]: #running-tests-from-the-command-line
 [stream.compose]: stream.md#streamcomposestreams
 [子测试]: #subtests
 [套件选项]: #suitename-options-fn
 [测试报告器]: #test-reporters
 [测试运行器执行模型]: #test-runner-execution-model
-[describe options]: #describename-options-fn
-[it options]: #testname-options-fn
-[module customization hooks]: module.md#customization-hooks
-[suite options]: #suitename-options-fn
-[Test tags]: #test-tags
-[配置文件]: cli.md#--config-filepath---config-file

@@ -338,6 +338,8 @@ added: v26.4.0
 * 流：`createReadStream`、`createWriteStream`
 * 监视器：`watch`、`watchFile`、`unwatchFile`
 
+`utimesSync()` 和 `lutimesSync()` 的 `atime` 与 `mtime` 参数也可使用 `fs.constants.UTIME_NOW` 或 `fs.constants.UTIME_OMIT`，行为与 [`fs.utimes()`][] 相同。
+
 #### 回调 API
 
 `readFile`、`writeFile`、`stat`、`lstat`、`readdir`、`realpath`、`readlink`、`access`、`open`、`close`、`read`、`write`、`rm`、`fstat`、`truncate`、`ftruncate`、`link`、`mkdtemp`、`mkstemp`、`opendir`。每个方法都接受 Node.js 风格的回调 `(err, ...result) => {}`。
@@ -671,6 +673,7 @@ VFS `Stats` 对象是一个真正的 [`fs.Stats`][] 实例（如果请求 `{ big
 [`fs.rename()`]: fs.md#fsrenameoldpath-newpath-callback
 [`fs.rm()`]: fs.md#fsrmpath-options-callback
 [`fs.rmdir()`]: fs.md#fsrmdirpath-options-callback
+[`fs.utimes()`]: fs.md#fsutimespath-atime-mtime-callback
 [`import.meta.resolve()`]: esm.md#importmetaresolvespecifier
 [`new ffi.DynamicLibrary()`]: ffi.md#new-dynamiclibrarypath
 [`node:fs`]: fs.md

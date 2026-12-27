@@ -137,7 +137,14 @@ function promiseResolve(asyncId) { }
 
 <!-- YAML
 added: v8.1.0
+deprecated: v27.0.0-alpha.0.5.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67271
+    description: Runtime deprecation (DEP0215).
 -->
+
+> 稳定性：0 - 已弃用。请使用 [`AsyncLocalStorage`][] 或 [诊断通道][Diagnostics Channel]。参见 [DEP0215][]。
 
 * `options` {Object} 要注册的 [钩子回调][]
   * `init` {Function} [`init` 回调][]。
@@ -843,6 +850,7 @@ Promise.resolve(1729);
 此类的文档已移至 [`AsyncLocalStorage`][]。
 
 [DEP0111]: deprecations.md#dep0111-processbinding
+[DEP0215]: deprecations.md#dep0215-async_hookscreatehook
 [Diagnostics Channel]: diagnostics_channel.md
 [Hook Callbacks]: #hook-callbacks
 [PromiseHooks]: https://docs.google.com/document/d/1rda3yKGHimKIhg5YeoAmCOtyURgsbTH_qaYR79FELlk/edit

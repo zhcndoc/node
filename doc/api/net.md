@@ -258,11 +258,15 @@ IP 地址范围。可以将其传递给 `blockList.addCIDRs()`，以快速将所
 * `10.0.0.0/8` — RFC 1918 私有 IPv4
 * `172.16.0.0/12` — RFC 1918 私有 IPv4
 * `192.168.0.0/16` — RFC 1918 私有 IPv4
+* `0.0.0.0/8` 表示 IPv4 的本网络或未指定地址，也是常见的本地主机别名
 * `127.0.0.0/8` — IPv4 回环
 * `::1/128` — IPv6 回环
+* `::/128` 表示 IPv6 未指定地址
 * `169.254.0.0/16` — IPv4 链路本地
 * `fe80::/10` — IPv6 链路本地
 * `fc00::/7` — IPv6 唯一本地地址（ULA）
+* `100.64.0.0/10` 是 RFC 6598 定义的共享地址空间（CGNAT）
+* `198.18.0.0/15` 是 RFC 2544 指定用于基准测试的地址范围
 
 ```js
 const blockList = new net.BlockList();
@@ -1416,7 +1420,7 @@ added: v0.9.1
 <!-- YAML
 added: v0.5.10
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.3.0
     pr-url: https://github.com/nodejs/node/pull/67402
     description: The peer path is now reported for Unix domain sockets.
 -->

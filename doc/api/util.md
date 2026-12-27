@@ -475,9 +475,11 @@ const results = await Promise.all([
 added:
   - v23.11.0
   - v22.15.0
+changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68454
+    description: The API is no longer experimental.
 -->
-
-> 稳定性：1 - 实验性
 
 * `actual` {Array|string} 要比较的第一个值
 
@@ -634,24 +636,25 @@ util.formatWithOptions({ colors: true }, 'See object %O', { foo: 42 });
 <!-- YAML
 added: v22.9.0
 changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68454
+    description: The API is no longer experimental.
   - version:
     - v23.7.0
     - v22.14.0
     pr-url: https://github.com/nodejs/node/pull/56584
-    description: "属性 `column` 已弃用，推荐使用 `columnNumber`。"
+    description: Property `column` is deprecated in favor of `columnNumber`.
   - version:
     - v23.7.0
     - v22.14.0
     pr-url: https://github.com/nodejs/node/pull/56551
-    description: "暴露了属性 `CallSite.scriptId`。"
+    description: Property `CallSite.scriptId` is exposed.
   - version:
     - v23.3.0
     - v22.12.0
     pr-url: https://github.com/nodejs/node/pull/55626
-    description: "API 已从 `util.getCallSite` 重命名为 `util.getCallSites()`。"
+    description: The API is renamed from `util.getCallSite` to `util.getCallSites()`.
 -->
-
-> 稳定性：1.1 - 积极开发中
 
 * `frameCount` {integer} 可选的要捕获为调用站点对象的帧数。
   **默认值：** `10`。允许范围在 1 到 200 之间。
@@ -1642,7 +1645,9 @@ console.log(util.isDeepStrictEqual(foo, bar, true));
 ## `util.isPartialDeepStrictEqual(val1, val2)`
 
 <!-- YAML
-added: v26.11.0
+added:
+ - v26.11.0
+ - v24.23.0
 -->
 
 * `val1` {any}
@@ -1848,7 +1853,7 @@ const myMIMES = [
   new MIMEType('image/gif'),
 ];
 console.log(JSON.stringify(myMIMES));
-// 输出：["image/png", "image/gif"]
+// Prints: ["image/png","image/gif"]
 ```
 
 ```cjs
@@ -1859,7 +1864,7 @@ const myMIMES = [
   new MIMEType('image/gif'),
 ];
 console.log(JSON.stringify(myMIMES));
-// 输出：["image/png", "image/gif"]
+// Prints: ["image/png","image/gif"]
 ```
 
 ### `MIMEType.parse(string)`
@@ -2663,11 +2668,16 @@ added:
  - v19.7.0
  - v18.16.0
 changes:
+ - version: REPLACEME
+   pr-url: https://github.com/nodejs/node/pull/67920
+   description: Objects that implement `aborted`, `reason`,
+                `addEventListener()` and `removeEventListener()` like an
+                `AbortSignal`, such as `AbortSignal` polyfills, are accepted.
  - version:
    - v24.0.0
    - v22.16.0
    pr-url: https://github.com/nodejs/node/pull/57765
-   description: 将此功能的稳定性索引从实验性更改为稳定。
+   description: Change stability index for this feature from Experimental to Stable.
 -->
 
 * `signal` {AbortSignal}
@@ -2681,6 +2691,8 @@ changes:
 因此如果 `resource` 在 `signal` 中止之前被垃圾回收，
 则返回的 promise 将保持 pending 状态。
 这可以防止长时间运行或不可取消的操作中的内存泄漏。
+
+`signal` 也可以是未继承 `AbortSignal`，但实现其 `aborted`、`reason` 属性和 `addEventListener()`、`removeEventListener()` 方法的对象，例如 `AbortSignal` 的 polyfill。Node.js 会为其添加 `'abort'` 事件监听器。如果 `resource` 在 `signal` 中止前被垃圾回收，该监听器会移除。
 
 ```cjs
 const { aborted } = require('node:util');

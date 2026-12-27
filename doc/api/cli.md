@@ -144,7 +144,7 @@ $ node --permission --allow-fs-read=* index.js
 node:internal/child_process:388
   const err = this._handle.spawn(options);
                            ^
-Error: 此 API 的访问已被限制
+Error: Access to this API has been restricted. Use --allow-child-process to manage permissions.
     at ChildProcess.spawn (node:internal/child_process:388:28)
     at node:internal/main/run_main_module:17:47 {
   code: 'ERR_ACCESS_DENIED',
@@ -345,6 +345,8 @@ added: v25.0.0
 当使用 [权限模型][] 时，进程默认将无法访问网络。
 除非用户在启动 Node.js 时显式传递 `--allow-net` 标志，否则尝试这样做将抛出 `ERR_ACCESS_DENIED`。
 
+这包括 Unix 域套接字和 Windows 命名管道。它们的路径不会依据 [`--allow-fs-read`][] 或 [`--allow-fs-write`][] 检查。
+
 示例：
 
 ```js
@@ -414,7 +416,7 @@ new WASI({
 ```console
 $ node --permission --allow-fs-read=* index.js
 
-Error: Access to this API has been restricted
+Error: Access to this API has been restricted. Use --allow-wasi to manage permissions.
     at node:internal/main/run_main_module:30:49 {
   code: 'ERR_ACCESS_DENIED',
   permission: 'WASI',
@@ -429,8 +431,7 @@ added: v20.0.0
 
 > 稳定性：1.1 - 积极开发中
 
-当使用 [权限模型][] 时，进程默认将无法创建任何工作线程。  
-出于安全原因，除非用户在主 Node.js 进程中显式传递 `--allow-worker` 标志，否则调用将抛出 `ERR_ACCESS_DENIED`。
+使用[权限模型][权限模型]时，进程默认无法创建工作线程。只有在主 Node.js 进程中显式授予 `--allow-worker` 权限时，才允许创建工作线程，否则会抛出 `ERR_ACCESS_DENIED`。
 
 示例：
 
@@ -443,7 +444,7 @@ new Worker(__filename);
 ```console
 $ node --permission --allow-fs-read=* index.js
 
-Error: 对此 API 的访问已受限制
+Error: Access to this API has been restricted. Use --allow-worker to manage permissions.
     at node:internal/main/run_main_module:17:47 {
   code: 'ERR_ACCESS_DENIED',
   permission: 'WorkerThreads'
@@ -694,12 +695,16 @@ added:
  - v23.10.0
  - v22.16.0
 changes:
-  - version: v26.12.0
+  - version:
+     - v26.12.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66431
     description: This flag was renamed from `--experimental-config-file` to
                  `--config-file` and is now stable. `--experimental-config-file`
                  and `--experimental-default-config-file` are kept as aliases.
-  - version: v26.7.0
+  - version:
+     - v26.7.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/64516
     description: Marked as release candidate.
 -->
@@ -1147,6 +1152,8 @@ changes:
 
 从相对于当前目录的文件加载环境变量，使它们可用于 `process.env` 上的应用程序。解析并应用 [environment_variables][] 等配置 Node.js 的环境变量。如果在环境和文件中定义了相同的变量，则环境中的值优先。
 
+只识别出现在脚本名称前的标志。脚本名称或 `--` 之后的实参会传给脚本，不会作为 Node.js 选项读取。
+
 您可以传递多个 `--env-file` 参数。后续文件会覆盖先前文件中定义的现有变量。
 
 如果文件不存在，则抛出错误。
@@ -1260,6 +1267,14 @@ added:
 
 在全局范围启用 [EventSource Web API][] 的暴露。
 
+### `--experimental-fileapi`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+在全局作用域中公开 [File API][] 提供的 `FileReader`、`FileReaderSync` 和 `ProgressEvent`。
+
 ### `--experimental-import-meta-resolve`
 
 <!-- YAML
@@ -1289,6 +1304,26 @@ added:
 > 稳定性：1.1 - 积极开发中
 
 启用对检查器网络资源的实验性支持。
+
+### `--experimental-jsonc`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> 稳定性：1.0 - 早期开发
+
+启用实验性的 [`node:formats/jsonc`][] 模块。
+
+### `--experimental-logger`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> 稳定性：1.0 - 早期开发
+
+启用实验性的 [`node:logger`][] 模块。
 
 ### `--experimental-network-inspection`
 
@@ -1388,7 +1423,9 @@ added:
 ### `--experimental-strip-private-modules`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 > 稳定性：1 - 实验性
@@ -1433,6 +1470,18 @@ changes:
 在测试运行器中启用模块模拟。
 
 如果与 [权限模型][] 一起使用，此功能需要 `--allow-worker`。
+
+### `--experimental-test-repeat`
+
+<!-- YAML
+added: v27.0.0-alpha.0.5.0
+-->
+
+> 稳定性：1.0 - 早期开发
+
+每个选定测试的总执行次数，包括首次执行。取值须为 `1` 到 `4294967295` 之间的整数，默认为 `1`。测试与测试套件的 `repeat` 选项优先于此值。详情参见[重复运行测试][repeating tests]。
+
+大于 `1` 的值无法与 `--test-update-snapshots` 同用。快照更新模式会将每个测试执行一次。若要检查重复运行结果，请移除 `--test-update-snapshots` 后重新运行测试。
 
 ### `--experimental-test-tag-filter='<expr>'`
 
@@ -1490,6 +1539,16 @@ added:
 > 稳定性：1.1 - 积极开发中
 
 启用与 Chrome DevTools 进行工作线程检查的实验性支持。
+
+### `--experimental-yaml`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> 稳定性：1.0 - 早期开发
+
+启用实验性的 [`node:formats/yaml`][] 模块。
 
 ### `--force-context-aware`
 
@@ -1683,7 +1742,7 @@ added: v0.1.3
 ### `--hide-internal-stack-frames`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.3.0
 -->
 
 折叠所打印堆栈跟踪中来自 Node.js 内部模块（文件名以 `node:internal/` 开头）的栈帧，以及 Node.js 为 [`--eval`][] 和标准输入生成的包装脚本的栈帧。每组连续的内部栈帧都会替换为一行 `at <node:internal> (N frames hidden)`。用户代码和 `node:fs` 等公共内置模块的栈帧会保留。
@@ -1995,7 +2054,7 @@ added:
   - v26.5.0
   - v24.19.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.3.0
     pr-url: https://github.com/nodejs/node/pull/67778
     description: Text imports are unflagged but still experimental.
 -->
@@ -2025,20 +2084,6 @@ changes:
 > 稳定性：3 - 遗留：请改用 [`--no-require-module`][]。
 
 [`--no-require-module`][] 的遗留别名。
-
-### `--no-experimental-sqlite`
-
-<!-- YAML
-added: v22.5.0
-changes:
-  - version:
-    - v23.4.0
-    - v22.13.0
-    pr-url: https://github.com/nodejs/node/pull/55890
-    description: SQLite 已取消实验性标志，但仍处于实验阶段。
--->
-
-禁用 [`node:sqlite`][] 模块。
 
 ### `--no-experimental-vfs`
 
@@ -2654,20 +2699,25 @@ changes:
 <!-- YAML
 added: v22.0.0
 changes:
+  - version: v27.0.0-alpha.0.3.0
+    pr-url: https://github.com/nodejs/node/pull/67736
+    description: Forwards signals to the script and propagates its exit status.
   - version:
     - v26.9.0
     - v24.22.0
     pr-url: https://github.com/nodejs/node/pull/64606
-    description: 不带命令传入 `--run` 时，会列出可用脚本。
+    description: Passing `--run` without a command lists the available scripts.
   - version: v22.3.0
     pr-url: https://github.com/nodejs/node/pull/53032
-    description: 添加了 NODE_RUN_SCRIPT_NAME 环境变量。
+    description: NODE_RUN_SCRIPT_NAME environment variable is added.
   - version: v22.3.0
     pr-url: https://github.com/nodejs/node/pull/53058
-    description: 添加了 NODE_RUN_PACKAGE_JSON_PATH 环境变量。
+    description: NODE_RUN_PACKAGE_JSON_PATH environment variable is added.
   - version: v22.3.0
     pr-url: https://github.com/nodejs/node/pull/53154
-    description: "向上遍历到根目录并找到一个 `package.json` 文件以从中运行命令，并相应地更新 `PATH` 环境变量。"
+    description: Traverses up to the root directory and finds
+                 a `package.json` file to run the command from, and updates
+                 `PATH` environment variable accordingly.
 -->
 
 这将从 package.json 的 `"scripts"` 对象运行指定命令。
@@ -2723,6 +2773,14 @@ $ node --run test -- --verbose
 
 从 [`--env-file`][] 文件中加载的环境变量不会应用于
 由 `--run` 执行的命令。
+
+#### 信号与退出码
+
+`node --run` 以脚本的退出码退出，或由终止脚本的信号终止。如果终止脚本的信号默认生成核心转储，例如 `SIGSEGV` 或 `SIGABRT`，`node --run` 的退出码改为 128 加信号编号。
+
+在 POSIX 系统上，`node --run` 会向脚本转发 `SIGINT`、`SIGTERM`、`SIGHUP` 和 `SIGQUIT`，并等待其退出。在终端中，<kbd>Ctrl</kbd>+<kbd>C</kbd> 已经直接传给脚本，因此 `node --run` 不会再次转发。
+
+脚本在 Shell 中运行，转发的信号会先到达 Shell。对于 `build && start` 等复合命令，信号可能无法到达 `start`。可使用 `exec`（`build && exec start`），让信号到达该命令。
 
 ### `--secure-heap-min=n`
 
@@ -2815,6 +2873,37 @@ added: v22.8.0
 要求函数覆盖率达到最低百分比。如果代码覆盖率未达到
 指定的阈值，进程将以退出码 `1` 退出。
 
+### `--test-coverage-exclude`
+
+<!-- YAML
+added:
+  - v22.5.0
+-->
+
+> 稳定性：1 - 实验性
+
+Excludes specific files from code coverage using a glob pattern, which can match
+both absolute and relative file paths.
+
+This option may be specified multiple times to exclude multiple glob patterns.
+
+如果同时提供 `--test-coverage-exclude` 和 `--test-coverage-include`，
+文件必须满足**两者**标准才能包含在覆盖率报告中。
+
+By default all the matching test files are excluded from the coverage report.
+Specifying this option will override the default behavior.
+
+### `--test-coverage-functions=threshold`
+
+<!-- YAML
+added: v22.8.0
+-->
+
+> 稳定性：1 - 实验性
+
+要求函数覆盖率达到最低百分比。如果代码覆盖率未达到
+指定的阈值，进程将以退出码 `1` 退出。
+
 ### `--test-coverage-include`
 
 <!-- YAML
@@ -2835,7 +2924,9 @@ added:
 ### `--test-coverage-include-all`
 
 <!-- YAML
-added: v26.7.0
+added:
+ - v26.7.0
+ - v24.23.0
 -->
 
 > 稳定性：1 - 实验性
@@ -2859,7 +2950,9 @@ added: v22.8.0
 ### `--test-forbid-only`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 如果测试或套件声明时使用了 `only: true`，包括使用 `test.only()`、`it.only()`、`suite.only()` 或 `describe.only()` 简写，或者调用了 `testContext.runOnly(true)`，则令测试运行失败。这可在 CI 中防止意外提交会排除套件中其他测试的独占测试。
@@ -3074,7 +3167,7 @@ changes:
     description: 快照测试不再是实验性的。
 -->
 
-重新生成测试运行器用于 [快照测试][] 的快照文件。
+重新生成测试运行器用于[快照测试][snapshot testing]的快照文件。不能与值大于 `1` 的 `--experimental-test-repeat` 同用。
 
 ### `--throw-deprecation`
 
@@ -3100,6 +3193,14 @@ added: v4.0.0
 
 指定替代默认 TLS 密码套件列表。需要 Node.js 构建时包含
 crypto 支持（默认）。
+
+### `--tls-groups=list`
+
+<!-- YAML
+added: v27.0.0-alpha.0.3.0
+-->
+
+设置 [`tls.DEFAULT_ECDH_CURVE`][]，即用于 TLS 密钥协商的默认组列表，以冒号分隔。**默认值：** `'auto'`。
 
 ### `--tls-keylog=file`
 
@@ -3818,8 +3919,11 @@ node --require "./a.js" --require "./b.js"
 * `--experimental-detect-module`
 * `--experimental-dtls`
 * `--experimental-eventsource`
+* `--experimental-fileapi`
 * `--experimental-import-meta-resolve`
 * `--experimental-json-modules`
+* `--experimental-jsonc`
+* `--experimental-logger`
 * `--experimental-modules`
 * `--experimental-package-map`
 * `--experimental-print-required-tla`
@@ -3827,6 +3931,7 @@ node --require "./a.js" --require "./b.js"
 * `--experimental-repl-await`
 * `--experimental-require-module`
 * `--experimental-specifier-resolution`
+* `--experimental-sqlite`
 * `--experimental-stream-iter`
 * `--experimental-strip-private-modules`
 * `--experimental-test-isolation`
@@ -3834,6 +3939,7 @@ node --require "./a.js" --require "./b.js"
 * `--experimental-vm-modules`
 * `--experimental-wasi-unstable-preview1`
 * `--experimental-websocket`
+* `--experimental-yaml`
 * `--force-context-aware`
 * `--force-fips`
 * `--force-node-api-uncaught-exceptions-policy`
@@ -3864,7 +3970,6 @@ node --require "./a.js" --require "./b.js"
 * `--no-experimental-ffi`
 * `--no-experimental-global-navigator`
 * `--no-experimental-import-text`
-* `--no-experimental-sqlite`
 * `--no-experimental-strip-types`
 * `--no-experimental-vfs`
 * `--no-experimental-web-worker`
@@ -3923,6 +4028,7 @@ node --require "./a.js" --require "./b.js"
 * `--throw-deprecation`
 * `--title`
 * `--tls-cipher-list`
+* `--tls-groups`
 * `--tls-keylog`
 * `--tls-max-v1.2`
 * `--tls-max-v1.3`
@@ -4229,6 +4335,90 @@ $ TZ=Europe/Dublin node -pe "new Date().toString()"
 Wed May 12 2021 20:30:48 GMT+0100 (Irish Standard Time)
 ```
 
+### `NO_COLOR=<any>`
+
+[`NO_COLOR`][]  is an alias for `NODE_DISABLE_COLORS`. The value of the
+environment variable is arbitrary.
+
+### `OPENSSL_CONF=file`
+
+<!-- YAML
+added: v6.11.0
+-->
+
+Load an OpenSSL configuration file on startup. The file can be used as part of
+a [FIPS mode][] configuration.
+
+If the variable is set to an empty value, Node.js starts without loading any
+OpenSSL configuration file. This is a way past a default configuration file
+that exists but cannot be read, for example when `/etc/ssl` is not accessible
+to the user Node.js runs as, which is otherwise fatal at startup. No
+configuration is applied in that case, including any [FIPS mode][] setup the
+file would have performed.
+
+If the [`--openssl-config`][] command-line option is used, the environment
+variable is ignored, and an empty value has no effect.
+
+### `SSL_CERT_DIR=dir`
+
+<!-- YAML
+added: v7.7.0
+-->
+
+If `--use-openssl-ca` is enabled, or if `--use-system-ca` is enabled on
+platforms other than macOS and Windows, this overrides and sets OpenSSL's directory
+containing trusted certificates.
+
+Be aware that unless the child environment is explicitly set, this environment
+variable will be inherited by any child processes, and if they use OpenSSL, it
+may cause them to trust the same CAs as node.
+
+### `SSL_CERT_FILE=file`
+
+<!-- YAML
+added: v7.7.0
+-->
+
+If `--use-openssl-ca` is enabled, or if `--use-system-ca` is enabled on
+platforms other than macOS and Windows, this overrides and sets OpenSSL's file
+containing trusted certificates.
+
+Be aware that unless the child environment is explicitly set, this environment
+variable will be inherited by any child processes, and if they use OpenSSL, it
+may cause them to trust the same CAs as node.
+
+### `TZ`
+
+<!-- YAML
+added: v0.0.1
+changes:
+  - version:
+     - v16.2.0
+    pr-url: https://github.com/nodejs/node/pull/38642
+    description:
+      Changing the TZ variable using process.env.TZ = changes the timezone
+      on Windows as well.
+  - version:
+     - v13.0.0
+    pr-url: https://github.com/nodejs/node/pull/20026
+    description:
+      Changing the TZ variable using process.env.TZ = changes the timezone
+      on POSIX systems.
+-->
+
+The `TZ` environment variable is used to specify the timezone configuration.
+
+While Node.js does not support all of the various [ways that `TZ` is handled in
+other environments][], it does support basic [timezone IDs][] (such as
+`'Etc/UTC'`, `'Europe/Paris'`, or `'America/New_York'`).
+It may support a few other abbreviations or aliases, but these are strongly
+discouraged and not guaranteed.
+
+```console
+$ TZ=Europe/Dublin node -pe "new Date().toString()"
+Wed May 12 2021 20:30:48 GMT+0100 (Irish Standard Time)
+```
+
 ### `UV_THREADPOOL_SIZE=size`
 
 将 libuv 线程池中使用的线程数设置为 `size` 个线程。
@@ -4339,11 +4529,12 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # 输出 12
 [EventSource Web API]: https://html.spec.whatwg.org/multipage/server-sent-events.html#server-sent-events
 [ExperimentalWarning: `vm.measureMemory` is an experimental feature]: vm.md#vmmeasurememoryoptions
 [FIPS mode]: crypto.md#fips-mode
+[File API]: https://w3c.github.io/FileAPI/
 [File System Permissions]: permissions.md#file-system-permissions
 [Loading ECMAScript modules using `require()`]: modules.md#loading-ecmascript-modules-using-require
 [Module resolution and loading]: packages.md#module-resolution-and-loading
 [Navigator API]: globals.md#navigator
-[Node.js 问题追踪器]: https://github.com/nodejs/node/issues
+[Node.js issue tracker]: https://github.com/nodejs/node/issues
 [OSSL_PROVIDER-legacy]: https://www.openssl.org/docs/man3.0/man7/OSSL_PROVIDER-legacy.html
 [Package maps]: packages.md#package-maps
 [Permission Model]: permissions.md#permission-model
@@ -4421,12 +4612,15 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # 输出 12
 [`module.setSourceMapsSupport()`]: module.md#modulesetsourcemapssupportenabled-options
 [`net.getDefaultAutoSelectFamilyAttemptTimeout()`]: net.md#netgetdefaultautoselectfamilyattempttimeout
 [`node:ffi`]: ffi.md
-[`node:sqlite`]: sqlite.md
+[`node:formats/jsonc`]: formats.md#jsonc
+[`node:formats/yaml`]: formats.md#yaml
+[`node:logger`]: logger.md
 [`node:stream/iter`]: stream_iter.md
 [`node:vfs`]: vfs.md
 [`permission.drop()`]: permissions.md#permissiondropscope-reference
 [`process.setUncaughtExceptionCaptureCallback()`]: process.md#processsetuncaughtexceptioncapturecallbackfn
 [`session.connectToMainThread()`]: inspector.md#sessionconnecttomainthread
+[`tls.DEFAULT_ECDH_CURVE`]: tls.md#tlsdefault_ecdh_curve
 [`tls.DEFAULT_MAX_VERSION`]: tls.md#tlsdefault_max_version
 [`tls.DEFAULT_MIN_VERSION`]: tls.md#tlsdefault_min_version
 [`unhandledRejection`]: process.md#event-unhandledrejection
@@ -4454,6 +4648,7 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # 输出 12
 [module compile cache]: module.md#module-compile-cache
 [randomizing tests execution order]: test.md#randomizing-tests-execution-order
 [remote code execution]: https://www.owasp.org/index.php/Code_Injection
+[repeating tests]: test.md#repeating-tests
 [running tests from the command line]: test.md#running-tests-from-the-command-line
 [scavenge garbage collector]: https://v8.dev/blog/orinoco-parallel-scavenger
 [security warning]: #warning-binding-inspector-to-a-public-ipport-combination-is-insecure

@@ -990,7 +990,9 @@ added: v15.0.0
 ### `ERR_CRYPTO_INVALID_X509_CERTIFICATE`
 
 <!-- YAML
-added: v27.0.0-alpha.0.1.0
+added:
+ - v27.0.0-alpha.0.1.0
+ - v26.14.0
 -->
 
 无法检查某个 X.509 证书字段。
@@ -1394,6 +1396,16 @@ added: v16.7.0
 ### `ERR_FS_WATCH_QUEUE_OVERFLOW`
 
 `fs.watch()` 的 `maxQueue` 中指定的大小超过了已排队但尚未处理的文件系统事件数量。
+
+<a id="ERR_HEAP_PROFILE_HAVE_BEEN_STARTED"></a>
+
+### `ERR_HEAP_PROFILE_HAVE_BEEN_STARTED`
+
+<!-- YAML
+added: v24.9.0
+-->
+
+尝试启动堆采样分析时，同一个线程或 Worker 已经有一项采样正在运行。
 
 <a id="ERR_HEAP_PROFILE_NOT_STARTED"></a>
 
@@ -2154,6 +2166,16 @@ changes:
 
 试图将使用不兼容方案（协议）的 URL 用于特定目的。它仅用于 [`fs`][] 模块中的 [WHATWG URL API][] 支持（仅接受具有 `'file'` 方案的 URL），但将来也可能用于其他 Node.js API。
 
+<a id="ERR_INVALID_YAML"></a>
+
+### `ERR_INVALID_YAML`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+传给 [`yaml.parse()`][] 的输入不是有效的 YAML。错误消息会给出具体问题、行号和列号。
+
 <a id="ERR_IPC_CHANNEL_CLOSED"></a>
 
 ### `ERR_IPC_CHANNEL_CLOSED`
@@ -2335,6 +2357,16 @@ added:
 ### `ERR_NO_CRYPTO`
 
 尝试使用加密功能，但 Node.js 编译时未启用 OpenSSL 加密支持。
+
+<a id="ERR_NO_FORMAT_SUPPORT"></a>
+
+### `ERR_NO_FORMAT_SUPPORT`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+尝试使用 [`node:formats/*`][] 模块，但当前 Node.js 构建未包含对该格式的支持。
 
 <a id="ERR_NO_ICU"></a>
 
@@ -4132,7 +4164,7 @@ removed: v10.0.0
 ### `ERR_VM_MODULE_CANNOT_CREATE_CACHED_DATA`
 
 <!-- YAML
-removed: REPLACEME
+removed: v27.0.0-alpha.0.3.0
 -->
 
 无法为已经求值的模块创建缓存数据。
@@ -4381,15 +4413,15 @@ CRL nextUpdate 字段包含无效时间。
 [ABORT_ERR]: #abort_err
 [ES Module]: esm.md
 [ICU]: intl.md#internationalization-support
-[JSON Web Key 椭圆曲线注册表]: https://www.iana.org/assignments/jose/jose.xhtml#web-key-elliptic-curve
-[JSON Web Key 类型注册表]: https://www.iana.org/assignments/jose/jose.xhtml#web-key-types
+[JSON Web Key Elliptic Curve Registry]: https://www.iana.org/assignments/jose/jose.xhtml#web-key-elliptic-curve
+[JSON Web Key Types Registry]: https://www.iana.org/assignments/jose/jose.xhtml#web-key-types
 [原生 TypeScript 支持]: typescript.md#type-stripping
 [Node.js 错误代码]: #nodejs-error-codes
 [权限模型]: permissions.md#permission-model
-[RFC 7230 第 3 节]: https://tools.ietf.org/html/rfc7230#section-3
+[RFC 7230 Section 3]: https://tools.ietf.org/html/rfc7230#section-3
 [SQLite]: sqlite.md
-[子资源完整性规范]: https://www.w3.org/TR/SRI/#the-integrity-attribute
-[V8 的堆栈跟踪 API]: https://v8.dev/docs/stack-trace-api
+[Subresource Integrity specification]: https://www.w3.org/TR/SRI/#the-integrity-attribute
+[V8's stack trace API]: https://v8.dev/docs/stack-trace-api
 [WHATWG 支持的编码]: util.md#whatwg-supported-encodings
 [WHATWG URL API]: url.md#the-whatwg-url-api
 [Web IDL error names]: https://webidl.spec.whatwg.org/#dfn-error-names-table
@@ -4397,7 +4429,7 @@ CRL nextUpdate 字段包含无效时间。
 [`"imports"`]: packages.md#imports
 [`'uncaughtException'`]: process.md#event-uncaughtexception
 [`--disable-proto=throw`]: cli.md#--disable-protomode
-[`--force-fips`]: cli.md#--force-fips
+[`--force-fips`]: cli.md#--force-fipsmode
 [`--no-addons`]: cli.md#--no-addons
 [`--unhandled-rejections`]: cli.md#--unhandled-rejectionsmode
 [`--vfs-load`]: cli.md#--vfs-loadsource
@@ -4435,7 +4467,7 @@ CRL nextUpdate 字段包含无效时间。
 [`dgram.remoteAddress()`]: dgram.md#socketremoteaddress
 [`domException.code`]: https://developer.mozilla.org/en-US/docs/Web/API/DOMException/code
 [`domException.name`]: https://developer.mozilla.org/en-US/docs/Web/API/DOMException/name
-[`errno`(3) 手册页]: https://man7.org/linux/man-pages/man3/errno.3.html
+[`errno`(3) man page]: https://man7.org/linux/man-pages/man3/errno.3.html
 [`error.code`]: #errorcode
 [`error.message`]: #errormessage
 [`events.once()`]: events.md#eventsonceemitter-name-options
@@ -4461,6 +4493,7 @@ CRL nextUpdate 字段包含无效时间。
 [`new URL(input)`]: url.md#new-urlinput-base
 [`new URLPattern(input)`]: url.md#new-urlpatternstring-baseurl-options
 [`new URLSearchParams(iterable)`]: url.md#new-urlsearchparamsiterable
+[`node:formats/*`]: formats.md
 [`node:sqlite`]: sqlite.md
 [`package.json`]: packages.md#nodejs-packagejson-field-definitions
 [`postMessage()`]: worker_threads.md#portpostmessagevalue-transferlist
@@ -4485,22 +4518,21 @@ CRL nextUpdate 字段包含无效时间。
 [`util.parseArgs()`]: util.md#utilparseargsconfig
 [`v8.startupSnapshot.setDeserializeMainFunction()`]: v8.md#v8startupsnapshotsetdeserializemainfunctioncallback-data
 [`vfs.mount()`]: vfs.md#vfsmount
+[`yaml.parse()`]: formats.md#yamlparseinput-options
 [`zlib`]: zlib.md
 [crypto digest algorithm]: crypto.md#cryptogethashes
 [调试器]: debugger.md
 [定义自定义子路径]: packages.md#subpath-exports
 [域]: domain.md
 [基于事件发射器的]: events.md#class-eventemitter
-[文件描述符]: https://en.wikipedia.org/wiki/File_descriptor
+[file descriptors]: https://en.wikipedia.org/wiki/File_descriptor
 [包映射]: packages.md#package-maps
-[相对 URL]: https://url.spec.whatwg.org/#relative-url-string
+[relative URL]: https://url.spec.whatwg.org/#relative-url-string
 [使用其名称自引用包]: packages.md#self-referencing-a-package-using-its-name
 [single executable application]: single-executable-applications.md#virtual-file-system-vfs-for-assets
-[特殊方案]: https://url.spec.whatwg.org/#special-scheme
+[special scheme]: https://url.spec.whatwg.org/#special-scheme
 [基于流的]: stream.md
-[系统调用]: https://man7.org/linux/man-pages/man2/syscalls.2.html
+[syscall]: https://man7.org/linux/man-pages/man2/syscalls.2.html
 [try-catch]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/try...catch
 [类型剥离]: typescript.md#type-stripping
 [vm]: vm.md
-[domains]: domain.md
-[syscall]: https://man7.org/linux/man-pages/man2/syscalls.2.html

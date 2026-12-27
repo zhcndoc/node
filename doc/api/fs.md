@@ -743,10 +743,20 @@ try {
 
 <!-- YAML
 added: v10.0.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66634
+    description: Negative numeric times are no longer replaced with the
+                 current time, and instead represent times before the Unix
+                 epoch.
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68377
+    description: The `atime` and `mtime` arguments can be
+                 `fs.constants.UTIME_NOW` and `fs.constants.UTIME_OMIT`.
 -->
 
-* `atime` {number|string|Date}
-* `mtime` {number|string|Date}
+* `atime` {number|string|Date|symbol}
+* `mtime` {number|string|Date|symbol}
 * 返回：{Promise}
 
 更改 {FileHandle} 引用的对象的文件系统时间戳，然后在成功时以无参数的方式兑现 Promise。
@@ -891,23 +901,23 @@ added:
   * `limit` {number} 写入器可接受的最大字节数。超过限制的异步写入（`write()`、`writev()`）会以 `ERR_OUT_OF_RANGE` 拒绝。同步写入（`writeSync()`、`writevSync()`）会返回 `false`。**默认值：** 无限制。
   * `chunkSize` {number} 同步写入操作的最大块大小（以字节为单位）。大于此阈值的写入会回退到异步 I/O。将其设置为与读取器的 `chunkSize` 相同，以获得最佳的 `pipeTo()` 性能。**默认值：** `131072`（128 KB）。
 * 返回：{Object}
-  * `write(chunk[, options])` {Function} 返回 {Promise}。接受 `Uint8Array`、`Buffer` 或字符串（以 UTF-8 编码）。
-    * `chunk` {Buffer|TypedArray|DataView|string}
+  * `write(chunk[, options])` {Function} 返回 {Promise}。接受 `ArrayBuffer`、`SharedArrayBuffer`、`TypedArray`、`DataView` 或 `Buffer`，也接受 UTF-8 编码的字符串。
+    * `chunk` {Buffer|TypedArray|DataView|ArrayBuffer|SharedArrayBuffer|string}
     * `options` {Object}
       * `signal` {AbortSignal} 如果信号已中止，则写入会以 `AbortError` 拒绝，且不会执行 I/O。
-  * `writev(chunks[, options])` {Function} 返回 {Promise}。通过一次 `writev()` 系统调用使用分散/聚集 I/O。接受混合的 `Uint8Array`/字符串数组。
-    * `chunks` {Buffer\[]|TypedArray\[]|DataView\[]|string\[]}
+  * `writev(chunks[, options])` {Function} 返回 {Promise}。通过一次 `writev()` 系统调用进行分散或聚集 I/O。可传入混合数组，其中每项都可采用 `write()` 支持的数据块类型。
+    * `chunks` {Buffer\[]|TypedArray\[]|DataView\[]|ArrayBuffer\[]|SharedArrayBuffer\[]|string\[]}
     * `options` {Object}
       * `signal` {AbortSignal} 如果信号已中止，则写入会以 `AbortError` 拒绝，且不会执行 I/O。
   * `writeSync(chunk)` {Function} 返回 {boolean}。尝试同步写入。写入成功时返回 `true`；调用方应回退到异步 `write()` 时返回 `false`。以下情况会返回 `false`：写入器已关闭或出错、存在正在进行的异步操作、块大小超过 `chunkSize`，或者写入会超过 `limit`。
-    * `chunk` {Buffer|TypedArray|DataView|string}
+    * `chunk` {Buffer|TypedArray|DataView|ArrayBuffer|SharedArrayBuffer|string}
   * `writevSync(chunks)` {Function} 返回 {boolean}。同步批量写入。回退语义与 `writeSync()` 相同。
-    * `chunks` {Buffer\[]|TypedArray\[]|DataView\[]|string\[]}
+    * `chunks` {Buffer\[]|TypedArray\[]|DataView\[]|ArrayBuffer\[]|SharedArrayBuffer\[]|string\[]}
   * `end([options])` {Function} 返回 {Promise}，兑现时包含写入的总字节数。幂等：如果已关闭，则返回 `totalBytesWritten`；如果正在关闭，则返回待处理的 Promise。如果写入器处于错误状态，则会拒绝。
     * `options` {Object}
       * `signal` {AbortSignal} 如果信号已中止，则 `end()` 会以 `AbortError` 拒绝，且写入器仍保持打开状态。
   * `endSync()` {Function} 返回 {number|number}，成功时为写入的总字节数；如果写入器出错或存在正在进行的异步操作，则为 `-1`。已关闭时具有幂等性。
-  * `fail(reason)` {Function} 将写入器置于终止错误状态。同步执行。如果写入器已关闭或出错，则不执行任何操作。如果 `autoClose` 为 true，则同步关闭文件句柄。
+  * `fail(reason)` {Function} 同步将写入器置于终止错误状态。写入器已关闭或处于错误状态时，无任何效果。如果 `autoClose` 为 true，将同步关闭文件句柄。等待中的写入、后续写入及 `end()` 都会以 `reason` 拒绝。如果省略 `reason` 或它为 `undefined`，则使用 `AbortError` {DOMException}。
 
 返回由此文件句柄支持的 [`node:stream/iter`][] 写入器。
 
@@ -1253,11 +1263,21 @@ changes:
 added:
   - v14.5.0
   - v12.19.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66634
+    description: Negative numeric times are no longer replaced with the
+                 current time, and instead represent times before the Unix
+                 epoch.
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68377
+    description: The `atime` and `mtime` arguments can be
+                 `fs.constants.UTIME_NOW` and `fs.constants.UTIME_OMIT`.
 -->
 
 * path {string|Buffer|URL}
-* atime {number|string|Date}
-* mtime {number|string|Date}
+* `atime` {number|string|Date|symbol}
+* `mtime` {number|string|Date|symbol}
 * 返回：{Promise}  成功时 fulfilled 值为 undefined。
 
 以与 [fs.utimes][] 相同的方式更改文件的访问和修改时间，不同之处在于如果路径引用符号链接，则链接不会被解引用：相反，符号链接本身的时间戳会被更改。
@@ -1415,7 +1435,9 @@ changes:
 ### `fsPromises.mkstemp(prefix[, options])`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 > 稳定性：1 - 实验性
@@ -1892,20 +1914,30 @@ added: v10.0.0
 ### `fsPromises.utimes(path, atime, mtime)`
 
 <!-- YAML
-添加于：v10.0.0
+added: v10.0.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66634
+    description: Negative numeric times are no longer replaced with the
+                 current time, and instead represent times before the Unix
+                 epoch.
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68377
+    description: The `atime` and `mtime` arguments can be
+                 `fs.constants.UTIME_NOW` and `fs.constants.UTIME_OMIT`.
 -->
 
 * `path` {string|Buffer|URL}
-* `atime` {number|string|Date}
-* `mtime` {number|string|Date}
+* `atime` {number|string|Date|symbol}
+* `mtime` {number|string|Date|symbol}
 * 返回：{Promise} 成功时兑现为 `undefined`。
 
 更改由 `path` 引用的对象的文件系统时间戳。
 
 `atime` 和 `mtime` 参数遵循以下规则：
 
-* 值可以是代表 Unix 纪元时间的数字、`Date`，或
-  数字字符串如 `'123456789.0'`。
+* 值可为表示 Unix 纪元时间的数值、`Date` 或 `'123456789.0'` 这样的数字字符串。负值表示 Unix 纪元之前的时间。
+* 值也可为[文件时间戳常量][file timestamp constants]之一。`fs.constants.UTIME_NOW` 将时间戳设置为当前时间，`fs.constants.UTIME_OMIT` 保留时间戳。
 * 如果值无法转换为数字，或是 `NaN`、`Infinity` 或
   `-Infinity`，将抛出 `Error`。
 
@@ -3058,23 +3090,37 @@ open('temp.txt', 'r+', (err, fd) => {
 <!-- YAML
 added: v0.4.2
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66634
+    description: Negative numeric times are no longer replaced with the
+                 current time, and instead represent times before the Unix
+                 epoch.
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68377
+    description: The `atime` and `mtime` arguments can be
+                 `fs.constants.UTIME_NOW` and `fs.constants.UTIME_OMIT`.
   - version: v18.0.0
     pr-url: https://github.com/nodejs/node/pull/41678
-    description: "向 `callback` 参数传递无效的回调现在会抛出 `ERR_INVALID_ARG_TYPE` 而不是 `ERR_INVALID_CALLBACK`。"
+    description: Passing an invalid callback to the `callback` argument
+                 now throws `ERR_INVALID_ARG_TYPE` instead of
+                 `ERR_INVALID_CALLBACK`.
   - version: v10.0.0
-    pr-url: https://githubjs/node/pull/12562
-    description: "`callback` 参数不再是可选的。不传递它将在运行时抛出 `TypeError`。"
+    pr-url: https://github.com/nodejs/node/pull/12562
+    description: The `callback` parameter is no longer optional. Not passing
+                 it will throw a `TypeError` at runtime.
   - version: v7.0.0
     pr-url: https://github.com/nodejs/node/pull/7897
-    description: "`callback` 参数不再是可选的。不传递它将发出 id 为 DEP0013 的弃用警告。"
+    description: The `callback` parameter is no longer optional. Not passing
+                 it will emit a deprecation warning with id DEP0013.
   - version: v4.1.0
     pr-url: https://github.com/nodejs/node/pull/2387
-    description: "现在允许数字字符串、`NaN` 和 `Infinity` 作为时间说明符。"
+    description: Numeric strings, `NaN`, and `Infinity` are now allowed
+                 time specifiers.
 -->
 
 * `fd` {integer}
-* `atime` {number|string|Date}
-* `mtime` {number|string|Date}
+* `atime` {number|string|Date|symbol}
+* `mtime` {number|string|Date|symbol}
 * `callback` {Function}
   * `err` {Error}
 
@@ -3219,14 +3265,25 @@ added:
   - v14.5.0
   - v12.19.0
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66634
+    description: Negative numeric times are no longer replaced with the
+                 current time, and instead represent times before the Unix
+                 epoch.
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68377
+    description: The `atime` and `mtime` arguments can be
+                 `fs.constants.UTIME_NOW` and `fs.constants.UTIME_OMIT`.
   - version: v18.0.0
     pr-url: https://github.com/nodejs/node/pull/41678
-    description: "向 `callback` 参数传递无效的回调现在会抛出 `ERR_INVALID_ARG_TYPE` 而不是 `ERR_INVALID_CALLBACK`。"
+    description: Passing an invalid callback to the `callback` argument
+                 now throws `ERR_INVALID_ARG_TYPE` instead of
+                 `ERR_INVALID_CALLBACK`.
 -->
 
 * `path` {string|Buffer|URL}
-* `atime` {number|string|Date}
-* `mtime` {number|string|Date}
+* `atime` {number|string|Date|symbol}
+* `mtime` {number|string|Date|symbol}
 * `callback` {Function}
   * `err` {Error}
 
@@ -3472,7 +3529,9 @@ mkdtemp(`${tmpDir}${sep}`, (err, directory) => {
 ### `fs.mkstemp(prefix[, options], callback)`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 > 稳定性：1 - 实验性
@@ -4543,29 +4602,45 @@ added: v0.1.31
 <!-- YAML
 added: v0.4.2
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66634
+    description: Negative numeric times are no longer replaced with the
+                 current time, and instead represent times before the Unix
+                 epoch.
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68377
+    description: The `atime` and `mtime` arguments can be
+                 `fs.constants.UTIME_NOW` and `fs.constants.UTIME_OMIT`.
   - version: v18.0.0
     pr-url: https://github.com/nodejs/node/pull/41678
-    description: "向 `callback` 参数传递无效的回调现在会抛出 `ERR_INVALID_ARG_TYPE` 而不是 `ERR_INVALID_CALLBACK`。"
+    description: Passing an invalid callback to the `callback` argument
+                 now throws `ERR_INVALID_ARG_TYPE` instead of
+                 `ERR_INVALID_CALLBACK`.
   - version: v10.0.0
     pr-url: https://github.com/nodejs/node/pull/12562
-    description: "`callback` 参数不再是可选的。不传递它将在运行时抛出 `TypeError`。"
+    description: The `callback` parameter is no longer optional. Not passing
+                 it will throw a `TypeError` at runtime.
   - version: v8.0.0
     pr-url: https://github.com/nodejs/node/pull/11919
-    description: "`NaN`、`Infinity` 和 `-Infinity` 不再是有效的时间说明符。"
+    description: "`NaN`, `Infinity`, and `-Infinity` are no longer valid time
+                 specifiers."
   - version: v7.6.0
     pr-url: https://github.com/nodejs/node/pull/10739
-    description: "`path` 参数可以是使用 `file:`协议的 WHATWG `URL` 对象。"
+    description: The `path` parameter can be a WHATWG `URL` object using `file:`
+                 protocol.
   - version: v7.0.0
     pr-url: https://github.com/nodejs/node/pull/7897
-    description: "`callback` 参数不再是可选的。不传递它将发出带有 id DEP0013 的弃用警告。"
+    description: The `callback` parameter is no longer optional. Not passing
+                 it will emit a deprecation warning with id DEP0013.
   - version: v4.1.0
     pr-url: https://github.com/nodejs/node/pull/2387
-    description: "数字字符串、`NaN` 和 `Infinity` 现在允许作为时间说明符。"
+    description: Numeric strings, `NaN`, and `Infinity` are now allowed
+                 time specifiers.
 -->
 
 * `path` {string|Buffer|URL}
-* `atime` {number|string|Date}
-* `mtime` {number|string|Date}
+* `atime` {number|string|Date|symbol}
+* `mtime` {number|string|Date|symbol}
 * `callback` {Function}
   * `err` {Error}
 
@@ -4573,7 +4648,8 @@ changes:
 
 `atime` 和 `mtime` 参数遵循以下规则：
 
-* 值可以是表示 Unix 纪元时间（秒）的数字、`Date`，或数字字符串如 `'123456789.0'`。
+* 值可为表示 Unix 纪元时间（以秒为单位）的数值、`Date` 或 `'123456789.0'` 这样的数字字符串。负值表示 Unix 纪元之前的时间。
+* 值也可为[文件时间戳常量][file timestamp constants]之一。`fs.constants.UTIME_NOW` 将时间戳设置为当前时间，`fs.constants.UTIME_OMIT` 保留时间戳。
 * 如果值无法转换为数字，或是 `NaN`、`Infinity` 或 `-Infinity`，将抛出 `Error`。
 
 ### `fs.watch(filename[, options][, listener])`
@@ -5355,14 +5431,24 @@ added: v0.8.6
 <!-- YAML
 added: v0.4.2
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66634
+    description: Negative numeric times are no longer replaced with the
+                 current time, and instead represent times before the Unix
+                 epoch.
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68377
+    description: The `atime` and `mtime` arguments can be
+                 `fs.constants.UTIME_NOW` and `fs.constants.UTIME_OMIT`.
   - version: v4.1.0
     pr-url: https://github.com/nodejs/node/pull/2387
-    description: "数字字符串、`NaN` 和 `Infinity` 现在允许作为时间说明符。"
+    description: Numeric strings, `NaN`, and `Infinity` are now allowed
+                 time specifiers.
 -->
 
 * `fd` {integer}
-* `atime` {number|string|Date}
-* `mtime` {number|string|Date}
+* `atime` {number|string|Date|symbol}
+* `mtime` {number|string|Date|symbol}
 
 [`fs.futimes()`][] 的同步版本。返回 `undefined`。
 
@@ -5467,11 +5553,21 @@ changes:
 added:
   - v14.5.0
   - v12.19.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66634
+    description: Negative numeric times are no longer replaced with the
+                 current time, and instead represent times before the Unix
+                 epoch.
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68377
+    description: The `atime` and `mtime` arguments can be
+                 `fs.constants.UTIME_NOW` and `fs.constants.UTIME_OMIT`.
 -->
 
 * `path` {string|Buffer|URL}
-* `atime` {number|string|Date}
-* `mtime` {number|string|Date}
+* `atime` {number|string|Date|symbol}
+* `mtime` {number|string|Date|symbol}
 
 更改由 `path` 引用的符号链接的文件系统时间戳。返回 `undefined`，或者当参数不正确或操作失败时抛出异常。这是 [`fs.lutimes()`][] 的同步版本。
 
@@ -5609,7 +5705,9 @@ changes:
 ### `fs.mkstempSync(prefix[, options])`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 > 稳定性：1 - 实验性
@@ -6081,20 +6179,32 @@ changes:
 <!-- YAML
 added: v0.4.2
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66634
+    description: Negative numeric times are no longer replaced with the
+                 current time, and instead represent times before the Unix
+                 epoch.
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68377
+    description: The `atime` and `mtime` arguments can be
+                 `fs.constants.UTIME_NOW` and `fs.constants.UTIME_OMIT`.
   - version: v8.0.0
     pr-url: https://github.com/nodejs/node/pull/11919
-    description: "`NaN`、`Infinity` 和 `-Infinity` 不再是有效的时间说明符。"
+    description: "`NaN`, `Infinity`, and `-Infinity` are no longer valid time
+                 specifiers."
   - version: v7.6.0
     pr-url: https://github.com/nodejs/node/pull/10739
-    description: "`path` 参数可以是一个使用 `file:` 协议的 WHATWG `URL` 对象。"
+    description: The `path` parameter can be a WHATWG `URL` object using `file:`
+                 protocol.
   - version: v4.1.0
     pr-url: https://github.com/nodejs/node/pull/2387
-    description: "数字字符串、`NaN` 和 `Infinity` 现在允许作为时间说明符。"
+    description: Numeric strings, `NaN`, and `Infinity` are now allowed
+                 time specifiers.
 -->
 
 * `path` {string|Buffer|URL}
-* `atime` {number|string|Date}
-* `mtime` {number|string|Date}
+* `atime` {number|string|Date|symbol}
+* `mtime` {number|string|Date|symbol}
 * 返回：`undefined`。
 
 详细信息，请参阅此 API 异步版本的文档：[`fs.utimes()`][]。
@@ -6744,25 +6854,56 @@ added:
 如果底层文件尚未打开，即在发出 `'ready'` 事件之前，此
 属性为 `true`。
 
+#### `readStream.start`
+
+<!-- YAML
+added: v0.1.31
+-->
+
+* 类型：{integer|undefined}
+
+流开始读取的字节偏移量，对应传给 `fs.createReadStream()` 的 `start` 选项。若未指定 `start`，此属性为 `undefined`，流会从当前文件位置顺序读取。
+
+#### `readStream.end`
+
+<!-- YAML
+added: v0.1.31
+-->
+
+* 类型：{integer}
+
+流停止读取的字节偏移量，对应传给 `fs.createReadStream()` 的 `end` 选项。若未指定 `end`，此属性为 `Infinity`。
+
 ### 类：`fs.Stats`
 
 <!-- YAML
 added: v0.1.21
 changes:
   - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66634
+    description: On Windows, negative times are no longer reinterpreted as
+                 times after `2038-01-19T03:14:07Z`.
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67716
+    description: Added `Stats.isStats` static method.
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67491
+    description: Calling the constructor directly now throws an
+                 `ERR_ILLEGAL_CONSTRUCTOR` error.
+  - version: v27.0.0-alpha.0.3.0
     pr-url: https://github.com/nodejs/node/pull/67716
     description: Added `Stats.isStats` static method.
   - version: v26.2.0
     pr-url: https://github.com/nodejs/node/pull/60789
-    description: 添加 `Temporal.Instant` 支持。
+    description: Added `Temporal.Instant` support.
   - version:
     - v22.0.0
     - v20.13.0
     pr-url: https://github.com/nodejs/node/pull/51879
-    description: 公共构造函数已弃用。
+    description: Public constructor is deprecated.
   - version: v8.1.0
     pr-url: https://github.com/nodejs/node/pull/13173
-    description: 添加时间数字。
+    description: Added times as numbers.
 -->
 
 {fs.Stats} 对象提供有关文件的信息。
@@ -6847,7 +6988,7 @@ BigIntStats {
 ### 静态方法：`Stats.isStats(value)`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.3.0
 -->
 
 * `value` {any}
@@ -7197,6 +7338,8 @@ stat 对象中的时间具有以下语义：
 
 在 Node.js 0.12 之前，`ctime` 在 Windows 系统上保存 `birthtime`。从
 0.12 开始，`ctime` 不是“创建时间”，在 Unix 系统上，从来都不是。
+
+Windows 上的时间戳仅支持 Unix 纪元起以秒计的 32 位有符号整数范围，因此不支持 `2038-01-19T03:14:07Z` 之后的时间。
 
 ### 类：`fs.StatFs`
 
@@ -7736,6 +7879,39 @@ open('/path/to/my/file', O_RDWR | O_CREAT | O_EXCL, (err, fd) => {
 </table>
 
 这些定义在 Windows 上也可用。
+
+##### 文件时间戳常量
+
+<!-- YAML
+added: v27.0.0-alpha.0.5.0
+-->
+
+下列常量可作为 [`fs.utimes()`][]、[`fs.futimes()`][]、[`fs.lutimes()`][] 及其同步与 Promise 形式的 `atime` 和 `mtime` 参数。
+
+<table>
+  <tr>
+    <th>常量</th>
+    <th>描述</th>
+  </tr>
+  <tr>
+    <td><code>UTIME_NOW</code></td>
+    <td>将时间戳设为当前时间。</td>
+  </tr>
+  <tr>
+    <td><code>UTIME_OMIT</code></td>
+    <td>保留时间戳。</td>
+  </tr>
+</table>
+
+```mjs
+import { utimes, constants } from 'node:fs/promises';
+
+// Set the modification time to the current time and leave the access time
+// unchanged.
+await utimes('/path/to/my/file', constants.UTIME_OMIT, constants.UTIME_NOW);
+```
+
+Windows 上也支持这些常量。
 
 ##### 文件打开常量
 
@@ -8429,6 +8605,7 @@ fs.open('<directory>', 'a+', (err, fd) => {
 [FS constants]: #fs-constants
 [File access constants]: #file-access-constants
 [File modes]: #file-modes
+[File timestamp constants]: #file-timestamp-constants
 [Glob patterns]: #glob-patterns
 [MDN-Date]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date
 [MDN-Number]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Data_structures#number_type

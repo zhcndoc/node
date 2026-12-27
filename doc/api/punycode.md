@@ -10,8 +10,7 @@ deprecated: v7.0.0
 
 <!-- source_link=lib/punycode.js -->
 
-**Node.js 捆绑的 punycode 模块版本已被弃用。**
-在未来的 Node.js 主版本中，此模块将被移除。当前依赖 `punycode` 模块的用户应改用用户空间提供的 [Punycode.js][] 模块。对于基于 punycode 的 URL 编码，请参阅 [`url.domainToASCII`][] 或更通用的 [WHATWG URL API][]。
+**Node.js 附带的 punycode 模块版本已弃用。** 将来的主版本会移除它。依赖 `punycode` 模块的用户应改用用户空间提供的 [Punycode.js][]。有关基于 Punycode 的 URL 编码，参见 [`url.domainToASCII`][]，或 [WHATWG URL API][]。
 
 `punycode` 模块是 [Punycode.js][] 模块的捆绑版本。
 可以使用以下方式访问：

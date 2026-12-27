@@ -16,11 +16,13 @@ Node.js 除了其自身代码外，还依赖于其他组件。这些依赖项提
 * [googletest][]
 * [histogram][]
 * [icu-small][]
+* [igname][]
 * [inspector\_protocol][inspector_protocol]
 * [libffi][]
 * [libuv][]
 * [LIEF][]
 * [llhttp][]
+* [logger][]
 * [nbytes][]
 * [ncrypto][]
 * [nghttp2][]
@@ -185,6 +187,10 @@ C++ 测试和模拟框架。
 和 Java 库集，为软件应用程序提供 Unicode 和全球化支持。
 有关更多信息，请参阅 [维护 icu][]。
 
+### igname
+
+[igname](https://github.com/jasnell/igname) 是 C++ YAML 1.2 解析与生成库，由 `node:formats/yaml` 模块使用。它尚未发布版本，`tools/dep_updaters/update-igname.sh` 会引入其主分支的最新提交。
+
 ### inspector\_protocol
 
 [inspector\_protocol](https://chromium.googlesource.com/deps/inspector_protocol/)
@@ -211,6 +217,10 @@ C++ 测试和模拟框架。
 [llhttp](https://github.com/nodejs/llhttp) 依赖项是
 Node.js 使用的 HTTP 解析器。
 有关更多信息，请参阅 [维护 HTTP][]。
+
+### logger
+
+[logger](https://github.com/nodejs/logger) 是提供可插拔日志提供程序的结构化日志接口，对外公开为 `node:logger`。源代码原样引入 `deps/logger/lib`，该目录下的所有文件都必须列在 `node.gyp` 的 `deps_files` 中。它尚未发布版本，`tools/dep_updaters/update-logger.sh` 会引入其主分支的最新提交。
 
 ### nbytes
 
@@ -325,11 +335,13 @@ V8 在 `deps/v8/third_party` 下内置了部分自身依赖，例如 abseil-cpp�
 [googletest]: #googletest
 [histogram]: #histogram
 [icu-small]: #icu-small
+[igname]: #igname
 [inspector_protocol]: #inspector_protocol
 [libffi]: #libffi
 [libuv]: #libuv
 [lief]: #lief
 [llhttp]: #llhttp
+[logger]: #logger
 [维护 V8]: ./maintaining-V8.md
 [维护 HTTP]: ./maintaining-http.md
 [维护 icu]: ./maintaining-icu.md
@@ -355,5 +367,3 @@ V8 在 `deps/v8/third_party` 下内置了部分自身依赖，例如 abseil-cpp�
 [v8]: #v8
 [zlib]: #zlib
 [zstd]: #zstd
-[maintaining-openssl]: ./maintaining-openssl.md
-[maintaining-V8]: ./maintaining-V8.md

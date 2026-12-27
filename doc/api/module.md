@@ -67,6 +67,147 @@ const require = createRequire(import.meta.url);
 const siblingModule = require('./sibling-module');
 ```
 
+## `module.clearCache(specifier, options)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> 稳定性：1.0 - 处于开发初期
+
+* `specifier` {string|URL} 模块说明符，与传给 `import()` 或 `require()` 的形式相同。`resolver` 为 `'require'` 时，必须是 `require()` 能接受的路径或标识符字符串。在 `resolver: 'require'` 时传入 `URL` 对象会抛出 `ERR_INVALID_ARG_TYPE`。
+* `options` {Object} 必填。
+  * `parentURL` {string|URL} 必填。解析说明符时所用的父模块 URL。父模块的身份是解析缓存键的一部分。CommonJS 传入 `pathToFileURL(__filename)`，ES 模块传入 `import.meta.url`。
+  * `resolver` {string} 必填。指定解析方式，必须为 `'import'` 或 `'require'`。
+  * `importAttributes` {Object} 可选的导入属性。仅在 `resolver` 为 `'import'` 时生效。
+
+清除模块的解析缓存和模块缓存。这支持类似 CommonJS 中删除 `require.cache` 的重新加载方式，适合模块热重载。
+
+`options.parentURL` 和 `options.resolver` 都是必填项。`clearCache` 只会使解析到的模块失效，不会递归清除依赖。需要重新加载整个模块图时，调用方须自行追踪并清除每个模块。
+
+先用选定的 `resolver` 解析说明符，再从 Node.js 的所有相关内部缓存移除已解析模块，包括 CommonJS `require` 缓存、CommonJS 解析缓存、ESM 解析缓存和 ESM 加载缓存。`resolver` 为 `'import'` 时，`importAttributes` 是 ESM 解析缓存键的一部分，因此仅移除完全匹配 `(specifier, parentURL, importAttributes)` 的解析记录。如果解析结果为 `file:` URL，同一文件路径的缓存模块任务都会清除，即便 URL 查询参数或片段不同。例如，清除 `'./mod.mjs?v=1'` 也会清除 `'./mod.mjs?v=2'` 以及解析到同一文件的其他查询参数或片段变体。
+
+`resolver` 为 `'require'` 时，还会清除所解析模块所属软件包的 `package.json` 缓存，以便下次解析时使用更新后的 exports 和 imports 条件。
+
+清除模块时会保留依赖模块的缓存条目。使用 `resolver: 'import'` 时，只有精确匹配 `(specifier, parentURL, importAttributes)` 的解析缓存条目会被删除，其他解析到同一目标的说明符仍保留解析缓存。模块缓存会按解析后的文件路径清除，因此指向同一文件的说明符下次导入时会重新执行该模块。
+
+#### 内存保留与静态导入
+
+`clearCache()` 是实验性功能，尚不能释放 ES 模块的所有内部引用。在 V8 完成相应修改前，一些引用会被保留。只要执行导入的模块图仍存活，已清除的 ES 模块可能无法完全回收。这些 V8 模块图引用不会保留 CommonJS 模块。
+
+`clearCache` 只会移除 Node.js 内部缓存中的引用，包括 ESM 加载缓存、解析缓存、CommonJS `require.cache` 和相关结构。它**不会**影响用户模块创建的引用，例如静态 `import` 创建的引用。如果一个模块导入另一个，`clearCache` 无法清理该连接，只会清除 Node.js 内部缓存指向用户模块的引用。
+
+当存活的父模块 P 通过已经执行的顶层 `import … from '…'` 语句**静态导入**模块 M 时，引擎会在 P 的编译后模块记录中保留对 M 模块记录的强引用。调用 `clearCache(M)` 无法断开该引用。因此：
+
+* 只要 P 仍然存活，M 的旧实例就**保留在内存中**，不受清除与重新导入次数影响。
+* 清除后调用新的 `import(M)` 会创建一个**独立**模块实例，供后续导入者使用。P 继续使用原有实例，两个实例会同时存在。
+* 这是**有上限的**内存保留。对每个仍存活的静态父模块，每个已清除的模块保留一个旧实例。反复清除和重新导入不会使其无限增长。
+
+对于**动态导入**的模块，例如没有仍存活的静态父模块保留 `await import('./M.mjs')` 结果时，在 `clearCache` 从 Node.js 缓存移除模块，且所有 JavaScript 引用（如保存的命名空间对象）均已释放后，旧模块即可被垃圾回收。
+
+对于需要热重载的 ES 模块，建议采用不同的 URL 查询参数区分版本，使每个版本都有不同的模块 URL，并使用动态导入：
+
+#### ECMA-262 规范注意事项
+
+清除模块缓存后，重新导入完全相同的 `(specifier, parentURL, importAttributes)` 元组，会违反 ECMA-262 宿主钩子 [`HostLoadImportedModule`][] 的幂等要求。该钩子要求给定引用方的同一模块请求总是返回相同的 Module Record。违反此要求会导致未定义的行为，例如进程崩溃。为符合规范，请用不同的 URL 查询参数区分每次重新加载的请求：
+
+```mjs
+import { clearCache } from 'node:module';
+import { watch } from 'node:fs';
+
+let version = 0;
+const base = new URL('./app.mjs', import.meta.url);
+
+watch(base, async () => {
+  // Clear the module cache for the previous version.
+  clearCache(new URL(`${base.href}?v=${version}`), {
+    parentURL: import.meta.url,
+    resolver: 'import',
+  });
+  version++;
+  // Re-import with a new search parameter — this is a distinct module request
+  // and does not violate the ECMA-262 invariant.
+  const mod = await import(`${base.href}?v=${version}`);
+  console.log('reloaded:', mod);
+});
+```
+
+#### 示例
+
+相对说明符以 `parentURL` 为基准解析，不使用进程的当前工作目录：
+
+```mjs
+import { clearCache } from 'node:module';
+
+// Resolves to the `mod.mjs` sibling of *this* module, then clears it.
+await import('./mod.mjs');
+clearCache('./mod.mjs', {
+  parentURL: import.meta.url,
+  resolver: 'import',
+});
+await import('./mod.mjs'); // re-executes the module
+```
+
+```cjs
+const { clearCache } = require('node:module');
+const { pathToFileURL } = require('node:url');
+
+require('./mod.js');
+
+clearCache('./mod.js', {
+  parentURL: pathToFileURL(__filename),
+  resolver: 'require',
+});
+require('./mod.js'); // eslint-disable-line node-core/no-duplicate-requires
+// re-executes the module
+```
+
+裸说明符的解析方式与从 `parentURL` 调用 `import` 或 `require` 相同，包括 `node_modules` 查找和 `package.json` 的 `"exports"`：
+
+```mjs
+import { clearCache } from 'node:module';
+
+await import('some-package');
+clearCache('some-package', {
+  parentURL: import.meta.url,
+  resolver: 'import',
+});
+await import('some-package'); // re-executes the package entry point
+```
+
+绝对 `file:` URL 仍需要提供 `parentURL` 和 `resolver`。URL 用作缓存键。如果加载器需要再次解析，例如使用自定义钩子时，会用到 `parentURL`：
+
+```mjs
+import { clearCache } from 'node:module';
+
+const url = new URL('./mod.mjs', import.meta.url);
+await import(url);
+clearCache(url, {
+  parentURL: import.meta.url,
+  resolver: 'import',
+});
+await import(url); // re-executes the module
+```
+
+在测试之间重新加载 CommonJS 模块。对于 ESM，应使用不同的 URL 查询参数，参见[ECMA-262 规范注意事项][ECMA-262 spec considerations]：
+
+```cjs
+const { clearCache } = require('node:module');
+const { pathToFileURL } = require('node:url');
+
+function loadFresh() {
+  clearCache('./app.js', {
+    parentURL: pathToFileURL(__filename),
+    resolver: 'require',
+  });
+  return require('./app.js');
+}
+
+const first = loadFresh();
+const second = loadFresh();
+// `first` and `second` are independently evaluated copies.
+```
+
 ## `module.findPackageJSON(specifier[, base])`
 
 <!-- YAML
@@ -192,12 +333,15 @@ added:
   - v23.2.0
   - v22.13.0
 changes:
+  - version: v27.0.0-alpha.0.4.0
+    pr-url: https://github.com/nodejs/node/pull/68094
+    description: This API is no longer experimental.
   - version: v26.0.0
     pr-url: https://github.com/nodejs/node/pull/61803
-    description: "移除了 `transform` 和 `sourceMap` 选项。"
+    description: Removed `transform` and `sourceMap` options.
 -->
 
-> 稳定性：1.2 - 发布候选
+> 稳定性：2 - 稳定
 
 * `code` {string} 要从中剥离类型注解的代码。
 * `options` {Object}
@@ -235,7 +379,7 @@ import { stripTypeScriptTypes } from 'node:module';
 const code = 'const a: number = 1;';
 const strippedCode = stripTypeScriptTypes(code, { mode: 'strip', sourceUrl: 'source.ts' });
 console.log(strippedCode);
-// 打印：const a         = 1\n\n//# sourceURL=source.ts;
+// Prints: const a         = 1;\n\n//# sourceURL=source.ts
 ```
 
 ```cjs
@@ -243,7 +387,7 @@ const { stripTypeScriptTypes } = require('node:module');
 const code = 'const a: number = 1;';
 const strippedCode = stripTypeScriptTypes(code, { mode: 'strip', sourceUrl: 'source.ts' });
 console.log(strippedCode);
-// 打印：const a         = 1\n\n//# sourceURL=source.ts;
+// Prints: const a         = 1;\n\n//# sourceURL=source.ts
 ```
 
 ## `module.syncBuiltinESMExports()`
@@ -798,26 +942,29 @@ changes:
 
 ```mjs
 import { registerHooks } from 'node:module';
-import { Buffer } from 'node:buffer';
+import { TextDecoder } from 'node:util';
 
 function load(url, context, nextLoad) {
-  // 钩子可以跳过默认加载并提供自定义源代码。
-  if (url === 'special-module') {
+  // The hook can skip default loading and provide a custom source code.
+  if (url === 'file:///path/to/special-module.mjs') {
     return {
       source: 'export const special = 42;',
       format: 'module',
-      shortCircuit: true,  // 如果未调用 nextLoad()，这是必需的。
+      shortCircuit: true,  // This is mandatory if nextLoad() is not called.
     };
   }
 
-  // 可以修改由下一步（可能是默认）加载的源代码，
-  // 例如，在模块的源代码中将 'foo' 替换为 'bar'。
+  // It's possible to modify the source code loaded by the next - possibly default - step,
+  // for example, replacing 'foo' with 'bar' in the source code of the module.
   const result = nextLoad(url, context);
+  if (result.source == null || result.format === 'wasm') {
+    return result;
+  }
   const source = typeof result.source === 'string' ?
-    result.source : Buffer.from(result.source).toString('utf8');
+    result.source : new TextDecoder().decode(result.source);
   return {
-    source: source.replace(/foo/g, 'bar'),
     ...result,
+    source: source.replace(/foo/g, 'bar'),
   };
 }
 
@@ -934,7 +1081,7 @@ export scream = (str) -> str.toUpperCase()
 
 ```mjs
 // import-map-sync-hooks.js
-import fs from 'node:fs/promises';
+import fs from 'node:fs';
 import module from 'node:module';
 
 const { imports } = JSON.parse(fs.readFileSync('import-map.json', 'utf-8'));
@@ -1148,16 +1295,18 @@ added:
 [CommonJS]: modules.md
 [条件导出]: packages.md#conditional-exports
 [自定义钩子]: #customization-hooks
+[ECMA-262 spec considerations]: #ecma-262-spec-considerations
 [ES 模块]: esm.md
-[source map]: https://tc39.es/ecma426/
-[source map format]: https://tc39.es/ecma426/#sec-source-map-format
-[V8 JavaScript 代码覆盖率]: https://v8project.blogspot.com/2017/12/javascript-code-coverage.html
-[V8 代码缓存]: https://v8.dev/blog/code-caching-for-devs
+[Source Map]: https://tc39.es/ecma426/
+[Source map format]: https://tc39.es/ecma426/#sec-source-map-format
+[V8 JavaScript code coverage]: https://v8project.blogspot.com/2017/12/javascript-code-coverage.html
+[V8 code cache]: https://v8.dev/blog/code-caching-for-devs
 [`"exports"`]: packages.md#exports
 [`--enable-source-maps`]: cli.md#--enable-source-maps
 [`--experimental-test-coverage`]: cli.md#--experimental-test-coverage
 [`--import`]: cli.md#--importmodule
 [`--require`]: cli.md#-r---require-module
+[`HostLoadImportedModule`]: https://tc39.es/ecma262/#sec-HostLoadImportedModule
 [`NODE_COMPILE_CACHE=dir`]: cli.md#node_compile_cachedir
 [`NODE_COMPILE_CACHE_PORTABLE=1`]: cli.md#node_compile_cache_portable1
 [`NODE_COMPILE_CACHE_READONLY=1`]: cli.md#node_compile_cache_readonly1
@@ -1186,6 +1335,3 @@ added:
 [the `module` object]: modules.md#the-module-object
 [the documentation of `Worker`]: worker_threads.md#new-workerfilename-options
 [type-stripping]: typescript.md#type-stripping
-[Customization hooks]: #customization-hooks
-[V8 code cache]: https://v8.dev/blog/code-caching-for-devs
-[V8 JavaScript code coverage]: https://v8project.blogspot.com/2017/12/javascript-code-coverage.html

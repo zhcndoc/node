@@ -87,513 +87,417 @@ Node.js 提供了 [Web Crypto API][] 标准的实现。
 使用 `globalThis.crypto` 或 `require('node:crypto').webcrypto` 来访问此
 模块。
 
-```js
-const { subtle } = globalThis.crypto;
-
-(async function() {
-
-  const key = await subtle.generateKey({
-    name: 'HMAC',
-    hash: 'SHA-256',
-    length: 256,
-  }, true, ['sign', 'verify']);
-
-  const enc = new TextEncoder();
-  const message = enc.encode('我爱纸杯蛋糕');
-
-  const digest = await subtle.sign({
-    name: 'HMAC',
-  }, key, message);
-
-})();
-```
-
-## Web 加密 API 中的现代算法
-
-> 稳定性：1.1 - 积极开发中
-
-Node.js 提供了以下功能的实现，来自
-[Web 加密 API 中的现代算法](https://wicg.github.io/webcrypto-modern-algos/)
-WICG 提案：
-
-算法：
-
-* `'AES-OCB'`[^noboringssl]
-* `'Argon2d'`[^openssl32]
-* `'Argon2i'`[^openssl32]
-* `'Argon2id'`[^openssl32]
-* `'ChaCha20-Poly1305'`
-* `'cSHAKE128'`
-* `'cSHAKE256'`
-* `'KMAC128'`[^noboringssl]
-* `'KMAC256'`[^noboringssl]
-* `'KT128'`
-* `'KT256'`
-* `'ML-DSA-44'`[^openssl35]
-* `'ML-DSA-65'`[^openssl35]
-* `'ML-DSA-87'`[^openssl35]
-* `'ML-KEM-512'`[^openssl35]
-* `'ML-KEM-768'`[^openssl35]
-* `'ML-KEM-1024'`[^openssl35]
-* `'MLKEM768-P256'`[^openssl35]
-* `'MLKEM768-X25519'`[^openssl35]
-* `'MLKEM1024-P384'`[^openssl35]
-* `'SHA3-256'`
-* `'SHA3-384'`
-* `'SHA3-512'`
-* `'TurboSHAKE128'`
-* `'TurboSHAKE256'`
-
-密钥格式：
-
-* `'raw-public'`
-* `'raw-secret'`
-* `'raw-seed'`
-
-方法：
-
-* [`subtle.decapsulateBits()`][]
-* [`subtle.decapsulateKey()`][]
-* [`subtle.encapsulateBits()`][]
-* [`subtle.encapsulateKey()`][]
-* [`subtle.getPublicKey()`][]
-* [`SubtleCrypto.supports()`][]。
-
-## Web 加密 API 中的安全曲线
-
-> 稳定性：1.1 - 积极开发中
-
-Node.js 提供了以下功能的实现，来自
-[Web 加密 API 中的安全曲线](https://wicg.github.io/webcrypto-secure-curves/)
-WICG 提案：
-
-算法：
-
-* `'Ed448'`
-* `'X448'`
-
-## 示例
-
-### 生成密钥
-
-{SubtleCrypto} 类可用于生成对称（秘密）密钥
-或非对称密钥对（公钥和私钥）。
-
-#### AES 密钥
-
-```js
-const { subtle } = globalThis.crypto;
-
-async function generateAesKey(length = 256) {
-  const key = await subtle.generateKey({
-    name: 'AES-CBC',
-    length,
-  }, true, ['encrypt', 'decrypt']);
-
-  return key;
-}
-```
-
-#### ECDSA 密钥对
-
-```js
-const { subtle } = globalThis.crypto;
-
-async function generateEcKey(namedCurve = 'P-521') {
-  const {
-    publicKey,
-    privateKey,
-  } = await subtle.generateKey({
-    name: 'ECDSA',
-    namedCurve,
-  }, true, ['sign', 'verify']);
-
-  return { publicKey, privateKey };
-}
-```
-
-#### Ed25519/X25519 密钥对
-
-```js
-const { subtle } = globalThis.crypto;
-
-async function generateEd25519Key() {
-  return subtle.generateKey({
-    name: 'Ed25519',
-  }, true, ['sign', 'verify']);
-}
-
-async function generateX25519Key() {
-  return subtle.generateKey({
-    name: 'X25519',
-  }, true, ['deriveKey']);
-}
-```
-
-#### HMAC 密钥
-
-```js
-const { subtle } = globalThis.crypto;
-
-async function generateHmacKey(hash = 'SHA-256') {
-  const key = await subtle.generateKey({
-    name: 'HMAC',
-    hash,
-  }, true, ['sign', 'verify']);
-
-  return key;
-}
-```
-
-#### RSA 密钥对
-
-```js
-const { subtle } = globalThis.crypto;
-const publicExponent = new Uint8Array([1, 0, 1]);
-
-async function generateRsaKey(modulusLength = 2048, hash = 'SHA-256') {
-  const {
-    publicKey,
-    privateKey,
-  } = await subtle.generateKey({
-    name: 'RSASSA-PKCS1-v1_5',
-    modulusLength,
-    publicExponent,
-    hash,
-  }, true, ['sign', 'verify']);
-
-  return { publicKey, privateKey };
-}
-```
-
-### 加密和解密
-
-```js
-const crypto = globalThis.crypto;
-
-async function aesEncrypt(plaintext) {
-  const ec = new TextEncoder();
-  const key = await generateAesKey();
-  const iv = crypto.getRandomValues(new Uint8Array(16));
-
-  const ciphertext = await crypto.subtle.encrypt({
-    name: 'AES-CBC',
-    iv,
-  }, key, ec.encode(plaintext));
-
-  return {
-    key,
-    iv,
-    ciphertext,
-  };
-}
-
-async function aesDecrypt(ciphertext, key, iv) {
-  const dec = new TextDecoder();
-  const plaintext = await crypto.subtle.decrypt({
-    name: 'AES-CBC',
-    iv,
-  }, key, ciphertext);
-
-  return dec.decode(plaintext);
-}
-```
-
-### 导出和导入密钥
-
-```js
-const { subtle } = globalThis.crypto;
-
-async function generateAndExportHmacKey(format = 'jwk', hash = 'SHA-512') {
-  const key = await subtle.generateKey({
-    name: 'HMAC',
-    hash,
-  }, true, ['sign', 'verify']);
-
-  return subtle.exportKey(format, key);
-}
-
-async function importHmacKey(keyData, format = 'jwk', hash = 'SHA-512') {
-  const key = await subtle.importKey(format, keyData, {
-    name: 'HMAC',
-    hash,
-  }, true, ['sign', 'verify']);
-
-  return key;
-}
-```
-
-### 包装和解包密钥
-
-```js
-const { subtle } = globalThis.crypto;
-
-async function generateAndWrapHmacKey(format = 'jwk', hash = 'SHA-512') {
-  const [
-    key,
-    wrappingKey,
-  ] = await Promise.all([
-    subtle.generateKey({
-      name: 'HMAC', hash,
-    }, true, ['sign', 'verify']),
-    subtle.generateKey({
-      name: 'AES-KW',
-      length: 256,
-    }, true, ['wrapKey', 'unwrapKey']),
-  ]);
-
-  const wrappedKey = await subtle.wrapKey(format, key, wrappingKey, 'AES-KW');
-
-  return { wrappedKey, wrappingKey };
-}
-
-async function unwrapHmacKey(
-  wrappedKey,
-  wrappingKey,
-  format = 'jwk',
-  hash = 'SHA-512') {
-
-  const key = await subtle.unwrapKey(
-    format,
-    wrappedKey,
-    wrappingKey,
-    'AES-KW',
-    { name: 'HMAC', hash },
-    true,
-    ['sign', 'verify']);
-
-  return key;
-}
-```
-
-### 签名和验证
-
-```js
-const { subtle } = globalThis.crypto;
-
-async function sign(key, data) {
-  const ec = new TextEncoder();
-  const signature =
-    await subtle.sign('RSASSA-PKCS1-v1_5', key, ec.encode(data));
-  return signature;
-}
-
-async function verify(key, signature, data) {
-  const ec = new TextEncoder();
-  const verified =
-    await subtle.verify(
-      'RSASSA-PKCS1-v1_5',
-      key,
-      signature,
-      ec.encode(data));
-  return verified;
-}
-```
-
-### 派生位和密钥
-
-```js
-const { subtle } = globalThis.crypto;
-
-async function pbkdf2(pass, salt, iterations = 1000, length = 256) {
-  const ec = new TextEncoder();
-  const key = await subtle.importKey(
-    'raw',
-    ec.encode(pass),
-    'PBKDF2',
-    false,
-    ['deriveBits']);
-  const bits = await subtle.deriveBits({
-    name: 'PBKDF2',
-    hash: 'SHA-512',
-    salt: ec.encode(salt),
-    iterations,
-  }, key, length);
-  return bits;
-}
-
-async function pbkdf2Key(pass, salt, iterations = 1000, length = 256) {
-  const ec = new TextEncoder();
-  const keyMaterial = await subtle.importKey(
-    'raw',
-    ec.encode(pass),
-    'PBKDF2',
-    false,
-    ['deriveKey']);
-  const key = await subtle.deriveKey({
-    name: 'PBKDF2',
-    hash: 'SHA-512',
-    salt: ec.encode(salt),
-    iterations,
-  }, keyMaterial, {
-    name: 'AES-GCM',
-    length,
-  }, true, ['encrypt', 'decrypt']);
-  return key;
-}
-```
-
-### 摘要
-
-```js
-const { subtle } = globalThis.crypto;
-
-async function digest(data, algorithm = 'SHA-512') {
-  const ec = new TextEncoder();
-  const digest = await subtle.digest(algorithm, ec.encode(data));
-  return digest;
-}
-```
-
-### 检查运行时算法支持
-
-[`SubtleCrypto.supports()`][] 允许在 Web Crypto API 中进行功能检测，
-可用于检测给定的操作是否支持给定的算法标识符
-（包括其参数）。
-
-此示例使用 Argon2 从密码派生密钥（如果可用），
-否则使用 PBKDF2；然后使用 AES-OCB（如果可用）或 AES-GCM 用它加密和解密一些文本。
-
 ```mjs
-const { SubtleCrypto, crypto } = globalThis;
-
-const password = 'correct horse battery staple';
-const derivationAlg =
-  SubtleCrypto.supports?.('importKey', 'Argon2id') ?
-    'Argon2id' :
-    'PBKDF2';
-const encryptionAlg =
-  SubtleCrypto.supports?.('importKey', 'AES-OCB') ?
-    'AES-OCB' :
-    'AES-GCM';
-const passwordKey = await crypto.subtle.importKey(
-  derivationAlg === 'Argon2id' ? 'raw-secret' : 'raw',
-  new TextEncoder().encode(password),
-  derivationAlg,
-  false,
-  ['deriveKey'],
-);
-const nonce = crypto.getRandomValues(new Uint8Array(16));
-const derivationParams =
-  derivationAlg === 'Argon2id' ?
-    {
-      nonce,
-      parallelism: 4,
-      memory: 2 ** 21,
-      passes: 1,
-    } :
-    {
-      salt: nonce,
-      iterations: 100_000,
-      hash: 'SHA-256',
-    };
-const key = await crypto.subtle.deriveKey(
-  {
-    name: derivationAlg,
-    ...derivationParams,
-  },
-  passwordKey,
-  {
-    name: encryptionAlg,
-    length: 256,
-  },
+const { subtle } = globalThis.crypto;
+const key = await subtle.generateKey(
+  { name: 'AES-GCM', length: 256 },
   false,
   ['encrypt', 'decrypt'],
 );
-const plaintext = 'Hello, world!';
-const iv = crypto.getRandomValues(new Uint8Array(12));
-const encrypted = await crypto.subtle.encrypt(
-  { name: encryptionAlg, iv },
-  key,
-  new TextEncoder().encode(plaintext),
-);
-const decrypted = new TextDecoder().decode(await crypto.subtle.decrypt(
-  { name: encryptionAlg, iv },
-  key,
-  encrypted,
-));
+
+console.log(key.type);
+// secret
 ```
+
+## 运行时支持
+
+算法是否可用取决于 Node.js 版本、构建选项和加密提供程序。可用 [`SubtleCrypto.supports()`][] 检查特定操作是否支持指定算法及参数：
+
+```mjs
+console.log(SubtleCrypto.supports('generateKey', { name: 'AES-GCM', length: 256 }));
+```
+
+参见[检查运行时算法支持][Checking for runtime algorithm support]中的完整示例。
+
+<a id="algorithm-support"></a>
 
 ## 算法支持
 
-以下部分详细介绍 Node.js Web
-Crypto API 实现所支持的算法，以及每种算法所支持的 API：
+<a id="key-management-apis"></a> <a id="crypto-operation-apis"></a>
 
-### 密钥管理 API
+下文列出可接受的算法名称、支持的方法、参数字典、密钥用途和密钥格式。具体可用性取决于运行时支持，参见[检查运行时算法支持][Checking for runtime algorithm support]。
 
-* [`subtle.generateKey()`][]、[`subtle.exportKey()`][] 和
-  [`subtle.importKey()`][] 支持 `'AES-CBC'`、`'AES-CTR'`、`'AES-GCM'`、
-  `'AES-KW'`、`'AES-OCB'`、`'ChaCha20-Poly1305'`[^modern-algos]、`'HMAC'`、
-  `'KMAC128'`[^modern-algos] 和 `'KMAC256'`[^modern-algos]。
-* [`subtle.importKey()`][] 支持 `'Argon2d'`、`'Argon2i'`、`'Argon2id'`、
-  `'HKDF'` 和 `'PBKDF2'`。
-* [`subtle.generateKey()`][]、[`subtle.exportKey()`][]、
-  [`subtle.importKey()`][] 和 [`subtle.getPublicKey()`][] 支持 `'ECDH'`、
-  `'ECDSA'`、`'Ed25519'`、`'Ed448'`[^secure-curves]、
-  `'ML-DSA-44'`[^modern-algos]、`'ML-DSA-65'`[^modern-algos]、
-  `'ML-DSA-87'`[^modern-algos]、`'ML-KEM-512'`[^modern-algos]、
-  `'ML-KEM-768'`[^modern-algos]、`'ML-KEM-1024'`[^modern-algos]、
-  `'MLKEM768-P256'`[^modern-algos]、`'MLKEM768-X25519'`[^modern-algos]、
-  `'MLKEM1024-P384'`[^modern-algos]、`'RSA-OAEP'`、`'RSA-PSS'`、
-  `'RSASSA-PKCS1-v1_5'`、`'X25519'` 和 `'X448'`[^secure-curves]。
+参数表链接到[算法参数](#algorithm-parameters)[Algorithm parameters]。{Algorithm} 表示不需要其他算法专用字段。导出格式适用于可提取密钥。格式名称见[密钥格式][Key formats]。
 
-### 加密操作 API
+对于 [`subtle.wrapKey()`][] 和 [`subtle.unwrapKey()`][]，操作表描述封装算法，待封装或解封的密钥使用自身算法的格式表。密钥封装操作的 `sharedKeyAlgorithm` 使用目标算法的导入参数。
 
-* [`subtle.encrypt()`][] 和 [`subtle.decrypt()`][] 支持 `'AES-CBC'`、
-  `'AES-CTR'`、`'AES-GCM'`、`'AES-OCB'`、
-  `'ChaCha20-Poly1305'`[^modern-algos] 和 `'RSA-OAEP'`。
-* [`subtle.sign()`][] 和 [`subtle.verify()`][] 支持 `'ECDSA'`、`'Ed25519'`、
-  `'Ed448'`[^secure-curves]、`'HMAC'`、`'KMAC128'`[^modern-algos]、
-  `'KMAC256'`[^modern-algos]、`'ML-DSA-44'`[^modern-algos]、
-  `'ML-DSA-65'`[^modern-algos]、`'ML-DSA-87'`[^modern-algos]、`'RSA-PSS'` 和
-  `'RSASSA-PKCS1-v1_5'`。
-* [`subtle.deriveBits()`][] 和 [`subtle.deriveKey()`][] 支持 `'Argon2d'`、
-  `'Argon2i'`、`'Argon2id'`、`'ECDH'`、`'HKDF'`、`'PBKDF2'`、`'X25519'` 和
-  `'X448'`[^secure-curves]。
-* [`subtle.wrapKey()`][] 和 [`subtle.unwrapKey()`][] 支持 `'AES-CBC'`、
-  `'AES-CTR'`、`'AES-GCM'`、`'AES-KW'`、`'AES-OCB'`、
-  `'ChaCha20-Poly1305'`[^modern-algos] 和 `'RSA-OAEP'`。
-* [`subtle.encapsulateBits()`][]、[`subtle.decapsulateBits()`][]、
-  [`subtle.encapsulateKey()`][] 和 [`subtle.decapsulateKey()`][] 支持
-  `'ML-KEM-512'`[^modern-algos]、`'ML-KEM-768'`[^modern-algos]、
-  `'ML-KEM-1024'`[^modern-algos]、`'MLKEM768-P256'`[^modern-algos]、
-  `'MLKEM768-X25519'`[^modern-algos] 和
-  `'MLKEM1024-P384'`[^modern-algos]。
-* [`subtle.digest()`][] 支持 `'cSHAKE128'`[^modern-algos]、
-  `'cSHAKE256'`[^modern-algos]、`'KT128'`[^modern-algos]、
-  `'KT256'`[^modern-algos]、`'SHA-1'`、`'SHA-256'`、`'SHA-384'`、`'SHA-512'`、
-  `'SHA3-256'`[^modern-algos]、`'SHA3-384'`[^modern-algos]、
-  `'SHA3-512'`[^modern-algos]、`'TurboSHAKE128'`[^modern-algos] 和
-  `'TurboSHAKE256'`[^modern-algos]。
+<a id="encryption-and-key-wrapping"></a>
+
+### 加密与密钥封装
+
+<a id="aes-ciphers"></a>
+
+#### AES 密码
+
+| 名称                       | 加密、解密、封装及解封参数 |
+| -------------------------- | --------------------------------------------- |
+| `'AES-CBC'`                | {AesCbcParams}                                |
+| `'AES-CTR'`                | {AesCtrParams}                                |
+| `'AES-GCM'`                | {AeadParams}                                  |
+| `'AES-OCB'`[^modern-algos] | {AeadParams}                                  |
+
+| 方法                                                                                           | 算法参数      |
+| ------------------------------------------------------------------------------------------------ | ------------------------ |
+| [`subtle.generateKey()`][]                                                                       | {AesKeyGenParams}        |
+| [`subtle.importKey()`][]                                                                         | {Algorithm}              |
+| [`subtle.exportKey()`][]                                                                         | 无需算法参数    |
+| [`subtle.encrypt()`][], [`subtle.decrypt()`][], [`subtle.wrapKey()`][], [`subtle.unwrapKey()`][] | 参见上方名称表 |
+| `derivedKeyType` in [`subtle.deriveKey()`][]                                                     | {AesDerivedKeyParams}    |
+
+| 密钥类型                | 导入格式                   | 导出格式                   | 密钥用途                                           |
+| ----------------------- | -------------------------------- | -------------------------------- | ---------------------------------------------------- |
+| `'secret'`, CBC/CTR/GCM | `'jwk'`, `'raw'`, `'raw-secret'` | `'jwk'`, `'raw'`, `'raw-secret'` | `'encrypt'`, `'decrypt'`, `'wrapKey'`, `'unwrapKey'` |
+| `'secret'`, OCB         | `'jwk'`, `'raw-secret'`          | `'jwk'`, `'raw-secret'`          | `'encrypt'`, `'decrypt'`, `'wrapKey'`, `'unwrapKey'` |
+
+#### AES-KW
+
+名称：`'AES-KW'`.
+
+| 方法                                                                     | 算法参数   |
+| -------------------------------------------------------------------------- | --------------------- |
+| [`subtle.generateKey()`][]                                                 | {AesKeyGenParams}     |
+| [`subtle.importKey()`][], [`subtle.wrapKey()`][], [`subtle.unwrapKey()`][] | {Algorithm}           |
+| [`subtle.exportKey()`][]                                                   | 无需算法参数 |
+| `derivedKeyType` in [`subtle.deriveKey()`][]                               | {AesDerivedKeyParams} |
+
+| 密钥类型   | 导入格式                   | 导出格式                   | 密钥用途                 |
+| ---------- | -------------------------------- | -------------------------------- | -------------------------- |
+| `'secret'` | `'jwk'`, `'raw'`, `'raw-secret'` | `'jwk'`, `'raw'`, `'raw-secret'` | `'wrapKey'`, `'unwrapKey'` |
+
+#### ChaCha20-Poly1305
+
+名称：`'ChaCha20-Poly1305'`[^modern-algos].
+
+| 方法                                                                                           | 算法参数   |
+| ------------------------------------------------------------------------------------------------ | --------------------- |
+| [`subtle.generateKey()`][], [`subtle.importKey()`][]                                             | {Algorithm}           |
+| [`subtle.exportKey()`][]                                                                         | 无需算法参数 |
+| [`subtle.encrypt()`][], [`subtle.decrypt()`][], [`subtle.wrapKey()`][], [`subtle.unwrapKey()`][] | {AeadParams}          |
+| `derivedKeyType` in [`subtle.deriveKey()`][]                                                     | {Algorithm}           |
+
+| 密钥类型   | 导入格式          | 导出格式          | 密钥用途                                           |
+| ---------- | ----------------------- | ----------------------- | ---------------------------------------------------- |
+| `'secret'` | `'jwk'`, `'raw-secret'` | `'jwk'`, `'raw-secret'` | `'encrypt'`, `'decrypt'`, `'wrapKey'`, `'unwrapKey'` |
+
+#### RSA-OAEP
+
+名称：`'RSA-OAEP'`.
+
+| 方法                                                                                           | 算法参数     |
+| ------------------------------------------------------------------------------------------------ | ----------------------- |
+| [`subtle.generateKey()`][]                                                                       | {RsaHashedKeyGenParams} |
+| [`subtle.importKey()`][]                                                                         | {RsaHashedImportParams} |
+| [`subtle.exportKey()`][], [`subtle.getPublicKey()`][]                                            | 无需算法参数   |
+| [`subtle.encrypt()`][], [`subtle.decrypt()`][], [`subtle.wrapKey()`][], [`subtle.unwrapKey()`][] | {RsaOaepParams}         |
+
+| 密钥类型    | 导入格式     | 导出格式     | 密钥用途                 |
+| ----------- | ------------------ | ------------------ | -------------------------- |
+| `'public'`  | `'spki'`, `'jwk'`  | `'spki'`, `'jwk'`  | `'encrypt'`, `'wrapKey'`   |
+| `'private'` | `'pkcs8'`, `'jwk'` | `'pkcs8'`, `'jwk'` | `'decrypt'`, `'unwrapKey'` |
+
+<a id="signatures-and-message-authentication"></a>
+
+### 签名与消息认证
+
+<a id="rsa-signatures"></a>
+
+#### RSA 签名
+
+| 名称                  | 签名和验证参数 |
+| --------------------- | -------------------------- |
+| `'RSA-PSS'`           | {RsaPssParams}             |
+| `'RSASSA-PKCS1-v1_5'` | {Algorithm}                |
+
+| 方法                                                | 算法参数      |
+| ----------------------------------------------------- | ------------------------ |
+| [`subtle.generateKey()`][]                            | {RsaHashedKeyGenParams}  |
+| [`subtle.importKey()`][]                              | {RsaHashedImportParams}  |
+| [`subtle.exportKey()`][], [`subtle.getPublicKey()`][] | 无需算法参数    |
+| [`subtle.sign()`][], [`subtle.verify()`][]            | 参见上方名称表 |
+
+| 密钥类型    | 导入格式     | 导出格式     | 密钥用途 |
+| ----------- | ------------------ | ------------------ | ---------- |
+| `'public'`  | `'spki'`, `'jwk'`  | `'spki'`, `'jwk'`  | `'verify'` |
+| `'private'` | `'pkcs8'`, `'jwk'` | `'pkcs8'`, `'jwk'` | `'sign'`   |
+
+#### ECDSA
+
+名称：`'ECDSA'`.
+
+| 方法                                                | 算法参数   |
+| ----------------------------------------------------- | --------------------- |
+| [`subtle.generateKey()`][]                            | {EcKeyGenParams}      |
+| [`subtle.importKey()`][]                              | {EcKeyImportParams}   |
+| [`subtle.exportKey()`][], [`subtle.getPublicKey()`][] | 无需算法参数 |
+| [`subtle.sign()`][], [`subtle.verify()`][]            | {EcdsaParams}         |
+
+| 密钥类型    | 导入格式                             | 导出格式                             | 密钥用途 |
+| ----------- | ------------------------------------------ | ------------------------------------------ | ---------- |
+| `'public'`  | `'spki'`, `'jwk'`, `'raw'`, `'raw-public'` | `'spki'`, `'jwk'`, `'raw'`, `'raw-public'` | `'verify'` |
+| `'private'` | `'pkcs8'`, `'jwk'`                         | `'pkcs8'`, `'jwk'`                         | `'sign'`   |
+
+#### EdDSA
+
+| 名称                      | 签名和验证参数 |
+| ------------------------- | -------------------------- |
+| `'Ed25519'`               | {Algorithm}                |
+| `'Ed448'`[^secure-curves] | {ContextParams}            |
+
+| 方法                                                | 算法参数      |
+| ----------------------------------------------------- | ------------------------ |
+| [`subtle.generateKey()`][]                            | {Algorithm}              |
+| [`subtle.importKey()`][]                              | {Algorithm}              |
+| [`subtle.exportKey()`][], [`subtle.getPublicKey()`][] | 无需算法参数    |
+| [`subtle.sign()`][], [`subtle.verify()`][]            | 参见上方名称表 |
+
+| 密钥类型    | 导入格式                             | 导出格式                             | 密钥用途 |
+| ----------- | ------------------------------------------ | ------------------------------------------ | ---------- |
+| `'public'`  | `'spki'`, `'jwk'`, `'raw'`, `'raw-public'` | `'spki'`, `'jwk'`, `'raw'`, `'raw-public'` | `'verify'` |
+| `'private'` | `'pkcs8'`, `'jwk'`                         | `'pkcs8'`, `'jwk'`                         | `'sign'`   |
+
+#### HMAC
+
+名称：`'HMAC'`.
+
+| 方法                                       | 算法参数   |
+| -------------------------------------------- | --------------------- |
+| [`subtle.generateKey()`][]                   | {HmacKeyGenParams}    |
+| [`subtle.importKey()`][]                     | {HmacImportParams}    |
+| [`subtle.exportKey()`][]                     | 无需算法参数 |
+| [`subtle.sign()`][], [`subtle.verify()`][]   | {Algorithm}           |
+| `derivedKeyType` in [`subtle.deriveKey()`][] | {HmacImportParams}    |
+
+| 密钥类型   | 导入格式                   | 导出格式                   | 密钥用途           |
+| ---------- | -------------------------------- | -------------------------------- | -------------------- |
+| `'secret'` | `'jwk'`, `'raw'`, `'raw-secret'` | `'jwk'`, `'raw'`, `'raw-secret'` | `'sign'`, `'verify'` |
+
+#### KMAC
+
+名称：`'KMAC128'`, `'KMAC256'`[^modern-algos].
+
+| 方法                                       | 算法参数   |
+| -------------------------------------------- | --------------------- |
+| [`subtle.generateKey()`][]                   | {KmacKeyGenParams}    |
+| [`subtle.importKey()`][]                     | {KmacImportParams}    |
+| [`subtle.exportKey()`][]                     | 无需算法参数 |
+| [`subtle.sign()`][], [`subtle.verify()`][]   | {KmacParams}          |
+| `derivedKeyType` in [`subtle.deriveKey()`][] | {KmacImportParams}    |
+
+| 密钥类型   | 导入格式          | 导出格式          | 密钥用途           |
+| ---------- | ----------------------- | ----------------------- | -------------------- |
+| `'secret'` | `'jwk'`, `'raw-secret'` | `'jwk'`, `'raw-secret'` | `'sign'`, `'verify'` |
+
+#### ML-DSA
+
+名称：`'ML-DSA-44'`, `'ML-DSA-65'`, `'ML-DSA-87'`[^modern-algos].
+
+| 方法                                                | 算法参数   |
+| ----------------------------------------------------- | --------------------- |
+| [`subtle.generateKey()`][]                            | {Algorithm}           |
+| [`subtle.importKey()`][]                              | {Algorithm}           |
+| [`subtle.exportKey()`][], [`subtle.getPublicKey()`][] | 无需算法参数 |
+| [`subtle.sign()`][], [`subtle.verify()`][]            | {ContextParams}       |
+
+| 密钥类型    | 导入格式                    | 导出格式                    | 密钥用途 |
+| ----------- | --------------------------------- | --------------------------------- | ---------- |
+| `'public'`  | `'spki'`, `'jwk'`, `'raw-public'` | `'spki'`, `'jwk'`, `'raw-public'` | `'verify'` |
+| `'private'` | `'pkcs8'`, `'jwk'`, `'raw-seed'`  | `'pkcs8'`, `'jwk'`, `'raw-seed'`  | `'sign'`   |
+
+<a id="key-agreement-and-encapsulation"></a>
+
+### 密钥协商与封装
+
+#### ECDH
+
+名称：`'ECDH'`.
+
+| 方法                                                | 算法参数   |
+| ----------------------------------------------------- | --------------------- |
+| [`subtle.generateKey()`][]                            | {EcKeyGenParams}      |
+| [`subtle.importKey()`][]                              | {EcKeyImportParams}   |
+| [`subtle.exportKey()`][], [`subtle.getPublicKey()`][] | 无需算法参数 |
+| [`subtle.deriveBits()`][], [`subtle.deriveKey()`][]   | {EcdhKeyDeriveParams} |
+
+| 密钥类型    | 导入格式                             | 导出格式                             | 密钥用途                    |
+| ----------- | ------------------------------------------ | ------------------------------------------ | ----------------------------- |
+| `'public'`  | `'spki'`, `'jwk'`, `'raw'`, `'raw-public'` | `'spki'`, `'jwk'`, `'raw'`, `'raw-public'` | 无                          |
+| `'private'` | `'pkcs8'`, `'jwk'`                         | `'pkcs8'`, `'jwk'`                         | `'deriveBits'`, `'deriveKey'` |
+
+<a id="x25519-and-x448"></a>
+
+#### X25519 和 X448
+
+名称：`'X25519'`, `'X448'`[^secure-curves].
+
+| 方法                                                | 算法参数   |
+| ----------------------------------------------------- | --------------------- |
+| [`subtle.generateKey()`][]                            | {Algorithm}           |
+| [`subtle.importKey()`][]                              | {Algorithm}           |
+| [`subtle.exportKey()`][], [`subtle.getPublicKey()`][] | 无需算法参数 |
+| [`subtle.deriveBits()`][], [`subtle.deriveKey()`][]   | {EcdhKeyDeriveParams} |
+
+| 密钥类型    | 导入格式                             | 导出格式                             | 密钥用途                    |
+| ----------- | ------------------------------------------ | ------------------------------------------ | ----------------------------- |
+| `'public'`  | `'spki'`, `'jwk'`, `'raw'`, `'raw-public'` | `'spki'`, `'jwk'`, `'raw'`, `'raw-public'` | 无                          |
+| `'private'` | `'pkcs8'`, `'jwk'`                         | `'pkcs8'`, `'jwk'`                         | `'deriveBits'`, `'deriveKey'` |
+
+#### ML-KEM
+
+名称：`'ML-KEM-512'`, `'ML-KEM-768'`, `'ML-KEM-1024'`[^modern-algos].
+
+| 方法                                                        | 算法参数   |
+| ------------------------------------------------------------- | --------------------- |
+| [`subtle.generateKey()`][]                                    | {Algorithm}           |
+| [`subtle.importKey()`][]                                      | {Algorithm}           |
+| [`subtle.exportKey()`][], [`subtle.getPublicKey()`][]         | 无需算法参数 |
+| [`subtle.encapsulateBits()`][], [`subtle.encapsulateKey()`][] | {Algorithm}           |
+| [`subtle.decapsulateBits()`][], [`subtle.decapsulateKey()`][] | {Algorithm}           |
+
+| 密钥类型    | 导入格式                    | 导出格式                    | 密钥用途                              |
+| ----------- | --------------------------------- | --------------------------------- | --------------------------------------- |
+| `'public'`  | `'spki'`, `'jwk'`, `'raw-public'` | `'spki'`, `'jwk'`, `'raw-public'` | `'encapsulateBits'`, `'encapsulateKey'` |
+| `'private'` | `'pkcs8'`, `'jwk'`, `'raw-seed'`  | `'pkcs8'`, `'jwk'`, `'raw-seed'`  | `'decapsulateBits'`, `'decapsulateKey'` |
+
+#### 混合 KEM
+
+名称：`'MLKEM768-P256'`, `'MLKEM768-X25519'`, `'MLKEM1024-P384'`[^modern-algos].
+
+| 方法                                                        | 算法参数   |
+| ------------------------------------------------------------- | --------------------- |
+| [`subtle.generateKey()`][]                                    | {Algorithm}           |
+| [`subtle.importKey()`][]                                      | {Algorithm}           |
+| [`subtle.exportKey()`][], [`subtle.getPublicKey()`][]         | 无需算法参数 |
+| [`subtle.encapsulateBits()`][], [`subtle.encapsulateKey()`][] | {Algorithm}           |
+| [`subtle.decapsulateBits()`][], [`subtle.decapsulateKey()`][] | {Algorithm}           |
+
+| 密钥类型    | 导入格式          | 导出格式          | 密钥用途                              |
+| ----------- | ----------------------- | ----------------------- | --------------------------------------- |
+| `'public'`  | `'jwk'`, `'raw-public'` | `'jwk'`, `'raw-public'` | `'encapsulateBits'`, `'encapsulateKey'` |
+| `'private'` | `'jwk'`, `'raw-seed'`   | `'jwk'`, `'raw-seed'`   | `'decapsulateBits'`, `'decapsulateKey'` |
+
+<a id="key-derivation"></a>
+
+### 密钥派生
+
+以下算法使用不可提取的对称密钥。也可以将这些算法作为 `derivedKeyType` 与 [ECDH](#ecdh) 或 [X25519 和 X448](#x25519-and-x448) 搭配使用，以导入完整的共享秘密。
+
+#### HKDF
+
+名称：`'HKDF'`.
+
+| 方法                                              | 算法参数 |
+| --------------------------------------------------- | ------------------- |
+| [`subtle.importKey()`][]                            | {Algorithm}         |
+| `derivedKeyType` in [`subtle.deriveKey()`][]        | {Algorithm}         |
+| [`subtle.deriveBits()`][], [`subtle.deriveKey()`][] | {HkdfParams}        |
+
+| 密钥类型   | 导入格式          | 导出格式 | 密钥用途                    |
+| ---------- | ----------------------- | -------------- | ----------------------------- |
+| `'secret'` | `'raw'`, `'raw-secret'` | 不支持  | `'deriveBits'`, `'deriveKey'` |
+
+#### PBKDF2
+
+名称：`'PBKDF2'`.
+
+| 方法                                              | 算法参数 |
+| --------------------------------------------------- | ------------------- |
+| [`subtle.importKey()`][]                            | {Algorithm}         |
+| `derivedKeyType` in [`subtle.deriveKey()`][]        | {Algorithm}         |
+| [`subtle.deriveBits()`][], [`subtle.deriveKey()`][] | {Pbkdf2Params}      |
+
+| 密钥类型   | 导入格式          | 导出格式 | 密钥用途                    |
+| ---------- | ----------------------- | -------------- | ----------------------------- |
+| `'secret'` | `'raw'`, `'raw-secret'` | 不支持  | `'deriveBits'`, `'deriveKey'` |
+
+#### Argon2
+
+名称：`'Argon2d'`, `'Argon2i'`, `'Argon2id'`[^modern-algos].
+
+| 方法                                              | 算法参数 |
+| --------------------------------------------------- | ------------------- |
+| [`subtle.importKey()`][]                            | {Algorithm}         |
+| `derivedKeyType` in [`subtle.deriveKey()`][]        | {Algorithm}         |
+| [`subtle.deriveBits()`][], [`subtle.deriveKey()`][] | {Argon2Params}      |
+
+| 密钥类型   | 导入格式 | 导出格式 | 密钥用途                    |
+| ---------- | -------------- | -------------- | ----------------------------- |
+| `'secret'` | `'raw-secret'` | 不支持  | `'deriveBits'`, `'deriveKey'` |
+
+<a id="hash-algorithms"></a>
+
+### 哈希算法
+
+RSA、HMAC、ECDSA、HKDF 和 PBKDF2 参数字典中的 `hash` 字段接受 [SHA-1](#sha-1)、[SHA-2](#sha-2) 与 [SHA-3](#sha-3) 下列出的名称。下文其他摘要算法家族不能作为 `hash` 值。
+
+<a id="digests"></a>
+
+### 摘要
+
+#### SHA-1
+
+名称：`'SHA-1'`.
+
+| 方法                | 算法参数 |
+| --------------------- | ------------------- |
+| [`subtle.digest()`][] | {Algorithm}         |
+
+#### SHA-2
+
+名称：`'SHA-256'`, `'SHA-384'`, `'SHA-512'`.
+
+| 方法                | 算法参数 |
+| --------------------- | ------------------- |
+| [`subtle.digest()`][] | {Algorithm}         |
+
+#### SHA-3
+
+名称：`'SHA3-256'`, `'SHA3-384'`, `'SHA3-512'`[^modern-algos].
+
+| 方法                | 算法参数 |
+| --------------------- | ------------------- |
+| [`subtle.digest()`][] | {Algorithm}         |
+
+#### cSHAKE
+
+名称：`'cSHAKE128'`, `'cSHAKE256'`[^modern-algos].
+
+| 方法                | 算法参数 |
+| --------------------- | ------------------- |
+| [`subtle.digest()`][] | {CShakeParams}      |
+
+#### KangarooTwelve
+
+名称：`'KT128'`, `'KT256'`[^modern-algos].
+
+| 方法                | 算法参数    |
+| --------------------- | ---------------------- |
+| [`subtle.digest()`][] | {KangarooTwelveParams} |
+
+#### TurboSHAKE
+
+名称：`'TurboSHAKE128'`, `'TurboSHAKE256'`[^modern-algos].
+
+| 方法                | 算法参数 |
+| --------------------- | ------------------- |
+| [`subtle.digest()`][] | {TurboShakeParams}  |
+
+<a id="key-formats"></a>
 
 ### 密钥格式
 
-以下列表描述 [`subtle.importKey()`][] 和 [`subtle.exportKey()`][] 所支持的格式。
+[`subtle.importKey()`][] 和 [`subtle.exportKey()`][] 使用下列格式名称。各算法家族的格式表说明适用的密钥类型和导入、导出方向。[`subtle.wrapKey()`][] 和 [`subtle.unwrapKey()`][] 分别使用相同的导出和导入格式。
 
-* **`'AES-CBC'`、`'AES-CTR'`、`'AES-GCM'`、`'AES-KW'` 和 `'HMAC'`** 可以使用 `'jwk'`、`'raw'` 和
-  `'raw-secret'`[^modern-algos] 导入和导出。
-* **`'AES-OCB'`[^modern-algos]、`'ChaCha20-Poly1305'`[^modern-algos]、
-  `'KMAC128'`[^modern-algos] 和 `'KMAC256'`[^modern-algos]** 可以使用 `'jwk'` 和
-  `'raw-secret'`[^modern-algos] 导入和导出。
-* **`'Argon2d'`[^modern-algos]、`'Argon2i'`[^modern-algos] 和
-  `'Argon2id'`[^modern-algos]** 可以使用
-  `'raw-secret'`[^modern-algos] 导入；不支持导出。
-* **`'ECDH'`、`'ECDSA'`、`'Ed25519'`、`'Ed448'`[^secure-curves]、`'X25519'`
-  和 `'X448'`[^secure-curves]** 可以使用 `'spki'`、
-  `'pkcs8'`、`'jwk'`、`'raw'` 和 `'raw-public'`[^modern-algos] 导入和导出。
-* **`'HKDF'` 和 `'PBKDF2'`** 可以使用 `'raw'` 和
-  `'raw-secret'`[^modern-algos] 导入；不支持导出。
-* **`'ML-DSA-44'`[^modern-algos]、`'ML-DSA-65'`[^modern-algos]、
-  `'ML-DSA-87'`[^modern-algos]、`'ML-KEM-512'`[^modern-algos]、
-  `'ML-KEM-768'`[^modern-algos] 和 `'ML-KEM-1024'`[^modern-algos]** 可以使用
-  `'spki'`、`'pkcs8'`、`'jwk'`、
-  `'raw-public'`[^modern-algos] 和 `'raw-seed'`[^modern-algos] 导入和导出。
-* **`'MLKEM768-P256'`[^modern-algos]、
-  `'MLKEM768-X25519'`[^modern-algos] 和
-  `'MLKEM1024-P384'`[^modern-algos]** 可以使用
-  `'jwk'`、`'raw-public'`[^modern-algos] 和 `'raw-seed'`[^modern-algos] 导入和导出。
-* **`'RSA-OAEP'`、`'RSA-PSS'` 和 `'RSASSA-PKCS1-v1_5'`** 可以使用
-  `'spki'`、`'pkcs8'` 和 `'jwk'` 导入和导出。
+| 格式                        | 表示方式                                                  |
+| ----------------------------- | --------------------------------------------------------------- |
+| `'jwk'`                       | 表示 [JSON Web Key][] 的 JavaScript 对象。            |
+| `'spki'`                      | 采用 DER 编码的 SubjectPublicKeyInfo 公钥。                  |
+| `'pkcs8'`                     | 采用 DER 编码的 PKCS#8 私钥。                               |
+| `'raw-public'`[^modern-algos] | 未经格式化的公钥字节。                                   |
+| `'raw-secret'`[^modern-algos] | 未经格式化的对称密钥字节。                                   |
+| `'raw-seed'`[^modern-algos]   | 私钥种子字节。                                         |
+| `'raw'`                       | 在列出此格式的算法中，它是原始公钥或对称密钥格式的别名。 |
+
+<a id="class-crypto"></a>
 
 ## 类：`Crypto`
 
@@ -637,6 +541,8 @@ added: v16.7.0
 * 返回：{string}
 
 生成一个随机的 [RFC 4122][] 版本 4 UUID。UUID 是使用密码学伪随机数生成器生成的。
+
+<a id="class-cryptokey"></a>
 
 ## 类：`CryptoKey`
 
@@ -707,8 +613,9 @@ added: v15.0.0
 * `'wrapKey'` - 启用密钥与 [`subtle.wrapKey()`][] 一起使用
 * `'unwrapKey'` - 启用密钥与 [`subtle.unwrapKey()`][] 一起使用
 
-有效的密钥用途取决于密钥算法（由
-`cryptokey.algorithm.name` 标识）。请参阅 [Crypto 操作 API][]，了解每种密钥算法支持的操作。
+合法的密钥用途取决于由 `cryptoKey.algorithm.name` 标识的密钥算法。各算法支持的用途参见[算法支持][Algorithm support]。
+
+<a id="class-cryptokeypair"></a>
 
 ## 类：`CryptoKeyPair`
 
@@ -734,11 +641,15 @@ added: v15.0.0
 
 * 类型：{CryptoKey} 一个 `type` 为 `'public'` 的 {CryptoKey}。
 
+<a id="class-subtlecrypto"></a>
+
 ## 类：`SubtleCrypto`
 
 <!-- YAML
 added: v15.0.0
 -->
+
+<a id="static-method-subtlecryptosupportsoperation-algorithm-lengthoradditionalalgorithm"></a>
 
 ### 静态方法：`SubtleCrypto.supports(operation, algorithm[, lengthOrAdditionalAlgorithm])`
 
@@ -761,6 +672,8 @@ added: v24.7.0
 可用于检测给定的算法标识符
 （包括其参数）是否支持给定的操作。
 
+如果操作使用的算法标识符中存在无法识别的字符串键自有属性，则返回 `false`。嵌套的哈希算法标识符同样适用。
+
 参见 [检查运行时算法支持][] 以了解此方法的示例用法。
 
 ### `subtle.decapsulateBits(decapsulationAlgorithm, decapsulationKey, ciphertext)`
@@ -778,14 +691,7 @@ added: v24.7.0
 
 消息接收者使用他们的非对称私钥解密“封装密钥”（密文），从而恢复一个临时对称密钥（表示为 {ArrayBuffer}），然后用于解密消息。
 
-目前支持的算法包括：
-
-* `'ML-KEM-512'`[^modern-algos]
-* `'ML-KEM-768'`[^modern-algos]
-* `'ML-KEM-1024'`[^modern-algos]
-* `'MLKEM768-P256'`[^modern-algos]
-* `'MLKEM768-X25519'`[^modern-algos]
-* `'MLKEM1024-P384'`[^modern-algos]
+支持的算法和参数参见[密钥协商与封装](#key-agreement-and-encapsulation)。
 
 ### `subtle.decapsulateKey(decapsulationAlgorithm, decapsulationKey, ciphertext, sharedKeyAlgorithm, extractable, keyUsages)`
 
@@ -805,14 +711,7 @@ added: v24.7.0
 
 消息接收者使用他们的非对称私钥解密“封装密钥”（密文），从而恢复一个临时对称密钥（表示为 {CryptoKey}），然后用于解密消息。
 
-目前支持的算法包括：
-
-* `'ML-KEM-512'`[^modern-algos]
-* `'ML-KEM-768'`[^modern-algos]
-* `'ML-KEM-1024'`[^modern-algos]
-* `'MLKEM768-P256'`[^modern-algos]
-* `'MLKEM768-X25519'`[^modern-algos]
-* `'MLKEM1024-P384'`[^modern-algos]
+支持的算法和参数参见[密钥协商与封装](#key-agreement-and-encapsulation)。
 
 ### `subtle.decrypt(algorithm, key, data)`
 
@@ -834,14 +733,7 @@ changes:
 
 使用 `algorithm` 中指定的方法和参数以及 `key` 提供的密钥材料，此方法尝试解密提供的 `data`。如果成功，返回的 Promise 将解决为一个包含明文结果的 {ArrayBuffer}。
 
-目前支持的算法包括：
-
-* `'AES-CBC'`
-* `'AES-CTR'`
-* `'AES-GCM'`
-* `'AES-OCB'`[^modern-algos]
-* `'ChaCha20-Poly1305'`[^modern-algos]
-* `'RSA-OAEP'`
+支持的算法参见[加密与密钥封装](#encryption-and-key-wrapping)。
 
 ### `subtle.deriveBits(algorithm, baseKey[, length])`
 
@@ -875,20 +767,11 @@ changes:
 
 使用 `algorithm` 中指定的方法和参数以及 `baseKey` 提供的密钥材料，此方法尝试生成 `length` 位。
 
-当未提供 `length` 或为 `null` 时，将生成给定算法的最大位数。这对于 `'ECDH'`、`'X25519'` 和 `'X448'`[^secure-curves] 算法是允许的，对于其他算法，`length` 必须是一个数字。
+未提供 `length` 或其值为 `null` 时，生成指定算法允许的最大位数。[ECDH](#ecdh) 和 [X25519 和 X448](#x25519-and-x448) 支持此行为。其他算法要求 `length` 为数字。
 
 如果成功，返回的 Promise 将解决为一个包含生成数据的 {ArrayBuffer}。
 
-目前支持的算法包括：
-
-* `'Argon2d'`[^modern-algos]
-* `'Argon2i'`[^modern-algos]
-* `'Argon2id'`[^modern-algos]
-* `'ECDH'`
-* `'HKDF'`
-* `'PBKDF2'`
-* `'X25519'`
-* `'X448'`[^secure-curves]
+支持的算法参见[密钥派生](#key-derivation)和[密钥协商与封装](#key-agreement-and-encapsulation)。
 
 ### `subtle.deriveKey(algorithm, baseKey, derivedKeyType, extractable, keyUsages)`
 
@@ -920,16 +803,7 @@ changes:
 
 调用此方法等同于先调用 [`subtle.deriveBits()`][] 生成原始密钥材料，然后使用 `derivedKeyType`、`extractable` 和 `keyUsages` 参数作为输入，将结果传递给 [`subtle.importKey()`][] 方法。
 
-目前支持的算法包括：
-
-* `'Argon2d'`[^modern-algos]
-* `'Argon2i'`[^modern-algos]
-* `'Argon2id'`[^modern-algos]
-* `'ECDH'`
-* `'HKDF'`
-* `'PBKDF2'`
-* `'X25519'`
-* `'X448'`[^secure-curves]
+派生算法参见[密钥派生](#key-derivation)和[密钥协商与封装](#key-agreement-and-encapsulation)。`derivedKeyType` 的参数也在[算法支持][Algorithm support]中列出。
 
 ### `subtle.digest(algorithm, data)`
 
@@ -955,25 +829,7 @@ changes:
 
 使用 `algorithm` 标识的方法，此方法尝试生成 `data` 的摘要。如果成功，返回的 Promise 将兑现为一个包含计算摘要的 {ArrayBuffer}。
 
-支持的算法名称如下：
-
-* `'cSHAKE128'`[^modern-algos]
-* `'cSHAKE256'`[^modern-algos]
-* `'KT128'`[^modern-algos]
-* `'KT256'`[^modern-algos]
-* `'SHA-1'`
-* `'SHA-256'`
-* `'SHA-384'`
-* `'SHA-512'`
-* `'SHA3-256'`[^modern-algos]
-* `'SHA3-384'`[^modern-algos]
-* `'SHA3-512'`[^modern-algos]
-* `'TurboSHAKE128'`[^modern-algos]
-* `'TurboSHAKE256'`[^modern-algos]
-
-如果 `algorithm` 作为 {Object} 提供，它必须具有一个 `name` 属性，其值为上述之一。
-
-对于 cSHAKE、TurboSHAKE 和 KangarooTwelve 算法，`algorithm` 必须分别为 {CShakeParams}、{TurboShakeParams} 或 {KangarooTwelveParams} 对象，并含有必填的 `outputLength` 属性。
+支持的算法和参数参见[摘要](#digests)。
 
 ### `subtle.encapsulateBits(encapsulationAlgorithm, encapsulationKey)`
 
@@ -989,14 +845,9 @@ added: v24.7.0
 
 使用消息接收者的非对称公钥加密临时对称密钥。此加密密钥是表示为 {EncapsulatedBits} 的“封装密钥”。
 
-目前支持的算法包括：
+支持的算法和参数参见[密钥协商与封装](#key-agreement-and-encapsulation)。
 
-* `'ML-KEM-512'`[^modern-algos]
-* `'ML-KEM-768'`[^modern-algos]
-* `'ML-KEM-1024'`[^modern-algos]
-* `'MLKEM768-P256'`[^modern-algos]
-* `'MLKEM768-X25519'`[^modern-algos]
-* `'MLKEM1024-P384'`[^modern-algos]
+<a id="subtleencapsulatekeyencapsulationkey-sharedkeyalgorithm-extractable-keyusages"></a>
 
 ### `subtle.encapsulateKey(encapsulationAlgorithm, encapsulationKey, sharedKeyAlgorithm, extractable, keyUsages)`
 
@@ -1015,14 +866,7 @@ added: v24.7.0
 
 使用消息接收者的非对称公钥加密临时对称密钥。此加密密钥是表示为 {EncapsulatedKey} 的“封装密钥”。
 
-目前支持的算法包括：
-
-* `'ML-KEM-512'`[^modern-algos]
-* `'ML-KEM-768'`[^modern-algos]
-* `'ML-KEM-1024'`[^modern-algos]
-* `'MLKEM768-P256'`[^modern-algos]
-* `'MLKEM768-X25519'`[^modern-algos]
-* `'MLKEM1024-P384'`[^modern-algos]
+支持的算法和参数参见[密钥协商与封装](#key-agreement-and-encapsulation)。
 
 ### `subtle.encrypt(algorithm, key, data)`
 
@@ -1044,14 +888,7 @@ changes:
 
 使用 `algorithm` 指定的方法和参数以及 `key` 提供的密钥材料，此方法尝试加密 `data`。如果成功，返回的 Promise 将解决为一个包含加密结果的 {ArrayBuffer}。
 
-目前支持的算法包括：
-
-* `'AES-CBC'`
-* `'AES-CTR'`
-* `'AES-GCM'`
-* `'AES-OCB'`[^modern-algos]
-* `'ChaCha20-Poly1305'`[^modern-algos]
-* `'RSA-OAEP'`
+支持的算法参见[加密与密钥封装](#encryption-and-key-wrapping)。
 
 ### `subtle.exportKey(format, key)`
 
@@ -1090,7 +927,7 @@ changes:
     description: "移除了 `'NODE-DSA'` JWK 导出。"
 -->
 
-* `format` {string} 必须是 `'raw'`、`'pkcs8'`、`'spki'`、`'jwk'`、`'raw-secret'`[^modern-algos]、`'raw-public'`[^modern-algos] 或 `'raw-seed'`[^modern-algos] 之一。
+* `format` {string} 参见[密钥格式][Key formats]。
 * `key` {CryptoKey}
 * 返回：{Promise} 成功时兑现为 {ArrayBuffer|Object}。
 
@@ -1102,7 +939,7 @@ changes:
 
 当 `format` 为 `'jwk'` 且导出成功时，返回的 Promise 将解决为一个符合 [JSON Web 密钥][] 规范的 JavaScript 对象。
 
-请参阅[密钥格式][]，了解每种算法支持的格式。
+支持的算法及其密钥格式参见[算法支持][Algorithm support]。
 
 ### `subtle.getPublicKey(key, keyUsages)`
 
@@ -1117,6 +954,8 @@ added: v24.7.0
 * 返回：{Promise} 成功时兑现为 {CryptoKey}。
 
 从给定的私钥派生公钥。
+
+支持此方法的算法参见[算法支持][Algorithm support]。
 
 ### `subtle.generateKey(algorithm, extractable, keyUsages)`
 
@@ -1154,38 +993,7 @@ changes:
 
 使用 `algorithm` 中提供的参数，此方法尝试生成新的密钥材料。根据使用的算法，生成单个 {CryptoKey} 或 {CryptoKeyPair}。
 
-支持的 {CryptoKeyPair}（公钥和私钥）生成算法包括：
-
-* `'ECDH'`
-* `'ECDSA'`
-* `'Ed25519'`
-* `'Ed448'`[^secure-curves]
-* `'ML-DSA-44'`[^modern-algos]
-* `'ML-DSA-65'`[^modern-algos]
-* `'ML-DSA-87'`[^modern-algos]
-* `'ML-KEM-512'`[^modern-algos]
-* `'ML-KEM-768'`[^modern-algos]
-* `'ML-KEM-1024'`[^modern-algos]
-* `'MLKEM768-P256'`[^modern-algos]
-* `'MLKEM768-X25519'`[^modern-algos]
-* `'MLKEM1024-P384'`[^modern-algos]
-* `'RSA-OAEP'`
-* `'RSA-PSS'`
-* `'RSASSA-PKCS1-v1_5'`
-* `'X25519'`
-* `'X448'`[^secure-curves]
-
-支持的 {CryptoKey}（密钥）生成算法包括：
-
-* `'AES-CBC'`
-* `'AES-CTR'`
-* `'AES-GCM'`
-* `'AES-KW'`
-* `'AES-OCB'`[^modern-algos]
-* `'ChaCha20-Poly1305'`[^modern-algos]
-* `'HMAC'`
-* `'KMAC128'`[^modern-algos]
-* `'KMAC256'`[^modern-algos]
+支持的算法、参数和密钥用途参见[算法支持][Algorithm support]。
 
 ### `subtle.importKey(format, keyData, algorithm, extractable, keyUsages)`
 
@@ -1229,7 +1037,7 @@ changes:
     description: "移除了 `'NODE-DSA'` JWK 导入。"
 -->
 
-* `format` {string} 必须是 `'raw'`、`'pkcs8'`、`'spki'`、`'jwk'`、`'raw-secret'`[^modern-algos]、`'raw-public'`[^modern-algos] 或 `'raw-seed'`[^modern-algos] 之一。
+* `format` {string} 参见[密钥格式][Key formats]。
 * `keyData` {ArrayBuffer|TypedArray|DataView|Buffer|Object}
 
 <!--lint disable maximum-line-length remark-lint-->
@@ -1244,9 +1052,7 @@ changes:
 
 此方法尝试将提供的 `keyData` 解释为给定的 `format`，以使用提供的 `algorithm`、`extractable` 和 `keyUsages` 参数创建 {CryptoKey} 实例。如果导入成功，返回的 Promise 将解决为密钥材料的 {CryptoKey} 表示。
 
-如果导入 KDF 算法密钥，`extractable` 必须为 `false`。
-
-请参阅[密钥格式][]，了解当前支持的算法和格式。
+支持的算法及其密钥格式参见[算法支持][Algorithm support]。
 
 ### `subtle.sign(algorithm, key, data)`
 
@@ -1277,19 +1083,7 @@ changes:
 
 使用 `algorithm` 给出的方法和参数以及 `key` 提供的密钥材料，此方法尝试生成 `data` 的密码学签名。如果成功，返回的 Promise 将解决为一个包含生成签名的 {ArrayBuffer}。
 
-目前支持的算法包括：
-
-* `'ECDSA'`
-* `'Ed25519'`
-* `'Ed448'`[^secure-curves]
-* `'HMAC'`
-* `'KMAC128'`[^modern-algos]
-* `'KMAC256'`[^modern-algos]
-* `'ML-DSA-44'`[^modern-algos]
-* `'ML-DSA-65'`[^modern-algos]
-* `'ML-DSA-87'`[^modern-algos]
-* `'RSA-PSS'`
-* `'RSASSA-PKCS1-v1_5'`
+支持的算法及参数参见[签名与消息认证](#signatures-and-message-authentication)。
 
 ### `subtle.unwrapKey(format, wrappedKey, unwrappingKey, unwrapAlgorithm, unwrappedKeyAlgorithm, extractable, keyUsages)`
 
@@ -1304,7 +1098,7 @@ changes:
     description: 现已支持 ChaCha20-Poly1305 算法。
 -->
 
-* `format` {string} 必须是 `'raw'`、`'pkcs8'`、`'spki'`、`'jwk'`、`'raw-secret'`[^modern-algos]、`'raw-public'`[^modern-algos] 或 `'raw-seed'`[^modern-algos] 之一。
+* `format` {string} 参见[密钥格式][Key formats]。
 * `wrappedKey` {ArrayBuffer|TypedArray|DataView|Buffer}
 * `unwrappingKey` {CryptoKey}
 
@@ -1321,45 +1115,7 @@ changes:
 
 在密码学中，“包装密钥”指的是导出然后加密密钥材料。此方法尝试解密一个已包装的密钥并创建一个 {CryptoKey} 实例。它等同于先对加密的密钥数据调用 [`subtle.decrypt()`][]（使用 `wrappedKey`、`unwrapAlgorithm` 和 `unwrappingKey` 作为输入），然后使用 `unwrappedKeyAlgorithm`、`extractable` 和 `keyUsages` 参数作为输入，将结果传递给 [`subtle.importKey()`][] 方法。如果成功，返回的 Promise 将以一个 {CryptoKey} 对象兑现。
 
-目前支持的包装算法包括：
-
-* `'AES-CBC'`
-* `'AES-CTR'`
-* `'AES-GCM'`
-* `'AES-KW'`
-* `'AES-OCB'`[^modern-algos]
-* `'ChaCha20-Poly1305'`[^modern-algos]
-* `'RSA-OAEP'`
-
-支持的解包密钥算法包括：
-
-* `'AES-CBC'`
-* `'AES-CTR'`
-* `'AES-GCM'`
-* `'AES-KW'`
-* `'AES-OCB'`[^modern-algos]
-* `'ChaCha20-Poly1305'`[^modern-algos]
-* `'ECDH'`
-* `'ECDSA'`
-* `'Ed25519'`
-* `'Ed448'`[^secure-curves]
-* `'HMAC'`
-* `'KMAC128'`[^modern-algos]
-* `'KMAC256'`[^modern-algos]
-* `'ML-DSA-44'`[^modern-algos]
-* `'ML-DSA-65'`[^modern-algos]
-* `'ML-DSA-87'`[^modern-algos]
-* `'ML-KEM-512'`[^modern-algos]
-* `'ML-KEM-768'`[^modern-algos]
-* `'ML-KEM-1024'`[^modern-algos]
-* `'MLKEM768-P256'`[^modern-algos]
-* `'MLKEM768-X25519'`[^modern-algos]
-* `'MLKEM1024-P384'`[^modern-algos]
-* `'RSA-OAEP'`
-* `'RSA-PSS'`
-* `'RSASSA-PKCS1-v1_5'`
-* `'X25519'`
-* `'X448'`[^secure-curves]
+密钥封装算法参见[加密与密钥封装](#encryption-and-key-wrapping)，待解封密钥的格式参见[算法支持][Algorithm support]。
 
 ### `subtle.verify(algorithm, key, signature, data)`
 
@@ -1391,19 +1147,7 @@ changes:
 
 使用 `algorithm` 中给出的方法和参数以及 `key` 提供的密钥材料，此方法尝试验证 `signature` 是否是 `data` 的有效密码学签名。返回的 Promise 将解决为 `true` 或 `false`。
 
-目前支持的算法包括：
-
-* `'ECDSA'`
-* `'Ed25519'`
-* `'Ed448'`[^secure-curves]
-* `'HMAC'`
-* `'KMAC128'`[^modern-algos]
-* `'KMAC256'`[^modern-algos]
-* `'ML-DSA-44'`[^modern-algos]
-* `'ML-DSA-65'`[^modern-algos]
-* `'ML-DSA-87'`[^modern-algos]
-* `'RSA-PSS'`
-* `'RSASSA-PKCS1-v1_5'`
+支持的算法及参数参见[签名与消息认证](#signatures-and-message-authentication)。
 
 ### `subtle.wrapKey(format, key, wrappingKey, wrapAlgorithm)`
 
@@ -1420,7 +1164,7 @@ changes:
 
 <!--lint disable maximum-line-length remark-lint-->
 
-* `format` {string} 必须是 `'raw'`、`'pkcs8'`、`'spki'`、`'jwk'`、`'raw-secret'`[^modern-algos]、`'raw-public'`[^modern-algos] 或 `'raw-seed'`[^modern-algos] 之一。
+* `format` {string} 参见[密钥格式][Key formats]。
 * `key` {CryptoKey}
 * `wrappingKey` {CryptoKey}
 * `wrapAlgorithm` {string|Algorithm|RsaOaepParams|AesCtrParams|AesCbcParams|AeadParams}
@@ -1430,19 +1174,17 @@ changes:
 
 在密码学中，“包装密钥”指的是导出然后加密密钥材料。此方法会将密钥材料导出为 `format` 标识的格式，然后使用 `wrapAlgorithm` 指定的方法和参数以及 `wrappingKey` 提供的密钥材料对其进行加密。它等同于使用 `format` 和 `key` 作为参数调用 [`subtle.exportKey()`][]，然后将结果作为输入传递给 [`subtle.encrypt()`][] 方法，使用 `wrappingKey` 和 `wrapAlgorithm` 作为输入。如果成功，返回的 Promise 将以一个包含加密密钥数据的 {ArrayBuffer} 兑现。
 
-目前支持的包装算法包括：
+密钥封装算法参见[加密与密钥封装](#encryption-and-key-wrapping)，待封装密钥的格式参见[算法支持][Algorithm support]。
 
-* `'AES-CBC'`
-* `'AES-CTR'`
-* `'AES-GCM'`
-* `'AES-KW'`
-* `'AES-OCB'`[^modern-algos]
-* `'ChaCha20-Poly1305'`[^modern-algos]
-* `'RSA-OAEP'`
+<a id="algorithm-parameters"></a>
 
 ## 算法参数
 
-算法参数对象定义了各种 {SubtleCrypto} 方法所使用的方法和参数。虽然此处描述为“类”，但它们是简单的 JavaScript 字典对象。
+算法标识符可为包含算法名称的 {string}，也可为 `name` 属性包含该名称的 {Algorithm} 字典。需要其他参数的操作使用下列字典。`hash` 字段也适用这些形式。
+
+支持的名称和各操作使用的字典参见[算法目录][Algorithm catalog]。本文以“类”来描述这些字典，它们是普通的 JavaScript 字典对象。
+
+<a id="class-algorithm"></a>
 
 ### 类：`Algorithm`
 
@@ -1456,7 +1198,9 @@ added: v15.0.0
 added: v15.0.0
 -->
 
-* 类型：{string}
+* 类型：{string} 算法名称。参见[算法目录][Algorithm catalog]。
+
+<a id="class-aeadparams"></a>
 
 ### 类：`AeadParams`
 
@@ -1490,7 +1234,7 @@ added: v15.0.0
 added: v15.0.0
 -->
 
-* 类型：{string} 必须是 `'AES-GCM'`、`'AES-OCB'` 或 `'ChaCha20-Poly1305'`。
+* 类型：{string} 使用该字典的算法名称。参见 [AES 密码](#aes-ciphers)和 [ChaCha20-Poly1305](#chacha20-poly1305)。
 
 #### `aeadParams.tagLength`
 
@@ -1499,6 +1243,8 @@ added: v15.0.0
 -->
 
 * 类型：{number} 生成的认证标签的位数大小。
+
+<a id="class-aesderivedkeyparams"></a>
 
 ### 类：`AesDerivedKeyParams`
 
@@ -1512,7 +1258,7 @@ added: v15.0.0
 added: v15.0.0
 -->
 
-* 类型：{string} 必须是 `'AES-CBC'`、`'AES-CTR'`、`'AES-GCM'`、`'AES-OCB'` 或 `'AES-KW'` 之一
+* 类型：{string} [AES 密码](#aes-ciphers)或 [AES-KW](#aes-kw) 算法名称。
 
 #### `aesDerivedKeyParams.length`
 
@@ -1523,6 +1269,8 @@ added: v15.0.0
 * 类型：{number}
 
 要派生的 AES 密钥的长度。必须是 `128`、`192` 或 `256`。
+
+<a id="class-aescbcparams"></a>
 
 ### 类：`AesCbcParams`
 
@@ -1546,7 +1294,9 @@ added: v15.0.0
 added: v15.0.0
 -->
 
-* 类型：{string} 必须是 `'AES-CBC'`。
+* 类型：{string} [AES-CBC](#aes-ciphers) 算法名称。
+
+<a id="class-aesctrparams"></a>
 
 ### 类：`AesCtrParams`
 
@@ -1580,31 +1330,9 @@ added: v15.0.0
 added: v15.0.0
 -->
 
-* 类型：{string} 必须是 `'AES-CTR'`。
+* 类型：{string} [AES-CTR](#aes-ciphers) 算法名称。
 
-### 类：`AesKeyAlgorithm`
-
-<!-- YAML
-added: v15.0.0
--->
-
-#### `aesKeyAlgorithm.length`
-
-<!-- YAML
-added: v15.0.0
--->
-
-* 类型：{number}
-
-AES 密钥的长度（位）。
-
-#### `aesKeyAlgorithm.name`
-
-<!-- YAML
-added: v15.0.0
--->
-
-* 类型：{string}
+<a id="class-aeskeygenparams"></a>
 
 ### 类：`AesKeyGenParams`
 
@@ -1628,7 +1356,9 @@ added: v15.0.0
 added: v15.0.0
 -->
 
-* 类型：{string} 必须是 `'AES-CBC'`、`'AES-CTR'`、`'AES-GCM'` 或 `'AES-KW'` 之一
+* 类型：{string} [AES 密码](#aes-ciphers)或 [AES-KW](#aes-kw) 算法名称。
+
+<a id="class-argon2params"></a>
 
 ### 类：`Argon2Params`
 
@@ -1662,7 +1392,7 @@ added: v24.8.0
 added: v24.8.0
 -->
 
-* 类型：{string} 必须是 `'Argon2d'`、`'Argon2i'` 或 `'Argon2id'` 之一。
+* 类型：{string} [Argon2](#argon2) 算法名称。
 
 #### `argon2Params.nonce`
 
@@ -1714,6 +1444,8 @@ added: v24.8.0
 
 表示 Argon2 版本号。默认且当前唯一定义的版本是 `19` (`0x13`)。
 
+<a id="class-contextparams"></a>
+
 ### 类：`ContextParams`
 
 <!-- YAML
@@ -1726,8 +1458,7 @@ added: v24.7.0
 added: v24.7.0
 -->
 
-* 类型：{string} 必须是 `'Ed448'`[^secure-curves]、`'ML-DSA-44'`[^modern-algos]、
-  `'ML-DSA-65'`[^modern-algos]、或 `'ML-DSA-87'`[^modern-algos]。
+* 类型：{string} [Ed448](#eddsa) 或 [ML-DSA](#ml-dsa) 的算法名称。
 
 #### `contextParams.context`
 
@@ -1742,6 +1473,8 @@ changes:
 * 类型：{ArrayBuffer|TypedArray|DataView|Buffer|undefined}
 
 `context` 成员表示要与消息关联的可选上下文数据。
+
+<a id="class-cshakeparams"></a>
 
 ### 类：`CShakeParams`
 
@@ -1763,7 +1496,7 @@ changes:
 added: v24.7.0
 -->
 
-* 类型：{string} 必须是 `'cSHAKE128'`[^modern-algos] 或 `'cSHAKE256'`[^modern-algos]。
+* 类型：{string} [cSHAKE](#cshake) 算法名称。
 
 #### `cShakeParams.outputLength`
 
@@ -1812,6 +1545,198 @@ changes:
 
 可选的 `customization` 成员是一个最长 512 字节且不含空字节的字节串。默认为空字节串。
 
+### Class: `EcdhKeyDeriveParams`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `ecdhKeyDeriveParams.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [ECDH](#ecdh) 算法名称或 [X25519、X448](#x25519-and-x448) 的算法名称。
+
+#### `ecdhKeyDeriveParams.public`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* Type: {CryptoKey}
+
+ECDH key derivation operates by taking as input one party's private key and
+another party's public key -- using both to generate a common shared secret.
+The `ecdhKeyDeriveParams.public` property is set to the other party's public
+key.
+
+### Class: `EcdsaParams`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `ecdsaParams.hash`
+
+<!-- YAML
+added: v15.0.0
+changes:
+  - version: v24.7.0
+    pr-url: https://github.com/nodejs/node/pull/59365
+    description: SHA-3 algorithms are now supported.
+-->
+
+* 类型：{string|Algorithm}
+
+指定[哈希算法][Hash algorithms]之一。
+
+#### `ecdsaParams.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [ECDSA](#ecdsa) 算法名称。
+
+### Class: `EcKeyGenParams`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `ecKeyGenParams.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [ECDSA](#ecdsa) 或 [ECDH](#ecdh) 的算法名称。
+
+#### `ecKeyGenParams.namedCurve`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* Type: {string} Must be one of `'P-256'`, `'P-384'`, `'P-521'`.
+
+### Class: `EcKeyImportParams`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `ecKeyImportParams.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [ECDSA](#ecdsa) 或 [ECDH](#ecdh) 的算法名称。
+
+#### `ecKeyImportParams.namedCurve`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* Type: {string} Must be one of `'P-256'`, `'P-384'`, `'P-521'`.
+
+### Class: `HkdfParams`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `hkdfParams.hash`
+
+<!-- YAML
+added: v15.0.0
+changes:
+  - version: v24.7.0
+    pr-url: https://github.com/nodejs/node/pull/59365
+    description: SHA-3 algorithms are now supported.
+-->
+
+* 类型：{string|Algorithm}
+
+指定[哈希算法][Hash algorithms]之一。
+
+#### `hkdfParams.info`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{ArrayBuffer|TypedArray|DataView|Buffer}
+
+Provides application-specific contextual input to the HKDF algorithm.
+This can be zero-length but must be provided.
+
+#### `hkdfParams.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [HKDF](#hkdf) 算法名称。
+
+#### `hkdfParams.salt`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{ArrayBuffer|TypedArray|DataView|Buffer}
+
+The salt value significantly improves the strength of the HKDF algorithm.
+It should be random or pseudorandom and should be the same length as the
+output of the digest function (for instance, if using `'SHA-256'` as the
+digest, the salt should be 256-bits of random data).
+
+### Class: `HmacImportParams`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `hmacImportParams.hash`
+
+<!-- YAML
+added: v15.0.0
+changes:
+  - version: v24.7.0
+    pr-url: https://github.com/nodejs/node/pull/59365
+    description: SHA-3 algorithms are now supported.
+-->
+
+* 类型：{string|Algorithm}
+
+指定[哈希算法][Hash algorithms]之一。
+
+#### `hmacImportParams.length`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{number}
+
+The optional number of bits in the HMAC key. This is optional and should
+be omitted for most cases.
+
+#### `hmacImportParams.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [HMAC](#hmac) 算法名称。
+
+<a id="class-hmackeygenparams"></a>
+
 ### 类：`HmacKeyGenParams`
 
 <!-- YAML
@@ -1830,17 +1755,7 @@ changes:
 
 * 类型：{string|Algorithm}
 
-如果表示为 {string}，值必须为以下之一：
-
-* `'SHA-1'`
-* `'SHA-256'`
-* `'SHA-384'`
-* `'SHA-512'`
-* `'SHA3-256'`[^modern-algos]
-* `'SHA3-384'`[^modern-algos]
-* `'SHA3-512'`[^modern-algos]
-
-如果表示为 {Algorithm}，对象的 `name` 属性必须是上述列出的值之一。
+指定[哈希算法][Hash algorithms]之一。
 
 #### `hmacKeyGenParams.length`
 
@@ -1859,21 +1774,9 @@ added: v15.0.0
 added: v15.0.0
 -->
 
-* 类型：{string} 必须是 `'HMAC'`。
+* 类型：{string} [HMAC](#hmac) 算法名称。
 
-### 类：`KeyAlgorithm`
-
-<!-- YAML
-added: v15.0.0
--->
-
-#### `keyAlgorithm.name`
-
-<!-- YAML
-added: v15.0.0
--->
-
-* 类型：{string}
+<a id="class-kangarootwelveparams"></a>
 
 ### 类：`KangarooTwelveParams`
 
@@ -1894,7 +1797,7 @@ changes:
      - v26.6.0
      - v24.20.0
     pr-url: https://github.com/nodejs/node/pull/64557
-    description: 将自定义字符串限制为 512 字节。
+    description: Limit customization to 512 bytes.
 -->
 
 * 类型：{ArrayBuffer|TypedArray|DataView|Buffer|undefined}
@@ -1909,7 +1812,7 @@ added:
  - v24.18.0
 -->
 
-* 类型：{string} 必须是 `'KT128'`[^modern-algos] 或 `'KT256'`[^modern-algos]。
+* 类型：{string} [KangarooTwelve](#kangarootwelve) 算法名称。
 
 #### `kangarooTwelveParams.outputLength`
 
@@ -1920,6 +1823,8 @@ added:
 -->
 
 * 类型：{number} 必填的输出位数。必须是 8 的非零倍数。
+
+<a id="class-kmacimportparams"></a>
 
 ### 类：`KmacImportParams`
 
@@ -1943,31 +1848,9 @@ KMAC 密钥中的可选位数。此项为可选，在大多数情况下应省略
 added: v24.8.0
 -->
 
-* 类型：{string} 必须是 `'KMAC128'` 或 `'KMAC256'`。
+* 类型：{string} [KMAC](#kmac) 算法名称。
 
-### 类：`KmacKeyAlgorithm`
-
-<!-- YAML
-added: v24.8.0
--->
-
-#### `kmacKeyAlgorithm.length`
-
-<!-- YAML
-added: v24.8.0
--->
-
-* 类型：{number}
-
-KMAC 密钥的长度（位）。
-
-#### `kmacKeyAlgorithm.name`
-
-<!-- YAML
-added: v24.8.0
--->
-
-* 类型：{string}
+<a id="class-kmackeygenparams"></a>
 
 ### 类：`KmacKeyGenParams`
 
@@ -1992,7 +1875,9 @@ added: v24.8.0
 added: v24.8.0
 -->
 
-* 类型：{string} 必须是 `'KMAC128'` 或 `'KMAC256'`。
+* 类型：{string} [KMAC](#kmac) 算法名称。
+
+<a id="class-kmacparams"></a>
 
 ### 类：`KmacParams`
 
@@ -2003,7 +1888,7 @@ changes:
      - v25.9.0
      - v24.15.0
     pr-url: https://github.com/nodejs/node/pull/61875
-    description: "将 `kmacParams.length` 重命名为 `kmacParams.outputLength`。"
+    description: Renamed `kmacParams.length` to `kmacParams.outputLength`.
 -->
 
 #### `kmacParams.name`
@@ -2012,7 +1897,7 @@ changes:
 added: v24.8.0
 -->
 
-* 类型：{string} 必须是 `'KMAC128'` 或 `'KMAC256'`。
+* 类型：{string} [KMAC](#kmac) 算法名称。
 
 #### `kmacParams.outputLength`
 
@@ -2034,6 +1919,8 @@ added: v24.8.0
 
 可选的自定义字节串。默认为空字节串。
 
+<a id="class-pbkdf2params"></a>
+
 ### 类：`Pbkdf2Params`
 
 <!-- YAML
@@ -2047,22 +1934,12 @@ added: v15.0.0
 changes:
   - version: v24.7.0
     pr-url: https://github.com/nodejs/node/pull/59365
-    description: 现在支持 SHA-3 算法。
+    description: SHA-3 algorithms are now supported.
 -->
 
 * 类型：{string|Algorithm}
 
-如果表示为 {string}，值必须是以下之一：
-
-* `'SHA-1'`
-* `'SHA-256'`
-* `'SHA-384'`
-* `'SHA-512'`
-* `'SHA3-256'`[^modern-algos]
-* `'SHA3-384'`[^modern-algos]
-* `'SHA3-512'`[^modern-algos]
-
-如果表示为 {Algorithm}，对象的 `name` 属性必须是上述列出的值之一。
+指定[哈希算法][Hash algorithms]之一。
 
 #### `pbkdf2Params.iterations`
 
@@ -2080,7 +1957,7 @@ PBKDF2 算法在派生位时应进行的迭代次数。
 added: v15.0.0
 -->
 
-* 类型：{string} 必须是 `'PBKDF2'`。
+* 类型：{string} [PBKDF2](#pbkdf2) 算法名称。
 
 #### `pbkdf2Params.salt`
 
@@ -2091,6 +1968,8 @@ added: v15.0.0
 * 类型：{ArrayBuffer|TypedArray|DataView|Buffer}
 
 应至少为 16 个随机或伪随机字节。
+
+<a id="class-rsahashedimportparams"></a>
 
 ### 类：`RsaHashedImportParams`
 
@@ -2105,22 +1984,12 @@ added: v15.0.0
 changes:
   - version: v24.7.0
     pr-url: https://github.com/nodejs/node/pull/59365
-    description: 现在支持 SHA-3 算法。
+    description: SHA-3 algorithms are now supported.
 -->
 
 * 类型：{string|Algorithm}
 
-如果表示为 {string}，值必须是以下之一：
-
-* `'SHA-1'`
-* `'SHA-256'`
-* `'SHA-384'`
-* `'SHA-512'`
-* `'SHA3-256'`[^modern-algos]
-* `'SHA3-384'`[^modern-algos]
-* `'SHA3-512'`[^modern-algos]
-
-如果表示为 {Algorithm}，对象的 `name` 属性必须是上述列出的值之一。
+指定[哈希算法][Hash algorithms]之一。
 
 #### `rsaHashedImportParams.name`
 
@@ -2128,7 +1997,281 @@ changes:
 added: v15.0.0
 -->
 
-* 类型：{string} 必须是 `'RSASSA-PKCS1-v1_5'`、`'RSA-PSS'` 或 `'RSA-OAEP'` 之一。
+* 类型：{string} [RSA 签名](#rsa-signatures)或 [RSA-OAEP](#rsa-oaep) 的算法名称。
+
+<a id="class-rsahashedkeygenparams"></a>
+
+### 类：`RsaHashedKeyGenParams`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `rsaHashedKeyGenParams.hash`
+
+<!-- YAML
+added: v15.0.0
+changes:
+  - version: v24.7.0
+    pr-url: https://github.com/nodejs/node/pull/59365
+    description: SHA-3 algorithms are now supported.
+-->
+
+* 类型：{string|Algorithm}
+
+指定[哈希算法][Hash algorithms]之一。
+
+#### `rsaHashedKeyGenParams.modulusLength`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{number}
+
+RSA 模数的长度（位）。作为最佳实践，这应至少为 `2048`。
+
+#### `rsaHashedKeyGenParams.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [RSA 签名](#rsa-signatures)或 [RSA-OAEP](#rsa-oaep) 的算法名称。
+
+#### `rsaHashedKeyGenParams.publicExponent`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{Uint8Array}
+
+RSA 公钥指数。这必须是一个 {Uint8Array}，包含一个大端无符号整数，该整数必须适合 32 位。{Uint8Array} 可能包含任意数量的前导零位。该值必须是质数。除非有理由使用不同的值，否则使用 `new Uint8Array([1, 0, 1])` (65537) 作为公钥指数。
+
+<a id="class-rsaoaepparams"></a>
+
+### 类：`RsaOaepParams`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `rsaOaepParams.label`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{ArrayBuffer|TypedArray|DataView|Buffer}
+
+额外的字节集合，不会被加密，但将绑定到生成的密文。
+
+`rsaOaepParams.label` 参数是可选的。
+
+#### `rsaOaepParams.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [RSA-OAEP](#rsa-oaep) 算法名称。
+
+<a id="class-rsapssparams"></a>
+
+### 类：`RsaPssParams`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `rsaPssParams.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [RSA-PSS](#rsa-signatures) 算法名称。
+
+#### `rsaPssParams.saltLength`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{number}
+
+要使用的随机盐的长度（字节）。
+
+<a id="class-turboshakeparams"></a>
+
+### 类：`TurboShakeParams`
+
+<!-- YAML
+added:
+ - v25.9.0
+ - v24.18.0
+-->
+
+#### `turboShakeParams.domainSeparation`
+
+<!-- YAML
+added:
+ - v25.9.0
+ - v24.18.0
+-->
+
+* 类型：{number|undefined}
+
+可选的域分离字节 (0x01-0x7f)。默认为 `0x1f`。
+
+#### `turboShakeParams.name`
+
+<!-- YAML
+added:
+ - v25.9.0
+ - v24.18.0
+-->
+
+* 类型：{string} [TurboSHAKE](#turboshake) 算法名称。
+
+#### `turboShakeParams.outputLength`
+
+<!-- YAML
+added:
+ - v25.9.0
+ - v24.18.0
+-->
+
+* 类型：{number} 必填的输出位数。必须是 8 的非零倍数。
+
+## 密钥算法字典
+
+[`cryptoKey.algorithm`](#cryptokeyalgorithm) 属性使用下列字典来标识密钥的算法及其参数。这些是普通的 JavaScript 字典对象。
+
+<a id="class-keyalgorithm"></a>
+
+### 类：`KeyAlgorithm`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `keyAlgorithm.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} 算法名称。参见[算法目录][Algorithm catalog]。
+
+<a id="class-aeskeyalgorithm"></a>
+
+### 类：`AesKeyAlgorithm`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `aesKeyAlgorithm.length`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{number}
+
+AES 密钥的长度（位）。
+
+#### `aesKeyAlgorithm.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [AES 密码](#aes-ciphers)或 [AES-KW](#aes-kw) 算法名称。
+
+### Class: `EcKeyAlgorithm`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `ecKeyAlgorithm.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [ECDSA](#ecdsa) 或 [ECDH](#ecdh) 的算法名称。
+
+#### `ecKeyAlgorithm.namedCurve`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string}
+
+### Class: `HmacKeyAlgorithm`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+#### `hmacKeyAlgorithm.hash`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{Algorithm}
+
+#### `hmacKeyAlgorithm.length`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{number}
+
+The length of the HMAC key in bits.
+
+#### `hmacKeyAlgorithm.name`
+
+<!-- YAML
+added: v15.0.0
+-->
+
+* 类型：{string} [HMAC](#hmac) 算法名称。
+
+<a id="class-kmackeyalgorithm"></a>
+
+### 类：`KmacKeyAlgorithm`
+
+<!-- YAML
+added: v24.8.0
+-->
+
+#### `kmacKeyAlgorithm.length`
+
+<!-- YAML
+added: v24.8.0
+-->
+
+* 类型：{number}
+
+KMAC 密钥的长度（位）。
+
+#### `kmacKeyAlgorithm.name`
+
+<!-- YAML
+added: v24.8.0
+-->
+
+* 类型：{string} [KMAC](#kmac) 算法名称。
+
+<a id="class-rsahashedkeyalgorithm"></a>
 
 ### 类：`RsaHashedKeyAlgorithm`
 
@@ -2160,7 +2303,7 @@ RSA 模数的长度（位）。
 added: v15.0.0
 -->
 
-* 类型：{string}
+* 类型：{string} [RSA 签名](#rsa-signatures)或 [RSA-OAEP](#rsa-oaep) 的算法名称。
 
 #### `rsaHashedKeyAlgorithm.publicExponent`
 
@@ -2172,166 +2315,331 @@ added: v15.0.0
 
 RSA 公钥指数。
 
-### 类：`RsaHashedKeyGenParams`
+## 结果字典
+
+密钥封装方法返回以下普通 JavaScript 字典对象。
+
+### Class: `EncapsulatedBits`
 
 <!-- YAML
-added: v15.0.0
+added: v24.7.0
 -->
 
-#### `rsaHashedKeyGenParams.hash`
+A temporary symmetric secret key (represented as {ArrayBuffer}) for message encryption
+and the ciphertext (that can be transmitted to the message recipient along with the
+message) encrypted by this shared key. The recipient uses their private key to determine
+what the shared key is which then allows them to decrypt the message.
+
+#### `encapsulatedBits.ciphertext`
 
 <!-- YAML
-added: v15.0.0
-changes:
-  - version: v24.7.0
-    pr-url: https://github.com/nodejs/node/pull/59365
-    description: 现在支持 SHA-3 算法。
+added: v24.7.0
 -->
 
-* 类型：{string|Algorithm}
+* Type: {ArrayBuffer}
 
-如果表示为 {string}，值必须是以下之一：
-
-* `'SHA-1'`
-* `'SHA-256'`
-* `'SHA-384'`
-* `'SHA-512'`
-* `'SHA3-256'`[^modern-algos]
-* `'SHA3-384'`[^modern-algos]
-* `'SHA3-512'`[^modern-algos]
-
-如果表示为 {Algorithm}，对象的 `name` 属性必须是上述列出的值之一。
-
-#### `rsaHashedKeyGenParams.modulusLength`
+#### `encapsulatedBits.sharedKey`
 
 <!-- YAML
-added: v15.0.0
+added: v24.7.0
 -->
 
-* 类型：{number}
+* Type: {ArrayBuffer}
 
-RSA 模数的长度（位）。作为最佳实践，这应至少为 `2048`。
-
-#### `rsaHashedKeyGenParams.name`
+### Class: `EncapsulatedKey`
 
 <!-- YAML
-added: v15.0.0
+added: v24.7.0
 -->
 
-* 类型：{string} 必须是 `'RSASSA-PKCS1-v1_5'`、`'RSA-PSS'` 或 `'RSA-OAEP'` 之一。
+A temporary symmetric secret key (represented as {CryptoKey}) for message encryption
+and the ciphertext (that can be transmitted to the message recipient along with the
+message) encrypted by this shared key. The recipient uses their private key to determine
+what the shared key is which then allows them to decrypt the message.
 
-#### `rsaHashedKeyGenParams.publicExponent`
+#### `encapsulatedKey.ciphertext`
 
 <!-- YAML
-added: v15.0.0
+added: v24.7.0
 -->
 
-* 类型：{Uint8Array}
+* Type: {ArrayBuffer}
 
-RSA 公钥指数。这必须是一个 {Uint8Array}，包含一个大端无符号整数，该整数必须适合 32 位。{Uint8Array} 可能包含任意数量的前导零位。该值必须是质数。除非有理由使用不同的值，否则使用 `new Uint8Array([1, 0, 1])` (65537) 作为公钥指数。
-
-### 类：`RsaOaepParams`
+#### `encapsulatedKey.sharedKey`
 
 <!-- YAML
-added: v15.0.0
+added: v24.7.0
 -->
 
-#### `rsaOaepParams.label`
+* Type: {CryptoKey}
 
-<!-- YAML
-added: v15.0.0
--->
+## 示例
 
-* 类型：{ArrayBuffer|TypedArray|DataView|Buffer}
+<a id="generating-keys"></a> <a id="aes-keys"></a> <a id="ecdsa-key-pairs"></a> <a id="ed25519x25519-key-pairs"></a> <a id="hmac-keys"></a> <a id="rsa-key-pairs"></a>
 
-额外的字节集合，不会被加密，但将绑定到生成的密文。
+每个示例都可以独立运行，会自行生成或导入所用密钥。密钥生成参数和支持的算法参见 [`subtle.generateKey()`][] 和[算法支持][Algorithm support]。
 
-`rsaOaepParams.label` 参数是可选的。
+### 摘要
 
-#### `rsaOaepParams.name`
+对 UTF-8 字符串计算哈希，并将摘要编码为十六进制。
 
-<!-- YAML
-added: v15.0.0
--->
+```mjs
+const { subtle } = globalThis.crypto;
+const data = new TextEncoder().encode('Hello, world!');
+const digest = await subtle.digest('SHA-256', data);
 
-* 类型：{string} 必须是 `'RSA-OAEP'`。
+console.log(new Uint8Array(digest).toHex());
+// 315f5bdb76d078c43b8ac0064e4a0164612b1fce77c869345bfc94c75894edd3
+```
 
-### 类：`RsaPssParams`
+#### 可扩展输出摘要
 
-<!-- YAML
-added: v15.0.0
--->
+TurboSHAKE256 是一种可扩展输出函数（XOF）。通过 `outputLength` 以位为单位选择摘要长度。本示例请求 512 位（64 字节）。
 
-#### `rsaPssParams.name`
+<!-- eslint-disable @stylistic/js/max-len -->
 
-<!-- YAML
-added: v15.0.0
--->
+```mjs
+const { subtle } = globalThis.crypto;
+const data = new TextEncoder().encode('Hello, world!');
+const digest = await subtle.digest({
+  name: 'TurboSHAKE256',
+  outputLength: 512,
+}, data);
 
-* 类型：{string} 必须是 `'RSA-PSS'`。
+console.log(new Uint8Array(digest).toHex());
+// d803c703432cee0d62b5ff89af75bb4b6ed280f5db1bddcdf7d22f02b5c2e0875c8808ef6c21ee4f949f8875672a0ab1108cb5e022141f2f2b652654aa4b96fc
+```
 
-#### `rsaPssParams.saltLength`
+### 加密和解密
 
-<!-- YAML
-added: v15.0.0
--->
+生成 AES-GCM 密钥，加密一条消息，再用相同密钥和初始化向量解密。
 
-* 类型：{number}
+```mjs
+const { subtle } = globalThis.crypto;
+const key = await subtle.generateKey(
+  { name: 'AES-GCM', length: 256 },
+  false,
+  ['encrypt', 'decrypt'],
+);
+const iv = crypto.getRandomValues(new Uint8Array(12));
+const data = new TextEncoder().encode('Hello, world!');
+const ciphertext = await subtle.encrypt({ name: 'AES-GCM', iv }, key, data);
+const plaintext = await subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
 
-要使用的随机盐的长度（字节）。
+console.log(new TextDecoder().decode(plaintext));
+// Hello, world!
+```
 
-### 类：`TurboShakeParams`
+### 签名和验证
 
-<!-- YAML
-added:
- - v25.9.0
- - v24.18.0
--->
+生成 ML-DSA-65 密钥对，使用私钥签名，并使用公钥验证。
 
-#### `turboShakeParams.domainSeparation`
+```mjs
+const { subtle } = globalThis.crypto;
+const { privateKey, publicKey } = await subtle.generateKey(
+  'ML-DSA-65',
+  false,
+  ['sign', 'verify'],
+);
+const data = new TextEncoder().encode('Hello, world!');
+const signature = await subtle.sign('ML-DSA-65', privateKey, data);
+const verified = await subtle.verify('ML-DSA-65', publicKey, signature, data);
 
-<!-- YAML
-added:
- - v25.9.0
- - v24.18.0
--->
+console.log(verified);
+// true
+```
 
-* 类型：{number|undefined}
+### 导出和导入密钥
 
-可选的域分离字节 (0x01-0x7f)。默认为 `0x1f`。
+将公钥以 SPKI 格式导出，然后重新导入以执行验证。生成的私钥仍不可提取。
 
-#### `turboShakeParams.name`
+```mjs
+const { subtle } = globalThis.crypto;
+const { privateKey, publicKey } = await subtle.generateKey(
+  'ML-DSA-65',
+  false,
+  ['sign', 'verify'],
+);
+const spki = await subtle.exportKey('spki', publicKey);
+const importedKey = await subtle.importKey('spki', spki, 'ML-DSA-65', false, ['verify']);
+const data = new TextEncoder().encode('Hello, world!');
+const signature = await subtle.sign('ML-DSA-65', privateKey, data);
 
-<!-- YAML
-added:
- - v25.9.0
- - v24.18.0
--->
+console.log(await subtle.verify('ML-DSA-65', importedKey, signature, data));
+// true
+```
 
-* 类型：{string} 必须是 `'TurboSHAKE128'`[^modern-algos] 或 `'TurboSHAKE256'`[^modern-algos]。
+### 包装和解包密钥
 
-#### `turboShakeParams.outputLength`
+用 AES-KW 封装可提取的 AES 密钥，然后将其恢复为不可提取的密钥，并用它解密消息。
 
-<!-- YAML
-added:
- - v25.9.0
- - v24.18.0
--->
+```mjs
+const { subtle } = globalThis.crypto;
+const key = await subtle.generateKey(
+  { name: 'AES-GCM', length: 256 },
+  true,
+  ['encrypt', 'decrypt'],
+);
+const wrappingKey = await subtle.generateKey(
+  { name: 'AES-KW', length: 256 },
+  false,
+  ['wrapKey', 'unwrapKey'],
+);
+const wrappedKey = await subtle.wrapKey('raw-secret', key, wrappingKey, 'AES-KW');
+const unwrappedKey = await subtle.unwrapKey(
+  'raw-secret',
+  wrappedKey,
+  wrappingKey,
+  'AES-KW',
+  { name: 'AES-GCM', length: 256 },
+  false,
+  ['encrypt', 'decrypt'],
+);
+const iv = crypto.getRandomValues(new Uint8Array(12));
+const data = new TextEncoder().encode('Hello, world!');
+const ciphertext = await subtle.encrypt({ name: 'AES-GCM', iv }, key, data);
+const plaintext = await subtle.decrypt(
+  { name: 'AES-GCM', iv },
+  unwrappedKey,
+  ciphertext,
+);
 
-* 类型：{number} 必填的输出位数。必须是 8 的非零倍数。
+console.log(new TextDecoder().decode(plaintext));
+// Hello, world!
+```
+
+### 派生位和密钥
+
+#### 派生位串
+
+使用 HKDF 从随机密钥材料派生 256 位。
+
+```mjs
+const { subtle } = globalThis.crypto;
+const keyMaterial = await subtle.importKey(
+  'raw-secret',
+  crypto.getRandomValues(new Uint8Array(32)),
+  'HKDF',
+  false,
+  ['deriveBits'],
+);
+const bits = await subtle.deriveBits({
+  name: 'HKDF',
+  hash: 'SHA-256',
+  salt: crypto.getRandomValues(new Uint8Array(16)),
+  info: new TextEncoder().encode('example key derivation'),
+}, keyMaterial, 256);
+
+console.log(bits.byteLength);
+// 32
+```
+
+#### 从密码派生密钥
+
+使用 PBKDF2 从密码派生不可提取的 AES-GCM 密钥。
+
+```mjs
+const { subtle } = globalThis.crypto;
+const passwordKey = await subtle.importKey(
+  'raw-secret',
+  new TextEncoder().encode('correct horse battery staple'),
+  'PBKDF2',
+  false,
+  ['deriveKey'],
+);
+const key = await subtle.deriveKey({
+  name: 'PBKDF2',
+  hash: 'SHA-256',
+  salt: crypto.getRandomValues(new Uint8Array(16)),
+  iterations: 100_000,
+}, passwordKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+
+console.log(key.type, key.extractable);
+// secret false
+```
+
+### 建立共享密钥
+
+<a id="key-encapsulation"></a>
+
+使用 ML-KEM-768 为发送方和接收方建立不可提取的 HKDF 密钥。用 HKDF-SHA384 派生 AES-GCM 密钥，再加密和解密消息。
+
+```mjs
+const { subtle } = globalThis.crypto;
+const recipient = await subtle.generateKey(
+  'ML-KEM-768', false, ['encapsulateKey', 'decapsulateKey'],
+);
+const { sharedKey: senderHkdfKey, ciphertext: encapsulatedKey } =
+  await subtle.encapsulateKey(
+    'ML-KEM-768', recipient.publicKey, 'HKDF', false, ['deriveKey'],
+  );
+const recipientHkdfKey = await subtle.decapsulateKey(
+  'ML-KEM-768', recipient.privateKey, encapsulatedKey, 'HKDF', false, ['deriveKey'],
+);
+const hkdfParams = {
+  name: 'HKDF',
+  hash: 'SHA-384',
+  salt: crypto.getRandomValues(new Uint8Array(48)),
+  info: new TextEncoder().encode('example AES-GCM key'),
+};
+const senderKey = await subtle.deriveKey(
+  hkdfParams, senderHkdfKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt'],
+);
+const recipientKey = await subtle.deriveKey(
+  hkdfParams, recipientHkdfKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt'],
+);
+const iv = crypto.getRandomValues(new Uint8Array(12));
+const data = new TextEncoder().encode('Hello, world!');
+const ciphertext = await subtle.encrypt({ name: 'AES-GCM', iv }, senderKey, data);
+const plaintext = await subtle.decrypt(
+  { name: 'AES-GCM', iv },
+  recipientKey,
+  ciphertext,
+);
+
+console.log(new TextDecoder().decode(plaintext));
+// Hello, world!
+```
+
+<a id="checking-for-runtime-algorithm-support"></a>
+
+### 检查运行时算法支持
+
+检查运行时是否支持生成 ML-DSA-65 密钥，以及是否支持在签名中使用上下文数据。
+
+```mjs
+const algorithm = {
+  name: 'ML-DSA-65',
+  context: new TextEncoder().encode('example signing context'),
+};
+
+console.log(SubtleCrypto.supports('generateKey', algorithm.name));
+console.log(SubtleCrypto.supports('sign', algorithm));
+```
+
+## Web 加密 API 中的现代算法
+
+> 稳定性：1.1 - 积极开发中
+
+Node.js 实现了 WICG 提案 [Web Cryptography API 中的现代算法](https://wicg.github.io/webcrypto-modern-algos/)中的算法、方法和密钥格式。已实现的算法参见[算法支持][Algorithm support]，密钥表示参见[密钥格式][Key formats]。
+
+<a id="secure-curves-in-the-web-cryptography-api"></a>
+
+## Web 加密 API 中的安全曲线
+
+> 稳定性：1.1 - 积极开发中
+
+Node.js 实现了 WICG 提案 [Web Cryptography API 中的安全曲线](https://wicg.github.io/webcrypto-secure-curves/)中的其他曲线。支持详情参见 [EdDSA][] 和 [X25519 和 X448][X25519 and X448]。
 
 [^secure-curves]: 参见 [Web Cryptography API 中的安全曲线][]
 
 [^modern-algos]: 参见 [Web Cryptography API 中的现代算法][]
 
-[^noboringssl]: 使用 BoringSSL 构建 Node.js 时不可用
-
-[^openssl32]: 需要 OpenSSL >= 3.2
-
-[^openssl35]: 需要 OpenSSL >= 3.5
-
+[Algorithm catalog]: #algorithm-support
+[Algorithm support]: #algorithm-support
 [Checking for runtime algorithm support]: #checking-for-runtime-algorithm-support
-[Crypto operation APIs]: #crypto-operation-apis
+[EdDSA]: #eddsa
+[Hash algorithms]: #hash-algorithms
 [JSON Web Key]: https://tools.ietf.org/html/rfc7517
 [Key formats]: #key-formats
 [Key usages]: #cryptokeyusages
@@ -2339,6 +2647,7 @@ added:
 [RFC 4122]: https://www.rfc-editor.org/rfc/rfc4122.txt
 [Web Cryptography API 中的安全曲线]: #secure-curves-in-the-web-cryptography-api
 [Web Crypto API]: https://www.w3.org/TR/WebCryptoAPI/
+[X25519 and X448]: #x25519-and-x448
 [`SubtleCrypto.supports()`]: #static-method-subtlecryptosupportsoperation-algorithm-lengthoradditionalalgorithm
 [`subtle.decapsulateBits()`]: #subtledecapsulatebitsdecapsulationalgorithm-decapsulationkey-ciphertext
 [`subtle.decapsulateKey()`]: #subtledecapsulatekeydecapsulationalgorithm-decapsulationkey-ciphertext-sharedkeyalgorithm-extractable-keyusages

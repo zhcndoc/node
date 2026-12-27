@@ -66,11 +66,13 @@ QUIC 和 HTTP/3 协议由一组 RFC 定义，这些 RFC 主要由 IETF QUIC 工�
 
 ## 架构
 
-`quic` 模块围绕三个核心抽象构建：
+`quic` 模块基于四种核心抽象：
 
 * `QuicEndpoint`：表示 QUIC 的本地 UDP 套接字绑定。它用于发送和接收 QUIC 数据包，并且可以在多个会话之间共享。单个 endpoint 可以同时作为客户端和服务器使用。
 
-* `QuicSession`：表示本地 endpoint 与远程对等方之间的 QUIC 连接。会话可通过使用 `quic.connect()` 发起到远程对等方的连接，或者通过 `quic.listen()` 接受来自远程对等方的传入连接来创建。
+* `QuicConnection` 表示本地端点与远程对端间的 QUIC 连接。客户端通过 `quic.connect()` 发起连接，服务器通过 `quic.listen()` 接受远程发起的连接。
+
+* `QuicSession` 和 `Http3Session` 是在连接上启动的应用协议会话，用于传输原始 QUIC 或 HTTP/3 的数据。
 
 * `QuicStream`：表示会话中的 QUIC 流。流由本地或远程对等方创建，可以是双向的，也可以是单向的。
 
@@ -81,6 +83,8 @@ QUIC 和 HTTP/3 协议由一组 RFC 定义，这些 RFC 主要由 IETF QUIC 工�
 QUIC 协议将 TLS 1.3 直接集成到协议中，用于连接建立和安全保障。`quic` 模块的 API 通过暴露与 TLS 相关的信息和配置选项体现了这种集成。目前无法在不使用 TLS 的情况下使用 QUIC，也无法使用不同版本的 TLS。
 
 每个 QUIC 会话都始于客户端和服务器执行 TLS 握手，以协商应用协议（通过 ALPN）、验证服务器身份（以及可选地验证客户端）、交换传输参数，并建立用于加密的共享密钥。
+
+<a id="certificate-size-and-handshake-performance"></a>
 
 #### 证书大小和握手性能
 
@@ -98,9 +102,11 @@ QUIC 包含反放大限制（[RFC 9000 第 8.1 节][]），该限制规定在客
 
 证书压缩（[RFC 8879][]）也可以通过在握手期间压缩证书链来解决此问题，通常可以使服务器的 Certificate 消息保持在放大限制以内，从而避免额外的往返。证书压缩通过 [`certificateCompression`][] TLS 选项选择启用，默认处于禁用状态。启用后，它既适用于服务器证书，也适用于双向 TLS 中的客户端证书。
 
+<a id="rate-limiting"></a>
+
 ### 速率限制
 
-QUIC endpoint 内置了速率限制，以防御拒绝服务攻击。它包含两层防护：
+QUIC 端点内置限流，用于防止拒绝服务。按主机实施的限制基于远程 IP 地址，涵盖该地址上的所有端口。对于 IPv6，通常以地址所属的整个 `/64` 前缀为单位，链路本地地址和映射 IPv4 的 IPv6 地址则按完整地址处理。因为通常为每台主机或每位订阅者分配一个 IPv6 `/64` 前缀，所以这样能统一限制其多个地址的流量。
 
 **全局速率限制**会限制 endpoint 发送无状态响应的总速率，而不考虑源地址。这可防止来自伪造源 IP 地址的洪泛攻击，攻击者会通过轮换大量伪造源地址来绕过按主机限制。四种类型的无状态响应分别独立进行速率限制：
 
@@ -109,11 +115,17 @@ QUIC endpoint 内置了速率限制，以防御拒绝服务攻击。它包含两
 * **版本协商数据包** — 当客户端使用不受支持的 QUIC 版本时发送。可通过 [`endpointOptions.versionNegotiationRate`][] 和 [`endpointOptions.versionNegotiationBurst`][] 配置。
 * **立即关闭连接数据包** — 在服务器繁忙或令牌无效时发送。可通过 [`endpointOptions.immediateCloseRate`][] 和 [`endpointOptions.immediateCloseBurst`][] 配置。
 
-每个速率限制都使用令牌桶：endpoint 可以立即发送至多等于突发容量的数据，令牌则按配置的每秒速率补充。当桶为空时，该类型的额外响应会被静默丢弃。默认值（每秒 100，突发 200）适用于大多数部署。
+每项限流都使用令牌桶。端点可立即发出不超过突发容量的响应，令牌按配置的速率逐秒补充。耗尽后会丢弃该类的额外响应。速率或突发容量为 `0` 表示关闭该限制。每秒 100 次、突发 200 次的默认值适合多数部署。Retry 数据包单独使用更高的默认值，每秒 10,000 次、突发 20,000 次。端点繁忙时，未通过地址验证的客户端都需要 Retry（参见 [`endpointOptions.validateAddress`][]），因此过低的限额可能妨碍合法连接。Retry 响应比触发它的数据包更小。
 
-**按主机会话创建速率限制**会限制单个远程地址创建新会话的速度。它按已验证的远程地址进行跟踪，防止单个客户端通过频繁创建和断开会话来消耗服务器资源。可通过 [`endpointOptions.sessionCreationRate`][] 和 [`endpointOptions.sessionCreationBurst`][] 配置。默认值（每秒 50，突发 100）对于合法流量模式来说已相当宽松。对于流量来自单一来源的基准测试场景，请增加这些值。
+无状态响应的目的地址尚未验证，因此 Retry、版本协商和立即关闭连接的数据包使用全局限流，避免因为单个地址上的异常流量影响合法客户端。无状态重置例外。按 [RFC 9000 第 10.3.3 节][RFC 9000 Section 10.3.3]，端点每秒最多向每个远程 IP 和端口发送一次无状态重置。若抑制此次重置，对端连接会等到空闲超时才结束。
 
-除了速率限制外，endpoint 还通过 `maxConnectionsPerHost` 和 `maxConnectionsTotal` 支持**并发连接限制**，并通过 [`endpoint.busy`][] 提供**繁忙模式**，用于拒绝所有新连接。
+**按主机限制会话创建速率**，限制单个远程主机在一段时间内可建立的会话数，以防连接反复建立和关闭耗用服务器资源。默认关闭，原因和按主机限制连接数相同，参见 [`endpointOptions.maxConnectionsPerHost`][]。可通过 [`endpointOptions.sessionCreationRate`][] 启用，并用 [`endpointOptions.sessionCreationBurst`][] 配置突发容量。
+
+除速率限制外，端点通过 `maxConnectionsPerHost`（默认关闭）和 `maxConnectionsTotal`（默认为 `10000`）限制**并发连接数**，也可用 [`endpoint.busy`][] 开启拒绝所有新连接的**繁忙模式**。按主机限制连接数时，共用相同地址的客户端共享额度，参见 [`endpointOptions.maxConnectionsPerHost`][]。
+
+默认仅在端点有许多握手同时进行时，才会向未完成地址验证的新客户端发送 Retry，参见 [`endpointOptions.retryThreshold`][]。普通负载下客户端无需额外往返；高负载下，端点会在验证地址之前暂缓建立会话状态。将 [`endpointOptions.validateAddress`][] 设为 `true` 后，会向每个尚未通过地址验证的新客户端发送 Retry。
+
+如果数据包来自 DNS、NTP 等常被用于反射攻击的 UDP 服务端口，而且本应生成无状态响应或创建会话，端点会丢弃该数据包。参见 [`endpointOptions.blockReflectionPorts`][]。
 
 可以通过 endpoint 的统计对象监控速率限制活动。每个速率限制器都有相应的计数器
 （例如 `endpoint.stats.retryRateLimited`、
@@ -161,15 +173,17 @@ const endpoint = await listen(onSession, {
 
 ### 应用
 
-每个 `QuicSession` 都与单一的应用协议相关联，该协议在 TLS 握手期间通过 ALPN 协商。`quic` 模块总体上被设计为与应用无关，但内置支持 HTTP/3 这一特定应用协议。使用 HTTP/3 时，`quic` 模块提供额外的 API 来处理 HTTP/3 特有的功能，如 headers、trailers 和优先级。对于其他应用协议，用户可以在核心 QUIC 传输功能之上实现自己的消息分帧和多路复用。
+每条 `QuicConnection` 都关联一个应用协议。应用协议在连接启动会话时选定。可以通过 ALPN 协商并用 [`sessionOptions.autoStart`][] 自动启动（默认），也可以设置 `autoStart: false` 后手动调用 [`QuicSession.start()`][] 或 [`Http3Session.start()`][]。参见[启动会话][Starting a session]。
 
-在发起 TLS 握手时，客户端会在 `ClientHello` 中包含一个支持的 ALPN 协议列表。服务器会从这些协议中选择一个（如果有的话）并将其包含在 `ServerHello` 中。协商出的协议决定 `QuicSession` 和 `QuicStream` API 的行为。例如，当为 HTTP/3 协商了 `h3` 协议时，`QuicSession` 和 `QuicStream` 将支持 HTTP/3 特有的功能。
+`quic` 模块通常不限定应用协议，同时内置了 HTTP/3 支持。使用 HTTP/3 时，`quic` 模块提供处理标头、尾部字段和优先级等特性的额外 API。其他应用协议可基于核心 QUIC 传输提供的原始 [`QuicSession`][]，自行定义消息分帧和多路复用。
 
-目前，`quic` 模块仅支持 HTTP/3 作为内置应用协议。所有其他协议都必须由用户在所提供的 JavaScript API 之上自行实现。
+启动 TLS 握手时，客户端将支持的 ALPN 协议列表放在 `ClientHello` 中。服务器如有可选协议，则选定一项并将它放入 `ServerHello`。例如，协商出 HTTP/3 的 `h3` 协议且启用了 [`sessionOptions.autoStart`][]（默认）时，连接会以 [`Http3Session`][] 实例提供，可使用 HTTP/3 专用 API。
+
+HTTP/3 是当前唯一的内置应用协议。其余协议可以在原始 [`QuicSession`][] 上实现。如果要自行实现 HTTP/3，也可设置 `autoStart: false`，并在协商出 `h3` 的连接上启动 [`QuicSession`][]，而非 [`Http3Session`][]。
 
 ### 配置
 
-QUIC API 的设计目标是灵活且高度可配置，以支持广泛的用例。用户可以通过传递给 `quic.connect()` 和 `quic.listen()` 函数的选项，以及在 `QuicEndpoint` 和 `QuicSession` 实例上动态配置，来设置 QUIC 传输、TLS 握手和应用行为的各个方面。该 API 还提供了用于监控和调试的详细统计信息和事件访问能力。
+QUIC API 提供多种配置方式，支持不同的使用场景。通过传给 `quic.connect()` 和 `quic.listen()` 的选项，可以配置 QUIC 传输、TLS 握手和应用行为，也可在 `QuicEndpoint`、`QuicConnection` 和会话实例上动态修改支持的选项。此外，可获取详细的统计数据和事件进行监控与调试。
 
 QUIC 传输参数会在 TLS 握手期间交换，用于协商各种传输级设置，例如最大流数量、空闲超时和数据报支持。`quic` 模块允许用户配置其 endpoint 向对等方宣告的传输参数，也允许访问对等方宣告的传输参数。这些参数会与对等方协同，配置 QUIC 连接的能力和限制。
 
@@ -177,7 +191,7 @@ QUIC 传输参数会在 TLS 握手期间交换，用于协商各种传输级设�
 
 ### 回调和 Promise
 
-`quic` 模块在异步操作中结合使用回调和 Promise。例如，通过 `quic.connect()` 发起连接会返回一个已建立会话的 Promise，而服务器端的传入会话则通过传递给 `quic.listen()` 的回调来处理。在会话内部，诸如传入流、数据报和会话状态变化等事件都通过 `QuicSession` 实例上的回调处理。Promise 用于具有明确完成点的操作，例如 TLS 握手完成或会话的优雅关闭。
+`quic` 模块的异步操作结合使用回调和 Promise。`quic.connect()` 发起连接并返回表示已建立会话的 Promise；服务端通过传给 `quic.listen()` 的回调处理传入会话。会话中的入站流、数据报和状态变化等事件，由会话或连接上的回调处理。TLS 握手完成、会话正常关闭等有明确完成时机的操作则使用 Promise。
 
 所有回调都以同步方式调用，并且可以同步返回，也可以返回一个 Promise。如果某个回调返回的 Promise 被拒绝，或者抛出错误，而未指定 `onerror` 回调，则对象将以该错误作为原因被销毁。
 
@@ -190,7 +204,7 @@ QUIC 传输参数会在 TLS 握手期间交换，用于协商各种传输级设�
 向流写入数据有两种方式：
 
 * **Body source** — 创建流时传入 `body` 选项（或调用 [`stream.setBody()`][]）。body 可以是字符串、`ArrayBuffer`、`ArrayBufferView`、`Blob`、`FileHandle`、`AsyncIterable`、同步 `Iterable`，或解析为以上任意类型的 `Promise`。`null` body 会立即关闭可写端。当数据预先可用或可以表示为可迭代对象时，这是最简单的做法。
-* **Writer** — 访问 [`stream.writer`][] 以增量推送数据。writer 提供立即返回的同步方法（`writeSync()`、`writevSync()`、`endSync()`），以及对应的异步方法（`write()`、`writev()`、`end()`）。异步 `write()` 和 `writev()` 方法采用 stream/iter 严格背压策略：写入缓冲区已满时，它们会以 `ERR_INVALID_STATE` 拒绝，而不是等待可用容量。如果 drain 已在等待中，`end()` 会先等待它完成再关闭。写入前请检查 `writer.canWrite`。若要等待可用容量，请使用 `node:stream/iter` 中的 `ondrain()`，然后重试写入。流的 `onblocked` 回调会报告传输流控已阻止进度，但不会表示 writer 的容量已恢复可用。缓冲区已满时，`writeSync()` 会返回 `false`；调用方应先使用 `ondrain()` 等待，再重试。
+* **写入器**。通过 [`stream.writer`][] 增量写入数据。写入器提供立即返回的同步方法（`writeSync()`、`writevSync()`、`endSync()`），也提供对应的异步方法（`write()`、`writev()`、`end()`）。异步 `write()` 和 `writev()` 遵循 stream/iter 的严格背压策略。写缓冲区满时以 `ERR_INVALID_STATE` 拒绝，不等待容量。如果有写入在等待容量，`end()` 会等它结束后关闭。写入前请检查 `writer.canWrite`。可以使用 `node:stream/iter` 的 `ondrain()` 等待获得容量，随后重试。流的 `onblocked` 回调只报告传输流控阻止了进度，不能用来判断写入器何时有容量。缓冲区满时，`writeSync()` 返回 `false`，请先通过 `ondrain()` 等待，再重试。
 
 这两种方式对于同一流而言是互斥的。
 
@@ -224,10 +238,10 @@ QUIC 支持 0-RTT 早期数据，允许之前曾连接到服务器的客户端�
 
 先前连接中的两项状态使这成为可能：
 
-* **会话票据**，通过 [`session.onsessionticket`][] 回调接收，可启用 TLS 会话恢复和 0-RTT 加密。在后续连接到同一服务器时，将其作为 [`sessionOptions.sessionTicket`][] 选项传入。
-* **地址验证令牌**，通过 [`session.onnewtoken`][] 回调接收，可让客户端跳过服务器的地址验证步骤（避免一次 Retry 往返）。将其作为 [`sessionOptions.token`][] 选项传入。
+* 通过 [`connection.onsessionticket`][] 回调收到的**会话票据**可用于 TLS 会话恢复及 0-RTT 加密。下次连接同一服务器时，将票据作为 [`sessionOptions.sessionTicket`][] 选项传入。
+* 通过 [`connection.onnewtoken`][] 回调收到的**地址验证令牌**可向服务器证明客户端此前已通过验证，从而省去一次 Retry 往返。将令牌作为 [`sessionOptions.token`][] 选项传入。
 
-如果服务器接受会话票据，则在握手完成前发送的任何数据都属于 0-RTT 早期数据。在服务器端，对于承载早期数据的流，`stream.early` 为 `true`。服务器可以拒绝 0-RTT 尝试（例如，如果自票据发出后其配置发生了变化）。发生这种情况时，所有在 0-RTT 阶段打开的流都会被销毁，客户端的 [`session.onearlyrejected`][] 回调会触发。连接会回退到正常的 1-RTT 握手，应用程序可以重新打开流。
+如果服务器接受会话票据，则握手完成前发送的数据属于 0-RTT 早期数据。服务端承载早期数据的流将 `stream.early` 设置为 `true`。如果发出票据后配置发生变化等原因导致服务端拒绝 0-RTT，服务器会销毁该阶段打开的流，触发客户端的 [`connection.onearlyrejected`][] 回调。连接会回退到普通的 1-RTT 握手，应用可重新打开流。
 
 早期数据比握手完成后发送的数据更不安全——它可能被攻击者重放。应用程序应当对 0-RTT 数据保持适当谨慎，并避免在早期数据阶段执行非幂等操作。
 
@@ -235,22 +249,22 @@ QUIC 支持 0-RTT 早期数据，允许之前曾连接到服务器的客户端�
 
 典型的客户端会话会按以下阶段进行：
 
-1. 使用服务器地址和选项调用 [`quic.connect()`][]。这将返回一个 `QuicSession`。
+1. 用服务器地址和选项调用 [`quic.connect()`][] 会返回会话。HTTP/3 返回 `Http3Session`，其他协议返回 `QuicSession`。
 2. TLS 握手自动运行。握手完成时，`session.opened` 会被解析，并提供协商出的 ALPN、密码套件和证书验证结果。
 3. 打开流、发送数据报并交换数据。
 4. 调用 [`session.close()`][] 发起优雅关闭。现有流被允许完成，然后会话被销毁。返回的 Promise（也可通过 `session.closed` 访问）会在拆除完成时解析。
 
 在服务器端，调用 [`quic.listen`][] 并传入回调。TLS 握手开始后，每个传入会话都会触发该回调。传入流通过 [`session.onstream`][] 回调到达；对于配置了 `onheaders` 回调的 HTTP/3 会话，则会直接通过该回调传递（参见[最小 HTTP/3 服务器][]示例）。
 
-[`session.destroy()`][] 可用于立即拆除——所有打开的流都会被销毁，会话也会在不等待它们完成的情况下关闭。
+[`connection.destroy()`][] 可立即清理会话。它会停止所有打开的流，无需等它们完成便关闭会话。
 
-`QuicEndpoint` 和 `QuicSession` 支持 `Symbol.asyncDispose`，因此可以与 `await using` 一起使用以实现自动清理。
+`QuicEndpoint`、`QuicConnection`、`QuicSession` 和 `Http3Session` 支持 `Symbol.asyncDispose`，因此可以通过 `await using` 自动清理。
 
 ### 错误处理
 
 `quic` 模块中的错误通过两种互补机制传达：`onerror` 回调和 `closed` Promise。
 
-`QuicSession` 和 `QuicStream` 都暴露了一个可选的 `onerror` 回调。当会话或流因错误而被销毁时——包括其他用户回调抛出的错误——在对象拆除之前会调用 `onerror` 回调并传入该错误。设置 `onerror` 还会将 `closed` Promise 标记为已处理，从而防止未处理拒绝警告。如果未设置 `onerror`，错误将仅通过 `closed` Promise 的拒绝来传递。
+会话和 `QuicStream` 可设置 `onerror` 回调。因错误销毁会话或流时，会在释放对象前用该错误调用 `onerror`，包括其他用户回调抛出的错误。设置 `onerror` 后，`closed` Promise 会标记为已处理，避免未处理的拒绝警告。未设置 `onerror` 时，通过 `closed` Promise 的拒绝传递错误。
 
 [`QuicError`][] 类携带一个显式的数值 QUIC 错误码（[`error.errorCode`][]），以及常规的 `message` 和 `code` 属性。当将 `QuicError` 传递给 [`stream.destroy()`][] 或 [`writer.fail()`][] 时，其 `errorCode` 会用于发送给对等方的 `RESET_STREAM` 或 `STOP_SENDING` 帧。任何其他错误类型都会回退为所协商协议的通用内部错误码。
 
@@ -276,7 +290,7 @@ added: v23.8.0
 
 * `address` {string|net.SocketAddress}
 * `options` {quic.SessionOptions}
-* 返回：{Promise} 一个关于 {quic.QuicSession} 的 promise
+* 返回：{Promise} 如果 [`sessionOptions.autoStart`][] 为 true（默认），Promise 会根据 ALPN 协商结果返回 {quic.QuicSession} 或 {quic.Http3Session}。否则返回 {quic.QuicConnection}。
 
 发起一个新的客户端会话。
 
@@ -305,7 +319,10 @@ const endpoint = new QuicEndpoint({
   address: '127.0.0.1:1234',
 });
 
-const client = await connect('123.123.123.123:8888', { endpoint });
+const client = await connect('123.123.123.123:8888', {
+  alpn: 'h3',
+  endpoint,
+});
 ```
 
 ## `quic.listen(onsession[, options])`
@@ -325,13 +342,29 @@ added: v23.8.0
 import { listen } from 'node:quic';
 
 const endpoint = await listen((session) => {
-  // ... 处理会话
-});
+  // ... handle the session
+}, { alpn: ['h3'] });
 
-// 关闭端点会使在调用 close 时已打开的任何会话自然完成，同时防止新会话被
-// 发起。一旦所有现有会话完成，端点将被销毁。该调用返回一个 Promise，在
-// 端点销毁后解析。
+// Closing the endpoint allows any sessions open when close is called
+// to complete naturally while preventing new sessions from being
+// initiated. Once all existing sessions have finished, the endpoint
+// will be destroyed. The call returns a promise that is resolved once
+// the endpoint is destroyed.
 await endpoint.close();
+```
+
+服务器如果提供多个 ALPN 协议，会根据客户端为每个连接选择的协议收到不同类型的会话实例：
+
+```mjs
+import { listen, Http3Session } from 'node:quic';
+
+const endpoint = await listen((session) => {
+  if (session instanceof Http3Session) {
+    // The client negotiated 'h3'.
+  } else {
+    // A raw QuicSession for 'my-protocol'.
+  }
+}, { alpn: ['h3', 'my-protocol'] }); // Two offered protocols
 ```
 
 默认情况下，每次调用 `listen(...)` 都会创建一个新的本地
@@ -390,6 +423,8 @@ added:
 * {string}
 
 当未指定 [`sessionOptions.groups`][] 时使用的默认 TLS 1.3 密钥交换组列表。
+
+<a id="class-quicendpoint"></a>
 
 ## 类：`QuicEndpoint`
 
@@ -499,20 +534,23 @@ added:
 
 如果端点正在主动监听传入连接，则为 true。只读。
 
+<a id="endpointmaxconnectionsperhosttotal"></a>
+
 ### `endpoint.maxConnectionsPerHost`
 
 <!-- YAML
 added:
  - v26.2.0
  - v24.20.0
+changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68226
+    description: The default changed from `100` to `0` (unlimited).
 -->
 
 * 类型：{number}
 
-每个远程 IP 地址允许的并发连接最大数量。
-`0` 表示无限制（默认值）。可在构造时通过
-`maxConnectionsPerHost` 选项设置，并可在任何时候动态更改。
-有效范围是 `0` 到 `65535`。
+单个远程主机允许的最大并发连接数，主机识别方式参见[限流][Rate limiting]。`0` 表示不限制（默认）。可在构建时通过 `maxConnectionsPerHost` 选项设置，也可以随时修改。有效范围为 `0` 到 `65535`。
 
 ### `endpoint.maxConnectionsTotal`
 
@@ -524,10 +562,7 @@ added:
 
 * 类型：{number}
 
-跨所有远程地址允许的并发连接总数最大值。
-`0` 表示无限制（默认值）。可在构造时通过
-`maxConnectionsTotal` 选项设置，并可在任何时候动态更改。
-有效范围是 `0` 到 `65535`。
+所有远程地址合计允许的最大并发连接数。`0` 表示不限制，默认为 `10000`。可在构建时通过 `maxConnectionsTotal` 选项设置，也可随时修改。有效范围为 `0` 到 `65535`。
 
 ### `endpoint.setSNIContexts(entries[, options])`
 
@@ -712,15 +747,75 @@ added: v23.8.0
 
 * 类型：{bigint} 被阻止列表过滤器丢弃的传入数据包总数。只读。
 
-## 类：`QuicSession`
+### `endpointStats.reflectionPacketsBlocked`
+
+<!-- YAML
+added: v27.0.0-alpha.0.5.0
+-->
+
+* 类型：{bigint} 因来源端口属于反射攻击常用端口而丢弃的入站数据包总数。参见 [`endpointOptions.blockReflectionPorts`][]。只读。
+
+<a id="class-quicconnection"></a>
+<a id="class-quicquicconnection"></a>
+
+## 类 `QuicConnection`
 
 <!-- YAML
 added: v23.8.0
+changes:
+  - version: v27.0.0-alpha.0.4.0
+    pr-url: https://github.com/nodejs/node/pull/65993
+    description: Renamed from `QuicSession`, which is now the raw QUIC session
+                 started on a connection.
 -->
 
-`QuicSession` 表示 QUIC 连接的本地端。
+`QuicConnection` 表示 QUIC 连接的本地端，包含 TLS 状态、网络路径、传输参数、统计数据和生命周期。应用数据由连接上启动的会话承载。原始 QUIC 对应 [`QuicSession`][]，HTTP/3 对应 [`Http3Session`][]。会话通过 `session.connection` 提供底层连接。
 
-### `session.applicationOptions`
+`QuicConnection` 没有 `close()` 方法，因为不同应用协议对正常关闭的定义不同。可使用 [`connection.destroy()`][] 立即关闭连接。
+
+<a id="starting-a-session"></a>
+
+### 启动会话
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+默认 [`sessionOptions.autoStart`][] 为 `true`，[`quic.connect()`][] 与 [`quic.listen()`][] 都会按照连接协商出的 ALPN 协议自动启动并提供会话。
+
+将其设为 `false` 后，两个 API 会改为提供 [`QuicConnection`][]，需要手动启动会话。服务端必须在执行 [`quic.listen()`][] 回调的同一轮中启动。客户端必须在 [`connection.opened`][] Promise 兑现的同一轮中启动。如果到时尚未启动，会以 QUIC 传输错误关闭连接，服务器发送 `CONNECTION_REFUSED`，客户端发送 `APPLICATION_ERROR`。
+
+```mjs
+import { connect, listen, Http3Session } from 'node:quic';
+
+const endpoint = await listen((connection) => {
+  // Servers must start the session within the tick of this callback call:
+  const session = Http3Session.start(connection);
+  session.onstream = handleRequest;
+}, {
+  alpn: ['h3'],
+  autoStart: false,
+  sni: { '*': { keys: [key], certs: [cert] } },
+});
+
+const connection = await connect(endpoint.address, {
+  alpn: 'h3',
+  autoStart: false,
+  servername: 'example.com',
+});
+
+// Clients can inspect the handshake result once `opened` resolves, but must
+// start a session within the same tick:
+const { protocol } = await connection.opened;
+if (protocol === 'h3') {
+  const session = Http3Session.start(connection);
+  await session.close();
+}
+```
+
+若连接已有会话、已销毁，或本地会话初始化失败，启动会话会抛出 `ERR_INVALID_STATE`。
+
+### `connection.applicationOptions`
 
 <!-- YAML
 added:
@@ -728,11 +823,368 @@ added:
  - v24.20.0
 -->
 
-* 类型：{quic.ApplicationOptions}
+* 类型：{quic.ApplicationOptions|null}
 
-此会话当前的应用层选项。这些选项包括特定于已协商应用协议（例如 HTTP/3）的设置，并且可能与传输参数分开协商。只读。
+当前连接的应用层选项，包含协商出的应用协议（如 HTTP/3）的专有设置，可独立于传输参数进行协商。会话启动前或连接销毁后，该属性为 `null`。只读。收到对端设置时可通过 [`http3session.onsettings`][] 得到通知。
 
-你可以使用回调 [`session.onapplication`][] 来在远端设置到达时收到通知。
+### `connection.opened`
+
+<!-- YAML
+added:
+ - v26.2.0
+ - v24.20.0
+-->
+
+* 类型：{Promise} 一个关于 {Object} 的 promise
+  * `local` {net.SocketAddress} 本地套接字地址。
+  * `remote` {net.SocketAddress} 远程套接字地址。
+  * `servername` {string} 在握手期间协商的 SNI 服务器名称。
+  * `protocol` {string} 在握手期间协商的 ALPN 协议。
+  * `cipher` {string} 协商后的 TLS 密码套件名称。
+  * `cipherVersion` {string} 密码套件的 TLS 协议版本
+    （例如，`'TLSv1.3'`）。
+  * `validationErrorReason` {string} 如果证书验证失败，则为
+    原因字符串。验证成功时为空字符串。
+  * `validationErrorCode` {number} 如果证书验证失败，则为
+    错误码。验证成功时为 `0`。
+  * `earlyDataAttempted` {boolean} 是否尝试了 0-RTT 早期数据。
+  * `earlyDataAccepted` {boolean} 服务器是否接受了 0-RTT 早期数据。
+
+在 TLS 握手成功完成后兑现的 Promise。兑现值包含已建立连接的信息，包括协商出的协议、密码套件、证书验证状态和 0-RTT 早期数据状态。
+
+如果握手失败，或连接在握手完成前被销毁，该 Promise 会拒绝。
+
+### `connection.closed`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+* 类型：{Promise}
+
+在连接销毁后兑现的 Promise。
+
+### `connection.closing`
+
+<!-- YAML
+added:
+ - v26.2.0
+ - v24.20.0
+-->
+
+* 类型：{boolean}
+
+已对会话调用 [`session.close()`][]，连接正在正常关闭且尚未被销毁时，其值为 true。只读。
+
+### `connection.destroy([error[, options]])`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+* `error` {any}
+* `options` {Object}
+  * `code` {bigint|number} 要包含在发送给对端的 `CONNECTION_CLOSE` 帧中的错误码。必须为非负的 62 位无符号变长整数（`0n <= code <= 2n ** 62n - 1n`）。**默认值：** `0`。
+  * `type` {string} `'transport'` 或 `'application'` 之一。**默认：**
+    `'transport'`。
+  * `reason` {string} 可选的可读原因字符串，包含在 `CONNECTION_CLOSE` 帧中。根据 RFC 9000，这仅用于诊断，不应作为机器可读的错误描述。如果 UTF-8 编码超过 256 字节，则截断至最多 256 字节。
+
+立即销毁连接，所有流都会销毁，连接随即关闭。无论该连接是否已启动会话，都可调用此方法。
+
+如果提供 `error`，`connection.closed` Promise 会以该错误拒绝。如果已启动会话，而且设置了 `onerror` 回调（例如 [`session.onerror`][]），还会在销毁前将错误传给回调。否则 `connection.closed` 会兑现。
+
+如果握手尚未完成，`connection.opened` Promise 也会拒绝。传入 `error` 时使用该错误，否则使用 `ERR_INVALID_STATE` 错误。
+
+如果提供了 `options`，发送给对端的 `CONNECTION_CLOSE` 帧将包含指定的错误码、类型和原因。
+
+### `connection.destroyed`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+* 类型：{boolean}
+
+已调用 `connection.destroy()` 时为 true。只读。
+
+### `connection.localTransportParams`
+
+<!-- YAML
+added:
+ - v26.3.0
+ - v24.20.0
+-->
+
+* 类型：{quic.TransportParams|null}
+
+本地端点在握手时提供的传输参数。连接已销毁时返回 `null`。只读。
+
+### `connection.endpoint`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+* 类型：{quic.QuicEndpoint|null}
+
+创建此连接的端点。连接已销毁时返回 `null`。只读。
+
+### `connection.onearlyrejected`
+
+<!-- YAML
+added:
+ - v26.2.0
+ - v24.20.0
+-->
+
+* 类型：{Function|undefined}
+
+当服务器拒绝 0-RTT 早期数据时调用的回调。当
+此回调触发时，在 0-RTT 阶段打开的所有流都已被销毁。
+应用程序应在需要时重新打开流。
+
+此回调仅在客户端侧触发，当服务器拒绝
+客户端的 0-RTT 尝试时。连接将回退到 1-RTT 并
+正常继续。
+
+### `connection.onpathvalidation`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+* 类型：{quic.OnPathValidationCallback}
+
+当路径验证更新时调用的回调。读/写。
+
+### `connection.onsessionticket`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+* 类型：{quic.OnSessionTicketCallback}
+
+当收到新的会话票据时调用的回调。可读/可写。
+
+### `connection.onversionnegotiation`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+* 类型：{quic.OnVersionNegotiationCallback}
+
+当发起版本协商时调用的回调。读/写。
+
+### `connection.onhandshake`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+* 类型：{quic.OnHandshakeCallback}
+
+当 TLS 握手完成时调用的回调。读/写。
+
+### `connection.onnewtoken`
+
+<!-- YAML
+added:
+ - v26.2.0
+ - v24.20.0
+-->
+
+* 类型：{quic.OnNewTokenCallback}
+
+当从服务器收到 NEW\_TOKEN 令牌时调用的回调。该令牌可以在未来连接到
+同一服务器时作为 `token` 选项传递，以跳过地址验证。读/写。
+
+### `connection.onkeylog`
+
+<!-- YAML
+added:
+ - v26.2.0
+ - v24.20.0
+-->
+
+* 类型：{quic.OnKeylogCallback}
+
+当 TLS 密钥材料可用时调用的回调。要求
+[`sessionOptions.keylog`][] 为 `true`。每次调用接收一行
+[NSS 密钥日志格式][] 文本（包括尾随换行符）。这对于使用
+Wireshark 等工具解密数据包捕获非常有用。读/写。
+
+也可以通过 [`quic.connect()`][] 或
+[`quic.listen()`][] 中的 `onkeylog` 选项设置。
+
+### `connection.onqlog`
+
+<!-- YAML
+added:
+ - v26.2.0
+ - v24.20.0
+-->
+
+* 类型：{quic.OnQlogCallback}
+
+提供 qlog 数据时调用的回调。要求 [`sessionOptions.qlog`][] 为 `true`。回调接收一段 [JSON-SEQ][] 格式的 qlog 数据字符串，以及布尔标志 `fin`。`fin` 为 `true` 时，该块是本连接的最后一块 qlog 输出，拼接所有块即可得到完整跟踪。可读写。
+
+Qlog 数据在连接生命周期内陆续到达。第一块含 qlog 头和格式元数据，随后是跟踪事件。连接销毁时发出最后一块（`fin` 为 `true`），补齐 JSON-SEQ 输出。
+
+也可以通过 [`quic.connect()`][] 或
+[`quic.listen()`][] 中的 `onqlog` 选项设置。
+
+### `connection.path`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+* 类型：{Object|undefined}
+  * `local` {net.SocketAddress}
+  * `remote` {net.SocketAddress}
+
+与该连接关联的本地和远程套接字地址。只读。
+
+### `connection.remoteTransportParams`
+
+<!-- YAML
+added:
+ - v26.3.0
+ - v24.20.0
+-->
+
+* 类型：{quic.TransportParams|null|undefined}
+
+对端在握手时提供的传输参数。连接销毁后返回 `null`。握手尚未完成且远程参数仍不可用时返回 `undefined`。只读。
+
+### `connection.servername`
+
+<!-- YAML
+added:
+ - v26.6.0
+ - v24.20.0
+-->
+
+* 类型：{string|boolean|null}
+
+与连接关联的 SNI（服务器名称指示）主机名。处理客户端问候消息前为 `null`。处理后为主机名字符串，握手未提供 SNI 时为 `false`。
+
+### `connection.alpnProtocol`
+
+<!-- YAML
+added:
+ - v26.6.0
+ - v24.20.0
+-->
+
+* 类型：{string|null}
+
+协商的 ALPN 协议。在处理客户端问候之前，此值为 `null`。ALPN 协商完成后，此值为协议字符串。在 QUIC 中，ALPN 是强制性的，因此在成功建立连接时此值永远不会是 `false`，不同于 `node:tls`，后者中的 ALPN 是可选的。
+
+### `connection.certificate`
+
+<!-- YAML
+added:
+ - v26.2.0
+ - v24.20.0
+-->
+
+* 类型：{crypto.X509Certificate|undefined}
+
+本地证书的 [`crypto.X509Certificate`][] 实例。服务端连接返回为协商出的 SNI 主机配置的证书。客户端连接若未发送客户端证书则返回 `undefined`。连接销毁后返回 `undefined`。
+
+### `connection.peerCertificate`
+
+<!-- YAML
+added:
+ - v26.2.0
+ - v24.20.0
+-->
+
+* 类型：{crypto.X509Certificate|undefined}
+
+对端证书的 [`crypto.X509Certificate`][] 实例。对端未提供证书或连接已销毁时返回 `undefined`。
+
+### `connection.ephemeralKeyInfo`
+
+<!-- YAML
+added:
+ - v26.2.0
+ - v24.20.0
+-->
+
+* 类型：{Object|undefined}
+
+连接的临时密钥信息，包含 `type`、`name` 和 `size` 等属性。仅客户端连接可用。服务器连接或已经销毁的连接返回 `undefined`。
+
+### `connection.stats`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+* 类型：{quic.QuicConnection.Stats}
+
+返回连接当前的统计数据。只读。
+
+### `connection.updateKey()`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+为此连接发起密钥更新。
+
+### `connection[Symbol.asyncDispose]()`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+调用 `connection.destroy()`。如需正常关闭，请释放连接上启动的会话。
+
+<a id="class-quicsession"></a>
+
+## 类：`QuicSession`
+
+<!-- YAML
+added: v23.8.0
+-->
+
+`QuicSession` 是原始 QUIC 会话，它直接通过其 [`QuicConnection`][] 的流和数据报交换应用数据。它提供原始 QUIC API，用于实现自定义应用协议。
+
+### `QuicSession.start(connection)`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* `connection` {quic.QuicConnection} 要在其上启动会话的连接。
+* 返回：{quic.QuicSession}
+
+在尚未启动会话的连接上启动原始 QUIC 会话。参见[启动会话][Starting a session]。
+
+### 转发至连接的 `QuicSession` 成员
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+以下成员与底层 [`QuicConnection`][] 上的同名成员行为一致：`closed`、`closing`、`destroy()`、`destroyed`、`opened` 和 `stats`。
+
+通过 `QuicSession` 设置的回调在调用时均以 `QuicSession` 为 `this`。
+
+### `session.connection`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* 类型：{quic.QuicConnection}
+
+承载此会话的 QUIC 连接。
 
 ### `session.close([options])`
 
@@ -756,123 +1208,6 @@ added:
 则 promise 将根据 `type` 拒绝并抛出
 `ERR_QUIC_TRANSPORT_ERROR` 或
 `ERR_QUIC_APPLICATION_ERROR`。
-
-### `session.opened`
-
-<!-- YAML
-added:
- - v26.2.0
- - v24.20.0
--->
-
-* 类型：{Promise} 一个关于 {Object} 的 promise
-  * `local` {net.SocketAddress} 本地套接字地址。
-  * `remote` {net.SocketAddress} 远程套接字地址。
-  * `servername` {string} 在握手期间协商的 SNI 服务器名称。
-  * `protocol` {string} 在握手期间协商的 ALPN 协议。
-  * `cipher` {string} 协商后的 TLS 密码套件名称。
-  * `cipherVersion` {string} 密码套件的 TLS 协议版本
-    （例如，`'TLSv1.3'`）。
-  * `validationErrorReason` {string} 如果证书验证失败，则为
-    原因字符串。验证成功时为空字符串。
-  * `validationErrorCode` {number} 如果证书验证失败，则为
-    错误码。验证成功时为 `0`。
-  * `earlyDataAttempted` {boolean} 是否尝试了 0-RTT 早期数据。
-  * `earlyDataAccepted` {boolean} 服务器是否接受了 0-RTT 早期数据。
-
-当 TLS 握手成功完成时履行的 promise。解析后的值包含
-已建立会话的信息，包括协商的协议、密码套件、
-证书验证状态以及 0-RTT 早期数据状态。
-
-如果握手失败，或会话在握手
-完成前被销毁，则该 promise 将被拒绝。
-
-### `session.closed`
-
-<!-- YAML
-added: v23.8.0
--->
-
-* 类型：{Promise}
-
-会话销毁后履行的 promise。
-
-### `session.closing`
-
-<!-- YAML
-added:
- - v26.2.0
- - v24.20.0
--->
-
-* 类型：{boolean}
-
-如果已调用 [`session.close()`][] 且会话尚未
-被销毁，则为 true。只读。
-
-### `session.destroy([error[, options]])`
-
-<!-- YAML
-added: v23.8.0
--->
-
-* `error` {any}
-* `options` {Object}
-  * `code` {bigint|number} 要包含在发送给对端的 `CONNECTION_CLOSE` 帧中的错误码。必须为非负的 62 位无符号变长整数（`0n <= code <= 2n ** 62n - 1n`）。**默认值：** `0`。
-  * `type` {string} `'transport'` 或 `'application'` 之一。**默认：**
-    `'transport'`。
-  * `reason` {string} 可选的可读原因字符串，包含在 `CONNECTION_CLOSE` 帧中。根据 RFC 9000，这仅用于诊断，不应作为机器可读的错误描述。如果 UTF-8 编码超过 256 字节，则截断至最多 256 字节。
-
-立即销毁会话。所有流都将被销毁，且
-会话将被关闭。如果提供了 `error` 且已设置
-[`session.onerror`][]{}, 则在销毁前会调用 `onerror` 回调。
-`session.closed` promise 将以该错误拒绝。如果提供了
-`options`，发送给对等方的 `CONNECTION_CLOSE` 帧将包含
-指定的错误码、类型和原因。
-
-### `session.destroyed`
-
-<!-- YAML
-added: v23.8.0
--->
-
-* 类型：{boolean}
-
-如果已调用 `session.destroy()`，则为 true。只读。
-
-### `session.localTransportParams`
-
-<!-- YAML
-added:
- - v26.3.0
- - v24.20.0
--->
-
-* 类型：{quic.TransportParams|null}
-
-握手期间由本地端点公布的传输参数。如果会话已被销毁，则返回 `null`。只读。
-
-### `session.endpoint`
-
-<!-- YAML
-added: REPLACEME
--->
-
-* 类型：{quic.QuicEndpoint|null}
-
-创建此会话的端点。如果会话已被销毁，则返回 `null`。只读。
-
-### `session.onapplication`
-
-<!-- YAML
-added:
- - v26.4.0
- - v24.20.0
--->
-
-* 类型：{quic.OnApplicationCallback}
-
-当新的应用程序选项（例如 HTTP/3 设置）到达时要调用的回调。
 
 ### `session.onerror`
 
@@ -925,158 +1260,6 @@ added: v23.8.0
 * 类型：{quic.OnDatagramStatusCallback}
 
 当数据报状态更新时调用的回调。读/写。
-
-### `session.onearlyrejected`
-
-<!-- YAML
-added:
- - v26.2.0
- - v24.20.0
--->
-
-* 类型：{Function|undefined}
-
-当服务器拒绝 0-RTT 早期数据时调用的回调。当
-此回调触发时，在 0-RTT 阶段打开的所有流都已被销毁。
-应用程序应在需要时重新打开流。
-
-此回调仅在客户端侧触发，当服务器拒绝
-客户端的 0-RTT 尝试时。连接将回退到 1-RTT 并
-正常继续。
-
-### `session.onpathvalidation`
-
-<!-- YAML
-added: v23.8.0
--->
-
-* 类型：{quic.OnPathValidationCallback}
-
-当路径验证更新时调用的回调。读/写。
-
-### `session.onsessionticket`
-
-<!-- YAML
-added: v23.8.0
--->
-
-* 类型：{quic.OnSessionTicketCallback}
-
-当收到新的会话票据时调用的回调。可读/可写。
-
-### `session.onversionnegotiation`
-
-<!-- YAML
-added: v23.8.0
--->
-
-* 类型：{quic.OnVersionNegotiationCallback}
-
-当发起版本协商时调用的回调。读/写。
-
-### `session.onhandshake`
-
-<!-- YAML
-added: v23.8.0
--->
-
-* 类型：{quic.OnHandshakeCallback}
-
-当 TLS 握手完成时调用的回调。读/写。
-
-### `session.onnewtoken`
-
-<!-- YAML
-added:
- - v26.2.0
- - v24.20.0
--->
-
-* 类型：{quic.OnNewTokenCallback}
-
-当从服务器收到 NEW\_TOKEN 令牌时调用的回调。该令牌可以在未来连接到
-同一服务器时作为 `token` 选项传递，以跳过地址验证。读/写。
-
-### `session.onorigin`
-
-<!-- YAML
-added:
- - v26.2.0
- - v24.20.0
--->
-
-* 类型：{quic.OnOriginCallback}
-
-当从服务器收到 ORIGIN 帧（RFC 9412）时调用的回调，指示服务器
-对哪些源具有权威性。读/写。
-
-### `session.ongoaway`
-
-<!-- YAML
-added:
- - v26.2.0
- - v24.20.0
--->
-
-* 类型：{Function}
-
-当对等方发送 HTTP/3 GOAWAY 帧时调用的回调，表示它正在发起
-优雅关闭。该回调接收 `(lastStreamId)`，其中 `lastStreamId`
-是一个 `{bigint}`：
-
-* 当 `lastStreamId` 为 `-1n` 时，对等方发送了关闭通知（意图
-  关闭），但未指定流边界。所有现有流仍可继续处理。
-* 当 `lastStreamId` `>= 0n` 时，它是对等方可能已处理的
-  最高流 ID。ID 高于此值的流未被处理，
-  并且可以在新连接上安全重试。
-
-收到 GOAWAY 后，`session.createBidirectionalStream()` 将
-抛出 `ERR_INVALID_STATE`。现有流将继续，直到它们
-完成或会话关闭。
-
-此回调仅与 HTTP/3 会话相关。读/写。
-
-### `session.onkeylog`
-
-<!-- YAML
-added:
- - v26.2.0
- - v24.20.0
--->
-
-* 类型：{quic.OnKeylogCallback}
-
-当 TLS 密钥材料可用时调用的回调。要求
-[`sessionOptions.keylog`][] 为 `true`。每次调用接收一行
-[NSS 密钥日志格式][] 文本（包括尾随换行符）。这对于使用
-Wireshark 等工具解密数据包捕获非常有用。读/写。
-
-也可以通过 [`quic.connect()`][] 或
-[`quic.listen()`][] 中的 `onkeylog` 选项设置。
-
-### `session.onqlog`
-
-<!-- YAML
-added:
- - v26.2.0
- - v24.20.0
--->
-
-* 类型：{quic.OnQlogCallback}
-
-当 qlog 数据可用时调用的回调。要求
-[`sessionOptions.qlog`][] 为 `true`。该回调接收一段字符串
-形式的 [JSON-SEQ][] 格式 qlog 数据，以及一个布尔值 `fin` 标志。当
-`fin` 为 `true` 时，该片段是此会话的最终 qlog 输出，
-拼接后的片段构成完整的 qlog 跟踪。
-
-Qlog 数据会在连接生命周期内到达。第一段包含
-带有格式元数据的 qlog 标头。后续片段包含跟踪
-事件。最后一段（`fin` 设为 `true`）会在
-会话销毁期间发出，并完成 JSON-SEQ 输出。
-
-也可以通过 [`quic.connect()`][] 或
-[`quic.listen()`][] 中的 `onqlog` 选项设置。
 
 ### `session.createBidirectionalStream([options])`
 
@@ -1153,41 +1336,16 @@ added: v23.8.0
 
 与 [`session.createBidirectionalStream()`][] 一样，流会同步返回，并且可能处于待打开状态。
 
-### `session.path`
-
-<!-- YAML
-added: v23.8.0
--->
-
-* 类型：{Object|undefined}
-  * `local` {net.SocketAddress}
-  * `remote` {net.SocketAddress}
-
-与会话关联的本地和远程套接字地址。只读。
-
-### `session.remoteTransportParams`
-
-<!-- YAML
-added:
- - v26.3.0
- - v24.20.0
--->
-
-* 类型：{quic.TransportParams|null|undefined}
-
-握手期间由远程对等方公布的传输参数。如果会话已被销毁，则返回 `null`，如果握手
-尚未完成且远程参数尚不可用，则返回 `undefined`。只读。
-
 ### `session.sendDatagram(datagram[, encoding])`
 
 <!-- YAML
 added: v23.8.0
 -->
 
-* `datagram` {string|ArrayBufferView|Promise}
+* `datagram` {string|ArrayBufferView}
 * `encoding` {string} 如果 `datagram` 是字符串，则使用的编码。
   **默认：** `'utf8'`。
-* 返回：{Promise} 一个包含 {bigint} 数据报 ID 的 promise。
+* 返回：{bigint} 数据报 ID。
 
 向远程对等方发送不可靠数据报，并返回一个包含
 数据报 ID 的 promise。
@@ -1200,9 +1358,6 @@ added: v23.8.0
 （例如，将缓冲区交给另一个异步消费者时）可以在传入缓冲区前
 自行调用 `ArrayBuffer.prototype.transfer()`。
 
-如果 `datagram` 是 `Promise`，则会在发送前等待其完成。如果在等待期间
-会话关闭，则会静默返回 `0n`（数据报本质上是不可靠的）。
-
 如果数据报负载长度为零（编码后为空字符串、分离缓冲区或零长度视图），
 则返回 `0n`，且不会发送数据报。
 
@@ -1211,81 +1366,7 @@ added: v23.8.0
 如果对等方的设置为 `0`，`sendDatagram()` 返回 `0n`（根据 RFC 9297
 §3，除非对等方表示支持，否则端点不得发送 HTTP 数据报）。
 
-数据报不能被分片——每个数据报必须适合单个 QUIC 数据包。
-数据报的最大大小由对等方的 `maxDatagramFrameSize` 传输参数决定
-（该参数在握手期间由对等方宣告）。如果对等方将其设为 `0`，
-则不支持数据报，并将返回 `0n`。如果数据报超过对等方限制，
-它将被静默丢弃并返回 `0n`。本地的
-`maxDatagramFrameSize` 传输参数（默认：`1200` 字节）控制
-此端点向对等方宣告的自身最大值。
-
-### `session.servername`
-
-<!-- YAML
-added:
- - v26.6.0
- - v24.20.0
--->
-
-* 类型：{string|boolean|null}
-
-与会话关联的 SNI（服务器名称指示）主机名。在处理客户端 Hello 之前，此值为
-`null`。处理 Hello 后，此值为主机名字符串；如果握手没有包含 SNI，则为
-`false`。
-
-### `session.alpnProtocol`
-
-<!-- YAML
-added:
- - v26.6.0
- - v24.20.0
--->
-
-* 类型：{string|null}
-
-协商的 ALPN 协议。在处理客户端问候之前，此值为 `null`。ALPN 协商完成后，此值为协议字符串。在 QUIC 中，ALPN 是强制性的，因此在成功建立连接时此值永远不会是 `false`，不同于 `node:tls`，后者中的 ALPN 是可选的。
-
-### `session.certificate`
-
-<!-- YAML
-added:
- - v26.2.0
- - v24.20.0
--->
-
-* 类型：{crypto.X509Certificate|undefined}
-
-本地证书作为 [`crypto.X509Certificate`][] 实例。服务器
-会话返回为协商出的 SNI 主机配置的证书。
-客户端会话返回 `undefined`，除非已发送客户端证书。
-如果会话已销毁，则返回 `undefined`。
-
-### `session.peerCertificate`
-
-<!-- YAML
-added:
- - v26.2.0
- - v24.20.0
--->
-
-* 类型：{crypto.X509Certificate|undefined}
-
-对等方的证书，作为 [`crypto.X509Certificate`][] 实例。若对等方未提供证书或会话
-已销毁，则返回 `undefined`。
-
-### `session.ephemeralKeyInfo`
-
-<!-- YAML
-added:
- - v26.2.0
- - v24.20.0
--->
-
-* 类型：{Object|undefined}
-
-会话的临时密钥信息，包含 `type`、`name` 和 `size` 等属性。
-仅在客户端会话中可用。对于服务器会话或会话已销毁时返回
-`undefined`。
+数据报不能分片，每个都必须装入同一个 QUIC 数据包。对端在握手期间提供的 `maxDatagramFrameSize` 传输参数决定了数据报上限。对端将其设为 `0` 时不支持数据报，返回 `0n`。数据报超过对端限制时会被静默丢弃，并返回 `0n`。本地 `maxDatagramFrameSize`（默认为 `1200` 字节）控制本端向对端声明的上限。
 
 ### `session.maxDatagramSize`
 
@@ -1321,24 +1402,6 @@ added:
 此属性可动态更改，以根据应用活动或内存压力调整队列容量。
 有效范围是 `0` 到 `65535`。
 
-### `session.stats`
-
-<!-- YAML
-added: v23.8.0
--->
-
-* 类型：{quic.QuicSession.Stats}
-
-返回会话的当前统计信息。只读。
-
-### `session.updateKey()`
-
-<!-- YAML
-added: v23.8.0
--->
-
-发起会话密钥更新。
-
 ### `session[Symbol.asyncDispose]()`  
 
 <!-- YAML
@@ -1347,7 +1410,9 @@ added: v23.8.0
 
 调用 `session.close()` 并返回一个在会话关闭时履行的 Promise。
 
-## 类：`QuicSession.Stats`
+<a id="class-quicquicconnectionstats"></a>
+
+## 类 `QuicConnection.Stats`
 
 <!-- YAML
 added: v23.8.0
@@ -1541,6 +1606,8 @@ added: v23.8.0
 
 * 类型：{bigint} 由于流空闲超时而被销毁的由对端发起的流的总数。只读。
 
+<a id="class-quicerror"></a>
+
 ## 类：`QuicError`
 
 <!-- YAML
@@ -1689,10 +1756,7 @@ changes:
 * `error` {any}
 * `options` {Object}
   * `code` {bigint|number} 要包含在发往对端的 `RESET_STREAM` 和 `STOP_SENDING` 帧中的应用错误码。必须为非负的 62 位无符号变长整数（`0n <= code <= 2n ** 62n - 1n`）。数值会强制转换为 `BigInt`。省略时，从 `error` 派生线上传输的错误码（见下文）。
-  * `reason` {string} 可选的人类可读原因字符串。为了与 [`session.close()`][] 和
-    [`session.destroy()`][] 保持对称而接受，但**不会在网络上传输**——`RESET_STREAM`
-    和 `STOP_SENDING` 都不携带 reason 字段。用于应用日志记录以及 [`stream.onerror`][]
-    回调中的使用。
+  * `reason` {string} 可供阅读的原因字符串，可选。与 [`session.close()`][] 和 [`connection.destroy()`][] 对称接受该参数，但**不会在网络上传输**，因为 `RESET_STREAM` 和 `STOP_SENDING` 帧均无原因字段。它仅用于应用日志和 [`stream.onerror`][] 回调。
 
 立即并粗暴地销毁流。如果提供了 `error` 且设置了 [`stream.onerror`][]，则在销毁前会调用
 `onerror` 回调。`stream.closed` promise 会以该错误拒绝。
@@ -2079,6 +2143,8 @@ const text = await Stream.text(stream);
 await Stream.pipeTo(stream, someWriter);
 ```
 
+<a id="streamwriter"></a>
+
 ### 写入器
 
 <!-- YAML
@@ -2102,21 +2168,24 @@ Writer 具有以下方法：
 * `writevSync(chunks)` — 同步向量化写入。要么全部写入，要么全部不写入。
 * `writev(chunks[, options])` — 异步向量化写入。流受流控时会以 `ERR_INVALID_STATE` 拒绝，而不是等待可用容量。
 * `endSync()` — 同步关闭。返回总字节数或 `-1`。
-* `end([options])` — 异步关闭。如果已有待处理的排空操作，则会等待其完成后再关闭。
-* `fail(reason)` — 使流出错（向对等方发送 `RESET_STREAM`）。当 `reason` 是 [`QuicError`][] 时，生成的 `RESET_STREAM` 帧会将其 [`error.errorCode`][] 用作线路错误码；否则，线路错误码会回退为协商后的应用协议“内部错误”代码（HTTP/3 为 `H3_INTERNAL_ERROR`（`0x102`），原始 QUIC 为 QUIC 传输层 `INTERNAL_ERROR`（`0x1`））。有关同时通过 `STOP_SENDING` 重置可读侧的完整流中止操作，请参见 [`stream.destroy()`][]。
-* `canWrite` — 写入会被接受时为 `true`，达到容量上限时为 `false`，已关闭或出错时为 `null`。当 `writeSync()` 返回 `false` 时，使用 `node:stream/iter` 中的 `ondrain()` 等待后再重试。如果 `ondrain()` 返回 `null`，则没有可用的排空等待操作，不应重试写入。
+* `end([options])` 异步关闭。如果有写入在等待容量，则在它结束后关闭。等待中的 `ondrain()` Promise 会以 `false` 兑现。
+* `fail(reason)` 使流失败，并向对端发送 `RESET_STREAM`。后续写入和 `end()` 会以 `reason` 拒绝。省略 `AbortError` 或它为 `reason` 时，会用 `undefined` {DOMException} 拒绝。如果 `reason` 是 [`QuicError`][]，其 [`error.errorCode`][] 会被用作 `RESET_STREAM` 帧的错误码。否则，使用已协商协议的内部错误码。HTTP/3 使用 `H3_INTERNAL_ERROR`（`0x102`），原始 QUIC 使用传输层的 `INTERNAL_ERROR`（`0x1`）。参见 [`stream.destroy()`][]，它会中止整个流，并通过 `STOP_SENDING` 重置可读端。
+* `canWrite` 在可接受写入时为 `true`，达到容量时为 `false`，处于关闭中、已关闭或发生错误时为 `null`。`writeSync()` 返回 `false` 时，请用 `node:stream/iter` 中的 `ondrain()` 等待容量，再重试。
+
+Writer 实现了 `ondrain()` 使用的可等待排空协议，与 `node:stream/iter` 的写入器相同。当 `null` 为 `writer.canWrite` 时，`ondrain(writer)` 返回 `null`。此时不能等待排空，不应重试。其他情况下返回 Promise。流已有或恢复可用容量时以 `true` 兑现，写入器先结束时以 `false` 兑现，通过 `fail()` 或因对端发送 `STOP_SENDING` 使写入器先失败时拒绝。
 
 ```mjs
 import { ondrain } from 'node:stream/iter';
 
 while (!writer.writeSync(chunk)) {
-  const drain = ondrain(writer);
-  if (drain === null) break;
-  await drain;
+  // Null once the writer is closed or errored, false once it is ended.
+  if (!await ondrain(writer)) break;
 }
 ```
 
 每个 `writeSync()` / `writevSync()` / `write()` / `writev()` 输入块中的字节都会被复制到内部缓冲区，因此调用方的源缓冲区不会改变，并且可在调用返回后立即复用或修改。希望确保源缓冲区在交出后不能被修改的调用方，可以在传入缓冲区之前自行调用 `ArrayBuffer.prototype.transfer()`。
+
+<a id="streamsetbodybody"></a>
 
 ### 出站主体源
 
@@ -2148,7 +2217,7 @@ added:
 added: v23.8.0
 -->
 
-* 类型：{quic.QuicSession|null}
+* 类型：{quic.QuicSession|quic.Http3Session|null}
 
 创建此流的会话；如果流已被销毁，则为 `null`。只读。
 
@@ -2300,7 +2369,7 @@ added:
 
 * 类型：{Object}
 
-应用程序特定选项。
+专用于应用的选项。HTTP/3 的选项由 [`Http3Session.start()`][] 配置。
 
 #### `applicationOptions.maxHeaderPairs`
 
@@ -2390,6 +2459,19 @@ added: v23.8.0
 
 如果未配置阻止列表，则此选项无效。
 
+#### `endpointOptions.blockReflectionPorts`
+
+<!-- YAML
+added: v27.0.0-alpha.0.5.0
+-->
+
+* 类型：{boolean}
+* **默认值：** `true`。
+
+为 `true` 时，来自内置列表中的常见反射风险 UDP 源端口的包会直接丢弃，不会触发响应或创建新会话。该防护可防止端点充当 UDP 反射源，参见 [RFC 9308 第 8.1 节][RFC 9308 Section 8.1]。已有会话的包不受影响。被丢弃的包会计入 [`endpointStats.reflectionPacketsBlocked`][]。
+
+正常情况下，QUIC 客户端无需使用此类端口。个别客户端或 NAT 设备可能分配到这些源端口，导致合法客户端无法连接。如果 [`endpointStats.reflectionPacketsBlocked`][] 在没有攻击迹象时仍增长，请核查客户端端口配置和 NAT 映射。
+
 #### `endpointOptions.addressLRUSize`
 
 <!-- YAML
@@ -2398,7 +2480,7 @@ added: v23.8.0
 
 * 类型：{bigint|number}
 
-端点维护一个已验证套接字地址的内部缓存，以优化性能。此选项设置缓存的地址数量上限。该值必须大于 `0`。这是一个高级选项，用户通常无需指定。
+端点维护两个内部缓存，分别保存已验证的套接字地址与各主机的限流状态。此选项决定每个缓存的最大条目数，必须大于 `0`。这是高级选项，通常不需要设置。
 
 #### `endpointOptions.disableStatelessReset`
 
@@ -2454,12 +2536,20 @@ added:
 
 <!-- YAML
 added: v23.8.0
+changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68226
+    description: The default changed from `100` to `0` (unlimited).
 -->
 
 * 类型：{number}
 * 默认值：`0`（无限制）
 
-指定每个远程 IP 地址（忽略端口）允许的最大并发会话数。达到限制时，来自同一 IP 的新连接将以 `CONNECTION_REFUSED` 被拒绝。值为 `0` 可禁用该限制。最大值为 `65535`。
+指定每个远程主机的最大并发会话数。主机按不含端口的 IP 地址判定，对于 IPv6 则按 `/64` 前缀判定。参见[限流][Rate limiting]。`0` 表示禁用该限制，最大值为 `65535`。
+
+只有已验证地址的客户端会话才占用名额。提供有效令牌、完成 Retry 地址验证或成功完成握手均可通过验证，未通过验证的流量无需占用合法主机的额度。达到限制后，同一主机内地址已验证的客户端会收到 `CONNECTION_REFUSED`，没有通过验证的客户端会先收到 Retry。如果 [`endpointOptions.validateAddress`][] 为 `false`，则不发送 Retry，直接拒绝客户端。
+
+此限制默认关闭，因为多个客户端可能共用同一地址。若负载均衡器或代理不保留客户端地址，所有连接可能只显示为来自少数几个地址。即使直接连接，运营商级 NAT 和其他共享网络也可让多个用户共用同一个地址，端点无法区分。请按共用一个地址的所有用户来评估限额，其中一些合法连接可能会被拒绝。如需拒绝特定地址或地址范围，使用可随时更新的 [`endpointOptions.blockList`][]。
 
 该限制也可以在构建后通过 [`endpoint.maxConnectionsPerHost`][] 动态更改。
 
@@ -2470,7 +2560,7 @@ added: v23.8.0
 -->
 
 * 类型：{number}
-* 默认值：`0`（无限制）
+* 默认值：`10000`。
 
 指定所有远程地址上的最大并发会话总数。达到限制时，新连接将以 `CONNECTION_REFUSED` 被拒绝。值为 `0` 可禁用该限制。最大值为 `65535`。
 
@@ -2478,73 +2568,99 @@ added: v23.8.0
 
 #### `endpointOptions.retryRate`
 
-* 类型：{number}
-* **默认值：** `100`
+<!-- YAML
+changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68226
+    description: The default changed from `100` to `10000`.
+-->
 
-端点每秒最多发送的 QUIC 重试数据包数量。这是一个全局速率限制（不是按主机限制），用于限制整个服务器的重试响应速率，防止伪造源地址的洪泛消耗无限资源。
+* 类型：{number}
+* **默认值：** `10000`。
+
+端点每秒最多发送的 QUIC Retry 数据包数。它是服务器级的全局限制，避免异常流量无限消耗资源。将这一选项或 [`endpointOptions.retryBurst`][] 设为 `0` 可以禁用限制。
 
 #### `endpointOptions.retryBurst`
 
-* 类型：{number}
-* **默认值：** `200`
+<!-- YAML
+changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68226
+    description: The default changed from `200` to `20000`.
+-->
 
-在速率限制生效之前允许的重试数据包最大突发数。
+* 类型：{number}
+* **默认值：** `20000`。
+
+限流前 Retry 数据包最多允许的突发数量。将这一选项或 [`endpointOptions.retryRate`][] 设为 `0` 可以禁用限制。
 
 #### `endpointOptions.statelessResetRate`
 
 * 类型：{number}
 * **默认值：** `100`
 
-端点每秒最多发送的无状态重置数据包数量。
+端点每秒最多发送的无状态重置数据包数。这是全局限制。无论是否设置全局限制，端点每秒最多向同一个远程地址发送一条无状态重置，参见[限流][Rate limiting]。将这一选项或 [`endpointOptions.statelessResetBurst`][] 设为 `0` 可以禁用全局限制。
 
 #### `endpointOptions.statelessResetBurst`
 
 * 类型：{number}
 * **默认值：** `200`
 
-在速率限制生效之前允许的无状态重置数据包最大突发数。
+限流前无状态重置数据包最多允许的突发数量。将这一选项或 [`endpointOptions.statelessResetRate`][] 设为 `0` 可以禁用限制。
 
 #### `endpointOptions.versionNegotiationRate`
 
 * 类型：{number}
 * **默认值：** `100`
 
-端点每秒最多发送的版本协商数据包数量。
+端点每秒最多发送的版本协商数据包数。将这一选项或 [`endpointOptions.versionNegotiationBurst`][] 设为 `0` 可以禁用限制。
 
 #### `endpointOptions.versionNegotiationBurst`
 
 * 类型：{number}
 * **默认值：** `200`
 
-在速率限制生效之前允许的版本协商数据包最大突发数。
+限流前版本协商数据包最多允许的突发数量。将这一选项或 [`endpointOptions.versionNegotiationRate`][] 设为 `0` 可以禁用限制。
 
 #### `endpointOptions.immediateCloseRate`
 
 * 类型：{number}
 * **默认值：** `100`
 
-端点每秒最多发送的立即连接关闭数据包数量。
+端点每秒最多发送的立即关闭连接数据包数。将这一选项或 [`endpointOptions.immediateCloseBurst`][] 设为 `0` 可以禁用限制。
 
 #### `endpointOptions.immediateCloseBurst`
 
 * 类型：{number}
 * **默认值：** `200`
 
-在速率限制生效之前允许的立即连接关闭数据包最大突发数。
+限流前立即关闭连接的数据包最多允许的突发数量。将这一选项或 [`endpointOptions.immediateCloseRate`][] 设为 `0` 可以禁用限制。
 
 #### `endpointOptions.sessionCreationRate`
 
-* 类型：{number}
-* **默认值：** `50`
+<!-- YAML
+added:
+  - v26.3.0
+  - v24.20.0
+changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68226
+    description: The default changed from `50` to `0` (disabled).
+-->
 
-单个远程地址每秒可创建的新会话最大数量。这是一个按主机计算的速率限制，记录在地址验证 LRU 缓存中。它可防止已验证的远程地址以比服务器处理能力更快的速度不断创建和放弃会话（快速打开并丢弃连接）。对于流量来自单一来源的基准测试，可将其设置为较高值。
+* 类型：{number}
+* **默认值：** `0`。
+
+单个远程主机每秒最多可以创建的新会话数。主机识别方式参见[限流][Rate limiting]。它防止单个主机频繁创建和关闭连接而耗尽服务器资源。将这一选项或 [`endpointOptions.sessionCreationBurst`][] 设为 `0` 可以禁用限制。
+
+限制默认关闭，因为多个客户端可能共用一个地址，例如负载均衡器或代理不保留客户端地址，或者客户端位于运营商级 NAT 之后。这些客户端的新会话会计入同一限额。
 
 #### `endpointOptions.sessionCreationBurst`
 
 * 类型：{number}
 * **默认值：** `100`
 
-在速率限制生效之前，单个远程地址允许的新会话创建最大突发数。
+限流前单个远程主机可创建的新会话最大突发数。将这一选项或 [`endpointOptions.sessionCreationRate`][] 设为 `0` 可以禁用限制。
 
 #### `endpointOptions.retryTokenExpiration`
 
@@ -2614,11 +2730,31 @@ added: v23.8.0
 
 <!-- YAML
 added: v23.8.0
+changes:
+  - version: v27.0.0-alpha.0.5.0
+    pr-url: https://github.com/nodejs/node/pull/68226
+    description: Added the `'auto'` value and made it the default.
 -->
 
-* 类型：{boolean}
+* 类型：{boolean|string}
+* **默认值：** `'auto'`
 
-当为 `true` 时，要求端点在建立新连接时使用重试数据包验证对等点地址。
+控制端点在建立新会话前，是否发送 Retry 以验证客户端地址。如果客户端提交了先前连接接收的有效令牌，则不会收到 Retry。
+
+* `true`。向每个尚未通过验证的客户端发送 Retry。首次连接会多一次往返，但验证完成前不会为该地址创建会话状态。
+* `'auto'`。仅当至少有 [`endpointOptions.retryThreshold`][] 个服务器会话正在握手时，才会发送 Retry。普通负载下不需要多一次往返。连接请求激增时，端点会退回逐个验证新客户端的地址。
+* `false`。不向客户端发送 Retry。只适用于受信任的封闭环境。
+
+#### `endpointOptions.retryThreshold`
+
+<!-- YAML
+added: v27.0.0-alpha.0.5.0
+-->
+
+* 类型：{number|bigint}
+* **默认值：** `100`
+
+[`endpointOptions.validateAddress`][] 为 `'auto'` 时生效。正在握手的服务器会话数达到此值时，端点开始向未通过验证的客户端发送 Retry。
 
 ### 类型：`SessionOptions`
 
@@ -2642,9 +2778,7 @@ ALPN（应用层协议协商）标识符。
 
 对于 **服务器** 会话，这是一个按首选顺序排列的非空协议名称数组，表示服务器支持的协议（例如 `['h3', 'h3-29']`）。在 TLS 握手期间，服务器会从其列表中选择客户端也支持的第一个协议。
 
-协商的 ALPN 决定了用于会话的应用实现。`'h3'` 和 `'h3-*'` 变体选择 HTTP/3 应用；所有其他值选择默认应用。
-
-默认值：`'h3'`
+此选项必填，省略时会抛出 `ERR_MISSING_OPTION`。
 
 #### `sessionOptions.application`
 
@@ -2656,20 +2790,36 @@ added:
 
 * 类型：{quic.ApplicationOptions}
 
-应用程序特定选项。
+由 [`sessionOptions.autoStart`][] 自动启动的会话所用的应用专有选项，例如 [`Http3Session`][] 的 HTTP/3 设置。`autoStart` 为 `false` 时，请将设置传给 [`Http3Session.start()`][]。
 
 ```mjs
 const { listen } = await import('node:quic');
 
 await listen((session) => { /* ... */ }, {
+  alpn: ['h3'],
   application: {
     maxHeaderPairs: 64,
     qpackMaxDTableCapacity: 8192,
     enableDatagrams: true,
   },
-  // ... 其他会话选项
+  // ... other session options
 });
 ```
+
+#### `sessionOptions.autoStart`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* 类型：{boolean}
+* **默认值：** `true`。
+
+为 `true` 时，[`quic.connect()`][] 或 [`quic.listen()`][] 会根据协商出的 ALPN 值自动以 [`Http3Session`][] 或原始 [`QuicSession`][] 实例提供连接。
+
+设为 `false` 时，两个 API 都改为返回 [`QuicConnection`][]。此时不会自动启动会话，须手动选定并启动应用协议会话，参见[启动会话][Starting a session]。
+
+`onerror`、`onstream`、`ondatagram`、`ondatagramstatus` 和 `application` 仅配置自动启动的会话。与 `autoStart: false` 同时提供时会抛出错误。
 
 #### `sessionOptions.ca`
 
@@ -2771,7 +2921,7 @@ added: v23.8.0
 
 * 类型：{boolean}
 
-当为 `true` 时，为会话启用 TLS 密钥日志记录。密钥材料会以 [NSS Key Log Format][] 的形式传递给 [`session.onkeylog`][] 回调。每次回调调用接收一行密钥材料。输出可与 Wireshark 等工具配合使用，以解密捕获的 QUIC 流量。
+为 `true` 时，启用当前会话的 TLS 密钥日志。密钥材料会按 [NSS 密钥日志格式][NSS Key Log Format]传给 [`connection.onkeylog`][] 回调，每次调用接收一行。密钥日志属于敏感材料，只应在受控诊断环境中处理。
 
 #### `sessionOptions.keys`（仅限客户端）
 
@@ -2850,7 +3000,7 @@ added: v23.8.0
 
 * 类型：{boolean}
 
-当为 `true` 时，为会话启用 [qlog][] 诊断输出。Qlog 数据会以 [JSON-SEQ][] 格式文本块的形式传递给 [`session.onqlog`][] 回调。输出可使用 [qvis][] 等 qlog 可视化工具进行分析。
+为 `true` 时，启用会话的 [qlog][] 诊断输出。数据以 [JSON-SEQ][] 格式的文本块传给 [`connection.onqlog`][]。可使用 [qvis][] 等 qlog 可视化工具分析。
 
 #### `sessionOptions.sessionTicket`
 
@@ -2978,6 +3128,8 @@ added: v23.8.0
 
 目标对等服务器名称（SNI）。默认为 `'localhost'`。
 
+<a id="sessionoptionssni-server-only"></a>
+
 #### `sessionOptions.sni`（仅限服务器）
 
 <!-- YAML
@@ -2999,6 +3151,7 @@ added:
 
 ```mjs
 const endpoint = await listen(callback, {
+  alpn: ['h3'],
   sni: {
     '*': { keys: [defaultKey], certs: [defaultCert] },
     'api.example.com': { keys: [apiKey], certs: [apiCert], port: 8443 },
@@ -3022,6 +3175,8 @@ added: v23.8.0
 
 设为 `true` 以启用 TLS 追踪输出。
 
+<a id="sessionoptionstoken-client-only"></a>
+
 #### `sessionOptions.token`（仅限客户端）
 
 <!-- YAML
@@ -3032,7 +3187,7 @@ added:
 
 * 类型：{ArrayBufferView}
 
-一个不透明的地址验证令牌，先前已通过 [`session.onnewtoken`][] 回调从服务器接收。在重新连接时提供有效令牌可让客户端跳过服务器的地址验证，从而降低握手延迟。
+由服务器通过 [`connection.onnewtoken`][] 回调发出的不透明地址验证令牌。重新连接时出示有效令牌可利用已有的地址验证，减少握手延迟。
 
 #### `sessionOptions.transportParams`
 
@@ -3117,7 +3272,7 @@ added: v23.8.0
 added: v23.8.0
 -->
 
-`TransportParams` 类型表示在会话建立期间协商的 QUIC 传输参数。这些参数会在创建会话时使用。协商后的值可通过 `session.localTransportParams` 和 `session.remoteTransportParams` 属性查看。
+`TransportParams` 表示建立会话时协商的 QUIC 传输参数，用于创建会话。可通过 `connection.localTransportParams` 和 `connection.remoteTransportParams` 查看协商值。
 
 #### `transportParams.initialSCID`
 
@@ -3129,7 +3284,7 @@ added:
 
 * 类型：{string}
 
-指定的初始源连接 ID（SCID）。此字段在创建会话时会被忽略，仅在 `session.localTransportParams` 和 `session.remoteTransportParams` 属性中可用时提供信息用途。
+初始源连接 ID（SCID）。创建会话时忽略此字段。它仅在 `connection.localTransportParams` 和 `connection.remoteTransportParams` 可用时报告，用于展示信息。
 
 #### `transportParams.originalDCID`
 
@@ -3141,7 +3296,7 @@ added:
 
 * 类型：{string}
 
-指定的原始目标连接 ID（DCID）。此字段在创建会话时会被忽略，仅在 `session.localTransportParams` 和 `session.remoteTransportParams` 属性中可用时提供信息用途。
+原始目标连接 ID（DCID）。创建会话时忽略此字段。它仅在 `connection.localTransportParams` 和 `connection.remoteTransportParams` 可用时报告，用于展示信息。
 
 #### `transportParams.preferredAddressIpv4`
 
@@ -3260,9 +3415,11 @@ added:
 
 * 类型：{string}
 
-指定的重试连接 ID。此字段在创建会话时会被忽略，仅在 `session.localTransportParams` 和 `session.remoteTransportParams` 属性中可用时提供信息用途。
+Retry 连接 ID。创建会话时忽略此字段。它仅在 `connection.localTransportParams` 和 `connection.remoteTransportParams` 可用时报告，用于展示信息。
 
 ## 回调
+
+<a id="callback-error-handling"></a>
 
 ### 回调错误处理
 
@@ -3270,10 +3427,7 @@ added:
 
 * 流回调（`onblocked`、`onreset`、`onstopsending`、`onheaders`、
   `ontrailers`、`oninfo`、`onwanttrailers`）：流会被销毁。
-* 会话回调（`onapplication`、`onstream`、`ondatagram`、
-  `ondatagramstatus`、`onpathvalidation`、`onsessionticket`、
-  `onnewtoken`、`onversionnegotiation`、`onorigin`、`ongoaway`、
-  `onhandshake`、`onkeylog`、`onqlog`）：会话及其所有流都会被销毁。
+* 会话回调（`onstream`、`ondatagram`、`ondatagramstatus`、`onpathvalidation`、`onsessionticket`、`onnewtoken`、`onversionnegotiation`、`onhandshake`、`onkeylog`、`onqlog`，以及 [`Http3Session`][] 的 `onsettings`、`onorigin` 和 `ongoaway`）。回调失败时会销毁会话及其所有流。
 
 在销毁之前，会先调用可选的 [`session.onerror`][] 或
 [`stream.onerror`][] 回调（如果已设置），让应用有机会观察或记录该错误。`session.closed` 或 `stream.closed`
@@ -3289,7 +3443,7 @@ added: v23.8.0
 -->
 
 * `this` {quic.QuicEndpoint}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicSession|quic.Http3Session|quic.QuicConnection} 新连接上启动的会话。如果 [`sessionOptions.autoStart`][] 为 `false`，则传入连接本身。
 
 当远程对端发起新的服务器会话时调用的回调函数。在对端的 TLS `ClientHello` 处理完毕后调用，因此回调运行时即可立即获得协商完成的 TLS 参数。在此之前握手被拒绝的会话不会被提供给应用。
 
@@ -3299,7 +3453,7 @@ added: v23.8.0
 added: v23.8.0
 -->
 
-* `this` {quic.QuicSession}
+* `this` {quic.QuicSession|quic.Http3Session}
 * `stream` {quic.QuicStream}
 
 ### 回调：`OnDatagramCallback`
@@ -3308,7 +3462,7 @@ added: v23.8.0
 added: v23.8.0
 -->
 
-* `this` {quic.QuicSession}
+* `this` {quic.QuicSession|quic.Http3Session}
 * `datagram` {Uint8Array}
 * `early` {boolean}
 
@@ -3318,7 +3472,7 @@ added: v23.8.0
 added: v23.8.0
 -->
 
-* `this` {quic.QuicSession}
+* `this` {quic.QuicSession|quic.Http3Session}
 * `id` {bigint}
 * `status` {string} `'acknowledged'`、`'lost'` 或 `'abandoned'` 之一。
   `'acknowledged'` 表示对端已确认接收。`'lost'` 表示
@@ -3332,7 +3486,7 @@ added: v23.8.0
 added: v23.8.0
 -->
 
-* `this` {quic.QuicSession}
+* `this` {quic.Http3Session}
 * `applicationoption` {quic.QuicSession}
 
 当应用选项发生变化时调用的回调函数。例如，对于 HTTP/3，
@@ -3344,7 +3498,7 @@ added: v23.8.0
 added: v23.8.0
 -->
 
-* `this` {quic.QuicSession}
+* `this` {quic.QuicConnection}
 * `result` {string} `'success'`、`'failure'` 或 `'aborted'` 之一。
 * `newLocalAddress` {net.SocketAddress} 已验证路径的本地地址。
 * `newRemoteAddress` {net.SocketAddress} 已验证路径的远程地址。
@@ -3361,7 +3515,7 @@ added: v23.8.0
 added: v23.8.0
 -->
 
-* `this` {quic.QuicSession}
+* `this` {quic.QuicConnection}
 * `ticket` {Object}
 
 ### 回调：`OnVersionNegotiationCallback`
@@ -3370,7 +3524,7 @@ added: v23.8.0
 added: v23.8.0
 -->
 
-* `this` {quic.QuicSession}
+* `this` {quic.QuicConnection}
 * `version` {number} 为此会话配置的 QUIC 版本
   （服务器不支持的版本）。
 * `requestedVersions` {number\[]} 服务器在版本协商包中宣布的版本。这些是服务器支持的版本。
@@ -3387,8 +3541,8 @@ added: v23.8.0
 added: v23.8.0
 -->
 
-* `this` {quic.QuicSession}
-* `info` {Object} 与 `session.opened` 解析结果相同的对象。
+* `this` {quic.QuicConnection}
+* `info` {Object} 与 `connection.opened` 兑现时提供的对象相同。
   * `local` {net.SocketAddress} 本地套接字地址。
   * `remote` {net.SocketAddress} 远程套接字地址。
   * `servername` {string} 在握手期间协商得到的 SNI 服务器名。
@@ -3408,7 +3562,7 @@ added:
  - v24.20.0
 -->
 
-* `this` {quic.QuicSession}
+* `this` {quic.QuicConnection}
 * `token` {Buffer} NEW_TOKEN 令牌数据。
 * `address` {SocketAddress} 与该令牌关联的远程地址。
 
@@ -3420,7 +3574,7 @@ added:
  - v24.20.0
 -->
 
-* `this` {quic.QuicSession}
+* `this` {quic.Http3Session}
 * `origins` {string\[]} 服务器具有权威性的 origin 列表。
 
 ### 回调：`OnKeylogCallback`
@@ -3431,7 +3585,7 @@ added:
  - v24.20.0
 -->
 
-* `this` {quic.QuicSession}
+* `this` {quic.QuicConnection}
 * `line` {string} [NSS 密钥日志格式][] 文本的一行，
   包括末尾的换行符。
 
@@ -3448,7 +3602,7 @@ added:
  - v24.20.0
 -->
 
-* `this` {quic.QuicSession}
+* `this` {quic.QuicConnection}
 * `data` {string} 一段 [JSON-SEQ][] 格式的 [qlog][] 数据。
 * `fin` {boolean} 如果这是该会话最后一个 qlog 数据块，则为 `true`。
 
@@ -3524,11 +3678,9 @@ added:
  - v24.20.0
 -->
 
-当协商得到的 ALPN 标识符是 `'h3'`（或 `'h3-*'`
-草案变体之一）时，QUIC 会话将运行由
-`nghttp3` 支持的 HTTP/3 应用。`'h3'` 是
-`quic.connect()` 和 `quic.listen()` 的默认 ALPN，因此除非你显式
-选择不同的 ALPN，否则你获得的就是 HTTP/3。
+由 `nghttp3` 提供支持的 HTTP/3 以 [`Http3Session`][] 形式在 QUIC 会话上运行。默认情况下，如果协商出 HTTP/3 ALPN，[`quic.listen()`][] 和 [`quic.connect()`][] 会提供相应会话，参见 [`sessionOptions.autoStart`][]。
+
+还可以设为 `autoStart: false`，通过 [`Http3Session.start()`][] 在 QUIC 连接上手动启动 HTTP/3。
 
 选择 HTTP/3 应用后，会启用一系列流级和
 会话级能力，这些能力对非 HTTP/3
@@ -3548,19 +3700,10 @@ added:
   可以通过在双方都将 [`application.enableDatagrams`][] 设置为 `true`
   来启用。参见 [`session.sendDatagram()`][] 和
   [`session.ondatagram`][]。
-* **ORIGIN 帧（RFC 9412）** — 服务器会自动声明其
-  [`sessionOptions.sni`][] 映射中的主机名（`authoritative: true` 的条目）；客户端通过
-  [`session.onorigin`][] 接收列表。
-* **GOAWAY** — 优雅关闭。服务器会作为
-  [`session.close()`][] 的一部分发出 `GOAWAY`；客户端通过
-  [`session.ongoaway`][] 观察到它，并停止打开新的双向流。
-* **扩展 CONNECT 设置（RFC 9220）** — 可通过
-  [`application.enableConnectProtocol`][] 启用
-  `SETTINGS_ENABLE_CONNECT_PROTOCOL` 设置。该设置会被交换，
-  但应用需要负责处理 `:protocol`
-  伪标头及其上层的任何负载分帧。
-* **QPACK 调优** — 通过 [`application.qpackMaxDTableCapacity`][]
-  等项控制动态表大小和被阻塞流限制。
+* **ORIGIN 帧（RFC 9412）**。服务器会自动公布 [`sessionOptions.sni`][] 映射中标记为 `authoritative: true` 的主机名，客户端通过 [`http3session.onorigin`][] 接收列表。
+* **GOAWAY**。用于正常关闭。服务器通过 [`session.close()`][] 发出 `GOAWAY`，客户端从 [`http3session.ongoaway`][] 接收后不再打开新的双向流。
+* **扩展 CONNECT 设置（RFC 9220）**。可通过 [`application.enableConnectProtocol`][] 启用 `SETTINGS_ENABLE_CONNECT_PROTOCOL`，参见 [`sessionOptions.application`][]。双方会交换这个设置，但应用需自行处理 `:protocol` 伪标头及其上的载荷分帧。
+* **调优 QPACK**。通过 [`application.qpackMaxDTableCapacity`][] 等选项限制动态表大小和阻塞流数，参见 [`sessionOptions.application`][]。
 
 ### 最小 HTTP/3 客户端
 
@@ -3569,7 +3712,7 @@ import { connect } from 'node:quic';
 import process from 'node:process';
 
 const session = await connect('example.com:443', {
-  // ALPN 默认为 'h3'。
+  alpn: 'h3',
   servername: 'example.com',
 });
 await session.opened;
@@ -3623,12 +3766,12 @@ const endpoint = await listen((session) => {
   // stream. It is optional here: with `onheaders` configured below,
   // request streams are consumed through that callback.
 }, {
+  alpn: ['h3'],
   sni: { '*': { keys: [defaultKey], certs: [defaultCert] } },
-  // ALPN 默认为 'h3'。
   onheaders(headers) {
-    // `this` 是 QuicStream。伪标头可在
-    // 请求标头块中获取（`:method`、`:path`、`:scheme`、
-    // `:authority`）。
+    // `this` is the QuicStream. Pseudo-headers are available on the
+    // request header block (`:method`, `:path`, `:scheme`,
+    // `:authority`).
     if (headers[':path'] === '/health') {
       this.sendHeaders({ ':status': '200', 'content-type': 'text/plain' });
       const w = this.writer;
@@ -3672,6 +3815,153 @@ console.log('listening on', endpoint.address);
   Cookie 处理。这些都刻意留给建立在 `node:quic` 之上的
   更高层库来实现。
 
+<a id="class-http3session"></a>
+<a id="class-quichttp3session"></a>
+
+## 类 `Http3Session`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+在 [`QuicConnection`][] 上启动的 HTTP/3 会话。HTTP/3 解释连接的流数据，并公开在 QUIC 上使用 HTTP/3 所需的 API。会话公开的流仍是 `QuicStream` 实例，但增加了 HTTP/3 的 API、功能和语义。
+
+HTTP/3 会话 API 提供会话设置、统计数据和 HTTP/3 级事件。底层连接的 TLS 身份、协商出的 ALPN、路径、传输参数和密钥更新等信息，可通过 [`http3session.connection`][] 访问。
+
+### `Http3Session.start(connection[, options])`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* `connection` {quic.QuicConnection} 要在其上启动 HTTP/3 的连接。
+* `options` {Object}
+  * `settings` {quic.ApplicationOptions} 要使用的 HTTP/3 设置，未提供的选项使用默认值。
+  * `ongoaway` {Function} 参见 [`http3session.ongoaway`][]。
+  * `onorigin` {Function} 参见 [`http3session.onorigin`][]。
+  * `onsettings` {Function} 参见 [`http3session.onsettings`][]。
+* 返回：{quic.Http3Session}
+
+在尚未启动会话的连接上启动 HTTP/3。参见[启动会话][Starting a session]。
+
+### 转发至连接的 `Http3Session` 成员
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+以下成员与底层 [`QuicConnection`][] 上的同名成员行为一致：`closed`、`closing`、`destroy()`、`destroyed`、`opened` 和 `stats`。
+
+数据报相关的 `sendDatagram()`、`ondatagram`、`ondatagramstatus`、`maxDatagramSize` 及 `maxPendingDatagrams` 成员与 [`QuicSession`][] 上的同名成员行为相同。
+
+通过 `Http3Session` 设置的所有回调，包括 `onerror` 及下列 HTTP/3 专用回调，在调用时均以 `Http3Session` 为 `this`。
+
+### `http3session.onerror`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* 类型：{Function|undefined}
+
+HTTP/3 会话的错误处理程序，接收销毁会话时的错误。行为与 [`session.onerror`][] 相同。读写。
+
+### `http3session.close([options])`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* `options` {Object} 与 [`session.close()`][] 接受的选项相同。
+* 返回：{Promise}
+
+启动 HTTP/3 会话的正常关闭流程，向对端发送 `GOAWAY` 帧。正在处理的请求仍可完成，不能再发起新请求。所有请求结束后会关闭连接，返回的 Promise 行为与 [`session.close()`][] 相同。
+
+### `http3session.createBidirectionalStream([options])`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* 返回：{quic.QuicStream}
+
+打开 HTTP/3 请求流，接受与 [`session.createBidirectionalStream()`][] 相同的选项。
+
+HTTP/3 没有由服务器发起的请求流，因此在服务器会话上调用此方法会抛出 `ERR_INVALID_STATE`。
+
+### `http3session.ongoaway`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* 类型：{Function}
+
+当对等方发送 HTTP/3 GOAWAY 帧时调用的回调，表示它正在发起
+优雅关闭。该回调接收 `(lastStreamId)`，其中 `lastStreamId`
+是一个 `{bigint}`：
+
+* 当 `lastStreamId` 为 `-1n` 时，对等方发送了关闭通知（意图
+  关闭），但未指定流边界。所有现有流仍可继续处理。
+* 当 `lastStreamId` `>= 0n` 时，它是对等方可能已处理的
+  最高流 ID。ID 高于此值的流未被处理，
+  并且可以在新连接上安全重试。
+
+收到 GOAWAY 后，`http3session.createBidirectionalStream()` 会抛出 `ERR_INVALID_STATE`。已有的流会继续运行，直到自身完成或会话关闭。读写。
+
+### `http3session.onorigin`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* 类型：{quic.OnOriginCallback}
+
+当从服务器收到 ORIGIN 帧（RFC 9412）时调用的回调，指示服务器
+对哪些源具有权威性。读/写。
+
+单个 ORIGIN 帧最多保留 256 个来源，总大小不超过 64 KiB，超出的来源会被忽略。仅在设置了回调时收集来源。
+
+### `http3session.onstream`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* 类型：{Function}
+
+客户端打开每个请求流时会调用 `onstream(stream)`。HTTP/3 没有由服务器发起的请求，因此不会在客户端会话上调用。参见 [`session.onstream`][]。读写。
+
+### `http3session.onsettings`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* 类型：{quic.OnApplicationCallback}
+
+对端的 HTTP/3 SETTINGS 到达时调用的回调，这可能发生在会话打开后。参见 [`http3session.settings`][]。读写。
+
+### `http3session.connection`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* 类型：{quic.QuicConnection}
+
+承载该 HTTP/3 会话的 QUIC 连接。
+
+### `http3session.settings`
+
+<!-- YAML
+added: v27.0.0-alpha.0.4.0
+-->
+
+* 类型：{quic.ApplicationOptions|null}
+
+当前生效的 HTTP/3 设置，包括从对端 SETTINGS 帧收到的更新，帧可能在会话打开后到达。会话销毁后为 `null`。只读。
+
 ## 性能测量
 
 <!-- YAML
@@ -3680,14 +3970,11 @@ added:
  - v24.20.0
 -->
 
-QUIC 会话、流和端点会发出 `[`PerformanceEntry`][]` 对象，
-其 `entryType` 设置为 `'quic'`。这些条目仅在
-[`PerformanceObserver`][] 正在观察 `'quic'` 条目类型时才会创建，
-从而在未使用时确保零开销。
+QUIC 连接、流和端点会发出 [`PerformanceEntry`][] 对象，其 `entryType` 为 `'quic'`。只有 [`PerformanceObserver`][] 正在观察 `'quic'` 类型时，才创建这些条目，未使用时没有额外开销。
 
 每个条目提供：
 
-* `name` {string} `'QuicEndpoint'`、`'QuicSession'` 或 `'QuicStream'` 之一。
+* `name` {string} 为 `'QuicEndpoint'`、`'QuicConnection'` 或 `'QuicStream'`。
 * `entryType` {string} 始终为 `'quic'`。
 * `startTime` {number} 对象创建时的高精度时间戳（ms）。
 * `duration` {number} 从创建到销毁的生命周期，单位为毫秒。
@@ -3698,19 +3985,16 @@ QUIC 会话、流和端点会发出 `[`PerformanceEntry`][]` 对象，
 * `detail.stats` {QuicEndpointStats} 端点的统计对象
   （在销毁时冻结）。
 
-### `QuicSession` 条目
+### `QuicConnection` 条目
 
-* `detail.stats` {QuicSessionStats} 会话的统计对象
-  （在销毁时冻结）。包括发送/接收字节数、RTT
-  测量、拥塞窗口、数据包计数等。
+* `detail.stats` {quic.QuicConnection.Stats} 连接统计对象，在销毁时冻结。含发送和接收字节数、RTT、拥塞窗口、包数等数据。
 * `detail.handshake` {Object|undefined} 与时序相关的握手元数据，
   如果握手在销毁前未完成，则为 `undefined`。
   * `servername` {string} 协商得到的 SNI 服务器名。
   * `protocol` {string} 协商得到的 ALPN 协议。
   * `earlyDataAttempted` {boolean} 是否尝试了 0-RTT 早期数据。
   * `earlyDataAccepted` {boolean} 是否接受了 0-RTT 早期数据。
-* `detail.path` {Object|undefined} 会话的网络路径，
-  如果尚未建立则为 `undefined`。
+* `detail.path` {Object|undefined} 连接的网络路径，尚未建立时为 `undefined`。
   * `local` {net.SocketAddress}
   * `remote` {net.SocketAddress}
 
@@ -3729,7 +4013,7 @@ import { PerformanceObserver } from 'node:perf_hooks';
 const obs = new PerformanceObserver((list) => {
   for (const entry of list.getEntries()) {
     console.log(`${entry.name}: ${entry.duration.toFixed(1)}ms`);
-    if (entry.name === 'QuicSession') {
+    if (entry.name === 'QuicConnection') {
       const { stats, handshake } = entry.detail;
       console.log(`  protocol: ${handshake?.protocol}`);
       console.log(`  bytes sent: ${stats.bytesSent}`);
@@ -3831,7 +4115,7 @@ added: v23.8.0
 -->
 
 * `applicationoptions` {quic.ApplicationOptions} 当前应用程序选项。
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在本地发起的流打开时发布。
 
@@ -3842,7 +4126,7 @@ added: v23.8.0
 -->
 
 * `endpoint` {quic.QuicEndpoint}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `address` {net.SocketAddress} 远程服务器地址。
 * `options` {quic.SessionOptions}
 
@@ -3855,7 +4139,7 @@ added: v23.8.0
 -->
 
 * `endpoint` {quic.QuicEndpoint}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `address` {net.SocketAddress|undefined} 远程对等方地址。
 
 在为传入连接创建服务器端会话时发布。
@@ -3867,7 +4151,7 @@ added: v23.8.0
 -->
 
 * `stream` {quic.QuicStream}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `direction` {string} 为 `'bidi'` 或 `'uni'`。
 
 在本地发起的流被打开时发布。
@@ -3879,7 +4163,7 @@ added: v23.8.0
 -->
 
 * `stream` {quic.QuicStream}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `direction` {string} 为 `'bidi'` 或 `'uni'`。
 
 在接收到远程发起的流时发布。
@@ -3892,7 +4176,7 @@ added: v23.8.0
 
 * `id` {bigint} 数据报 ID。
 * `length` {number} 数据报负载大小，单位为字节。
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在数据报被排队等待发送时发布。
 
@@ -3902,7 +4186,7 @@ added: v23.8.0
 已添加：v23.8.0
 -->
 
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在发起 TLS 密钥更新时发布。
 
@@ -3912,7 +4196,7 @@ added: v23.8.0
 已添加：v23.8.0
 -->
 
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在会话开始正常关闭时发布（包括从对等方接收到
 GOAWAY 帧时）。
@@ -3923,9 +4207,9 @@ GOAWAY 帧时）。
 已添加：v23.8.0
 -->
 
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `error` {any} 导致关闭的错误；如果是正常关闭则为 `undefined`。
-* `stats` {quic.QuicSession.Stats} 最终会话统计信息。
+* `stats` {quic.QuicConnection.Stats} 连接结束时的统计数据。
 
 在会话被销毁时发布。`stats` 对象是销毁时刻最终统计
 信息的快照。
@@ -3938,7 +4222,7 @@ added:
  - v24.20.0
 -->
 
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `error` {any} 导致会话被销毁的错误。
 
 在会话因错误而被销毁时发布。它会在
@@ -3955,7 +4239,7 @@ added:
 
 * `length` {number} 数据报负载大小，单位为字节。
 * `early` {boolean} 该数据报是否作为 0-RTT 早期数据接收。
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在从远程对等方接收到数据报时发布。
 
@@ -3967,7 +4251,7 @@ added:
 
 * `id` {bigint} 数据报 ID。
 * `status` {string} 为 `'acknowledged'`、`'lost'` 或 `'abandoned'` 之一。
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在已发送数据报的送达状态更新时发布。
 
@@ -3983,7 +4267,7 @@ added:
 * `oldLocalAddress` {net.SocketAddress|null}
 * `oldRemoteAddress` {net.SocketAddress|null}
 * `preferredAddress` {boolean}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在路径验证尝试完成时发布。
 
@@ -3997,7 +4281,7 @@ added:
 
 * `token` {Buffer} NEW_TOKEN 令牌数据。
 * `address` {net.SocketAddress} 远程服务器地址。
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在客户端会话从服务器接收到 NEW_TOKEN 帧时发布。
 
@@ -4008,7 +4292,7 @@ added:
 -->
 
 * `ticket` {Object} 不透明的会话票据。
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在接收到新的 TLS 会话票据时发布。
 
@@ -4021,7 +4305,7 @@ added:
 * `version` {number} 为此会话配置的 QUIC 版本。
 * `requestedVersions` {number\[]} 服务器通告的版本。
 * `supportedVersions` {number\[]} 本地支持的版本。
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在客户端从服务器接收到版本协商包时发布。会话总是在之后立即被销毁。
 
@@ -4034,7 +4318,7 @@ added:
 -->
 
 * `origins` {string\[]} 服务器具有权威性的来源列表。
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在会话从对等方接收到 ORIGIN 帧（RFC 9412）时发布。
 
@@ -4044,7 +4328,7 @@ added:
 已添加：v23.8.0
 -->
 
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `servername` {string}
 * `protocol` {string}
 * `cipher` {string}
@@ -4064,7 +4348,7 @@ added:
  - v24.20.0
 -->
 
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `lastStreamId` {bigint} 对端可能已处理的最高流 ID。
 
 在对端发送 HTTP/3 GOAWAY 帧时触发。ID 高于
@@ -4080,7 +4364,7 @@ added:
  - v24.20.0
 -->
 
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在服务器拒绝 0-RTT 早期数据时触发。在 0-RTT 阶段打开的所有流都已被销毁。用于在预期
 0-RTT 应该成功时诊断延迟回退。
@@ -4094,7 +4378,7 @@ added:
 -->
 
 * `stream` {quic.QuicStream}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `error` {any} 导致关闭的错误；如果是正常关闭则为 `undefined`。
 * `stats` {quic.QuicStream.Stats} 最终流统计信息。
 
@@ -4110,7 +4394,7 @@ added:
 -->
 
 * `stream` {quic.QuicStream}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `headers` {Object} 初始请求或响应头。
 
 在流上接收到初始头时触发。对于 HTTP/3
@@ -4127,7 +4411,7 @@ added:
 -->
 
 * `stream` {quic.QuicStream}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `trailers` {Object} 尾部标头。
 
 在流上接收到尾部标头时触发。
@@ -4141,7 +4425,7 @@ added:
 -->
 
 * `stream` {quic.QuicStream}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `headers` {Object} 信息性标头。
 
 在流上接收到信息性（1xx）标头时触发
@@ -4156,7 +4440,7 @@ added:
 -->
 
 * `stream` {quic.QuicStream}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 * `error` {Error} 与此次重置关联的 QUIC 错误。
 
 当流从对端接收到 RESET\_STREAM 帧时发布，表示对端已中止其发送方向。这是诊断应用程序级问题（例如已取消的请求）的关键信号。
@@ -4170,7 +4454,7 @@ added:
 -->
 
 * `stream` {quic.QuicStream}
-* `session` {quic.QuicSession}
+* `session` {quic.QuicConnection}
 
 在流因流控而被阻塞、且在对端增加流控窗口
 之前无法发送数据时触发。用于诊断由流控导致的吞吐量问题。
@@ -4179,12 +4463,13 @@ added:
 [回调错误处理]: #callback-error-handling
 [证书大小和握手性能]: #certificate-size-and-handshake-performance
 [JSON-SEQ]: https://www.rfc-editor.org/rfc/rfc7464
-[NSS 密钥日志格式]: https://udn.realityripple.com/docs/Mozilla/Projects/NSS/Key_Log_Format
+[NSS Key Log Format]: https://udn.realityripple.com/docs/Mozilla/Projects/NSS/Key_Log_Format
 [权限模型]: permissions.md#permission-model
 [RFC 8879]: https://www.rfc-editor.org/rfc/rfc8879
 [RFC 8999]: https://www.rfc-editor.org/rfc/rfc8999
 [RFC 9000]: https://www.rfc-editor.org/rfc/rfc9000
-[RFC 9000 第 8.1 节]: https://www.rfc-editor.org/rfc/rfc9000#section-8.1
+[RFC 9000 Section 10.3.3]: https://www.rfc-editor.org/rfc/rfc9000#section-10.3.3
+[RFC 9000 Section 8.1]: https://www.rfc-editor.org/rfc/rfc9000#section-8.1
 [RFC 9001]: https://www.rfc-editor.org/rfc/rfc9001
 [RFC 9002]: https://www.rfc-editor.org/rfc/rfc9002
 [RFC 9114]: https://www.rfc-editor.org/rfc/rfc9114
@@ -4195,37 +4480,62 @@ added:
 [RFC 9287]: https://www.rfc-editor.org/rfc/rfc9287
 [RFC 9297]: https://www.rfc-editor.org/rfc/rfc9297
 [RFC 9308]: https://www.rfc-editor.org/rfc/rfc9308
+[RFC 9308 Section 8.1]: https://www.rfc-editor.org/rfc/rfc9308#section-8.1
 [RFC 9312]: https://www.rfc-editor.org/rfc/rfc9312
 [RFC 9368]: https://www.rfc-editor.org/rfc/rfc9368
 [RFC 9369]: https://www.rfc-editor.org/rfc/rfc9369
 [RFC 9412]: https://www.rfc-editor.org/rfc/rfc9412
 [RFC 9443]: https://www.rfc-editor.org/rfc/rfc9443
+[Rate limiting]: #rate-limiting
+[Starting a session]: #starting-a-session
+[`Http3Session.start()`]: #http3sessionstartconnection-options
+[`Http3Session`]: #class-http3session
 [`PerformanceEntry`]: perf_hooks.md#class-performanceentry
 [`PerformanceObserver`]: perf_hooks.md#class-performanceobserver
+[`QuicConnection`]: #class-quicconnection
 [`QuicEndpoint`]: #class-quicendpoint
 [`QuicError`]: #class-quicerror
-[`application.enableConnectProtocol`]: #sessionoptionsapplication
-[`application.enableDatagrams`]: #sessionoptionsapplication
-[`application.qpackMaxDTableCapacity`]: #sessionoptionsapplication
+[`QuicSession.start()`]: #quicsessionstartconnection
+[`QuicSession`]: #class-quicsession
+[`application.enableConnectProtocol`]: #applicationoptionsenableconnectprotocol
+[`application.enableDatagrams`]: #applicationoptionsenabledatagrams
+[`application.qpackMaxDTableCapacity`]: #applicationoptionsqpackmaxdtablecapacity
 [`certificateCompression`]: #sessionoptionscertificatecompression
+[`connection.destroy()`]: #connectiondestroyerror-options
+[`connection.onearlyrejected`]: #connectiononearlyrejected
+[`connection.onkeylog`]: #connectiononkeylog
+[`connection.onnewtoken`]: #connectiononnewtoken
+[`connection.onqlog`]: #connectiononqlog
+[`connection.onsessionticket`]: #connectiononsessionticket
+[`connection.opened`]: #connectionopened
 [`crypto.X509Certificate`]: crypto.md#class-x509certificate
 [`endpoint.busy`]: #endpointbusy
 [`endpoint.maxConnectionsPerHost`]: #endpointmaxconnectionsperhost
 [`endpoint.maxConnectionsTotal`]: #endpointmaxconnectionsperhosttotal
 [`endpointOptions.blockListPolicy`]: #endpointoptionsblocklistpolicy
 [`endpointOptions.blockList`]: #endpointoptionsblocklist
+[`endpointOptions.blockReflectionPorts`]: #endpointoptionsblockreflectionports
 [`endpointOptions.immediateCloseBurst`]: #endpointoptionsimmediatecloseburst
 [`endpointOptions.immediateCloseRate`]: #endpointoptionsimmediatecloserate
+[`endpointOptions.maxConnectionsPerHost`]: #endpointoptionsmaxconnectionsperhost
 [`endpointOptions.retryBurst`]: #endpointoptionsretryburst
 [`endpointOptions.retryRate`]: #endpointoptionsretryrate
+[`endpointOptions.retryThreshold`]: #endpointoptionsretrythreshold
 [`endpointOptions.sessionCreationBurst`]: #endpointoptionssessioncreationburst
 [`endpointOptions.sessionCreationRate`]: #endpointoptionssessioncreationrate
 [`endpointOptions.statelessResetBurst`]: #endpointoptionsstatelessresetburst
 [`endpointOptions.statelessResetRate`]: #endpointoptionsstatelessresetrate
+[`endpointOptions.validateAddress`]: #endpointoptionsvalidateaddress
 [`endpointOptions.versionNegotiationBurst`]: #endpointoptionsversionnegotiationburst
 [`endpointOptions.versionNegotiationRate`]: #endpointoptionsversionnegotiationrate
+[`endpointStats.reflectionPacketsBlocked`]: #endpointstatsreflectionpacketsblocked
 [`error.errorCode`]: #errorerrorcode
 [`fs.promises.open(path, 'r')`]: fs.md#fspromisesopenpath-flags-mode
+[`http3session.connection`]: #http3sessionconnection
+[`http3session.ongoaway`]: #http3sessionongoaway
+[`http3session.onorigin`]: #http3sessiononorigin
+[`http3session.onsettings`]: #http3sessiononsettings
+[`http3session.settings`]: #http3sessionsettings
 [`maxDatagramFrameSize`]: #transportparamsmaxdatagramframesize
 [`net.BlockList`]: net.md#class-netblocklist
 [`quic.connect()`]: #quicconnectaddress-options
@@ -4233,21 +4543,14 @@ added:
 [`session.close()`]: #sessioncloseoptions
 [`session.createBidirectionalStream()`]: #sessioncreatebidirectionalstreamoptions
 [`session.createUnidirectionalStream()`]: #sessioncreateunidirectionalstreamoptions
-[`session.destroy()`]: #sessiondestroyerror-options
 [`session.maxPendingDatagrams`]: #sessionmaxpendingdatagrams
-[`session.onapplication`]: #sessiononapplication
 [`session.ondatagram`]: #sessionondatagram
 [`session.ondatagramstatus`]: #sessionondatagramstatus
-[`session.onearlyrejected`]: #sessiononearlyrejected
 [`session.onerror`]: #sessiononerror
-[`session.ongoaway`]: #sessionongoaway
-[`session.onkeylog`]: #sessiononkeylog
-[`session.onnewtoken`]: #sessiononnewtoken
-[`session.onorigin`]: #sessiononorigin
-[`session.onqlog`]: #sessiononqlog
-[`session.onsessionticket`]: #sessiononsessionticket
 [`session.onstream`]: #sessiononstream
 [`session.sendDatagram()`]: #sessionsenddatagramdatagram-encoding
+[`sessionOptions.application`]: #sessionoptionsapplication
+[`sessionOptions.autoStart`]: #sessionoptionsautostart
 [`sessionOptions.cc`]: #sessionoptionscc
 [`sessionOptions.ciphers`]: #sessionoptionsciphers
 [`sessionOptions.datagramDropPolicy`]: #sessionoptionsdatagramdroppolicy
@@ -4280,4 +4583,3 @@ added:
 [minimal HTTP/3 server]: #minimal-http3-server
 [qlog]: https://datatracker.ietf.org/doc/draft-ietf-quic-qlog-main-schema/
 [qvis]: https://qvis.quictools.info/
-[NSS Key Log Format]: https://udn.realityripple.com/docs/Mozilla/Projects/NSS/Key_Log_Format

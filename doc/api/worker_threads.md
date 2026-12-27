@@ -775,6 +775,8 @@ added: v24.5.0
   一个 promise——当该 promise 解决时。
 * 返回：{Promise} 一旦锁被释放则解决。
 
+等待中的锁请求会令所在环境保持运行，包括主线程。请求获得锁或通过 `signal` 取消后，就不再阻止退出。若请求等待同一环境持有的锁，而持有方无法释放，进程可能一直运行。
+
 ```mjs
 import { locks } from 'node:worker_threads';
 
@@ -985,13 +987,16 @@ changes:
 
 `worker.MessagePort` 类的实例表示异步双向通信通道的一端。它可用于在不同的 [`Worker`][] 之间传输结构化数据、内存区域和其他 `MessagePort`。
 
-此实现与 [浏览器 `MessagePort`][] 匹配。
+此实现与 [浏览器中的 `MessagePort`][browser MessagePort] 类似，还会发出 Node.js 专有的 [`'close'` 事件]['close' event]。
 
 ### 事件：`'close'`
 
 <!-- YAML
 added: v10.5.0
+deprecated: v27.0.0-alpha.0.5.0
 -->
+
+> 稳定性：0 - 已弃用。参见 [DEP0217][]。
 
 当通道的任意一侧断开连接时，会发出 `'close'` 事件。
 
@@ -1819,9 +1824,7 @@ w.on('online', async () => {
 ### `worker.startHeapProfile([options])`
 
 <!-- YAML
-added:
-  - v24.9.0
-  - v22.20.0
+added: v24.9.0
 -->
 
 * `options` {Object}
@@ -1860,7 +1863,7 @@ worker.on('online', async () => {
 import { Worker } from 'node:worker_threads';
 
 const worker = new Worker(`
-  const { parentPort } = require('worker_threads');
+  const { parentPort } = require('node:worker_threads');
   parentPort.on('message', () => {});
   `, { eval: true });
 
@@ -2053,8 +2056,9 @@ if (isMainThread) {
 从预加载脚本（使用 `-r` 命令行标志加载和运行的脚本）启动工作线程时要小心。除非显式设置了 `execArgv` 选项，否则新的 Worker 线程会自动继承正在运行的进程的命令行标志，并将预加载与主线程相同的预加载脚本。如果预加载脚本无条件地启动工作线程，则每个生成的线程都会再生成另一个线程，直到应用程序崩溃。
 
 [插件工作线程支持]: addons.md#worker-support
+[DEP0217]: deprecations.md#DEP0217
 [ECMAScript 模块加载器]: esm.md#data-imports
-[HTML 结构化克隆算法]: https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm
+[HTML structured clone algorithm]: https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm
 [LockManager]: #class-lockmanager
 [信号事件]: process.md#signal-events
 [Web Workers]: https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API
@@ -2118,5 +2122,3 @@ if (isMainThread) {
 [contextified]: vm.md#what-does-it-mean-to-contextify-an-object
 [locks.request()]: #locksrequestname-options-callback
 [v8.serdes]: v8.md#serialization-api
-[Addons worker support]: addons.md#worker-support
-[Signals events]: process.md#signal-events

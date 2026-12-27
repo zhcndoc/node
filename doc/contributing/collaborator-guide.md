@@ -76,12 +76,11 @@
 当满足以下条件时，一个拉取请求处于 _作者就绪_ 状态：
 
 * There is a CI run in progress or completed.
-* There is at least one collaborator approval.
+* 至少获得一名协作者批准，`semver-major` 拉取请求则需至少两名 TSC 成员批准。
 * There are no outstanding review comments.
 * There are no conflicts with the base branch.
 
-在这种情况下，请务必为拉取请求添加 `author ready` 标签。
-一旦条件不再满足，请务必立刻移除此标签。
+满足条件后，请为拉取请求加上 `author ready` 标签。不再符合条件时，例如 CI 失败或出现尚未处理的新审查评论，应移除此标签。
 
 批准符合条件的拉取请求时，请添加 `author ready`，如果需要 Jenkins CI 运行但尚未启动，还要添加 `request-ci`。当拉取请求作者不是协作者时，跟进 CI 运行直至完成，并在所需 CI 结果为绿色后添加 `commit-queue`，会很有帮助。
 
@@ -99,11 +98,10 @@
 [分类视图](https://github.com/nodejs/node/issues/views)，用于管理拉取
 请求：
 
-* [PR 操作队列](https://github.com/nodejs/node/issues/views/15196)：
-  未过时、由人工创建，带有 `author ready` 或
-  `review wanted` 标签，且尚未进入 commit queue 的拉取请求。
+* [待审查的拉取请求](https://github.com/nodejs/node/issues/views/MDI0OlJlcG9zaXRvcnlTZWFyY2hTaG9ydGN1dDE3MDYx)[Reviews wanted PRs]：仍然开放且没有过期，并标有请求审查或邀请你审查的拉取请求。
 * [PR 关注队列](https://github.com/nodejs/node/issues/views/15058)：
   未过时、等待第二次批准、请求快速通道或正在处理不稳定测试的拉取请求。
+* [拉取请求处理队列](https://github.com/nodejs/node/issues/views/15196)[PR action queue]：仍然活跃且由人工提交、已标记 `author ready` 但尚未进入提交队列的拉取请求。
 * [Bot PR 队列](https://github.com/nodejs/node/issues/views/15198)：尚未进入
   commit queue 的、未关闭且未过时的 Node.js GitHub Bot 和 Dependabot 拉取请求。
 * [我的活跃 PR](https://github.com/nodejs/node/issues/views/15142)：由已登录的查看者创建、尚未进入 commit queue 的未关闭拉取请求。
@@ -213,10 +211,9 @@ Actions 工作流会添加一条评论。协作者可通过对该评论添加 �
 * `lib/`
 * `src/`
 * `test/`
-* `tools/code_cache/`
 * `tools/gyp/`
 * `tools/icu/`
-* `tools/inspector-protocol/`
+* `tools/inspector_protocol/`
 * `tools/msvs/`
 * `tools/snapshot/`
 * `tools/v8_gypfiles/`
@@ -233,7 +230,7 @@ Actions 工作流会添加一条评论。协作者可通过对该评论添加 �
 
 </details>
 
-如果 GitHub Actions CI 失败与该拉取请求中的变更无关，请尝试在“检查”选项卡右侧的“🔄 重新运行所有任务”按钮。
+如果 GitHub Actions 的 CI 故障与拉取请求的改动无关，可在工作流运行页面打开 Re-run jobs 菜单，选择 Re-run failed jobs。如果需要重新执行整个工作流，则选择 Re-run all jobs。
 
 如果 Jenkins CI 失败与该拉取请求中的变更无关，请尝试“恢复构建”。它位于相关 `node-test-pull-request` 任务的左侧导航中。（不要被诱惑去在更低层级的 `node-test-commit` 任务上执行，因为它不会把更新后的结果回报给 PR。）它会保留当前任务中所有绿色结果，但会重新运行其余所有内容。如果自最初失败的 CI 已超过七天，请按“重试”开始一次全新的 CI，因为 Windows 和 ARM 平台的已编译二进制只会保留七天。
 
@@ -693,37 +690,37 @@ git push upstream main
 ## 在问题跟踪器中应该抄送（CC）谁
 
 | 子系统                                   | 维护者                                                                                                               |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `benchmark/*`                           | [@nodejs/benchmarking][]                                                                                              |
-| `doc/*`, `*.md`                         | [@nodejs/documentation][]                                                                                             |
-| `lib/assert`                            | [@nodejs/assert][]                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `benchmark/*`                         | [@nodejs/benchmarking][]                                                                                                  |
+| `doc/*`, `*.md`                       | [@nodejs/documentation][]                                                                                                 |
+| `lib/assert`                          | [@nodejs/assert][]                                                                                                        |
 | `lib/async_hooks`                       | [@nodejs/async\_hooks][@nodejs/async_hooks] 用于 bug/评审（+ [@nodejs/diagnostics][] 用于 API）                  |
-| `lib/buffer`                            | [@nodejs/buffer][]                                                                                                    |
-| `lib/child_process`                    | [@nodejs/child\_process][@nodejs/child_process]                                                                     |
-| `lib/cluster`                          | [@nodejs/cluster][]                                                                                                   |
-| `lib/{crypto,tls,https}`                | [@nodejs/crypto][]                                                                                                    |
-| `lib/dgram`                             | [@nodejs/dgram][]                                                                                                     |
-| `lib/domains`                           | [@nodejs/domains][]                                                                                                   |
-| `lib/fs`, `src/{fs,file}`               | [@nodejs/fs][]                                                                                                        |
-| `lib/{_}http{*}`                        | [@nodejs/http][]                                                                                                      |
-| `lib/inspector.js`, `src/inspector_*` | [@nodejs/v8-inspector][]                                                                                                |
-| `lib/internal/bootstrap/*`            | [@nodejs/process][]                                                                                                   |
-| `lib/internal/url`, `src/node_url`    | [@nodejs/url][]                                                                                                       |
-| `lib/net`                               | [@nodejs/streams][]                                                                                                   |
-| `lib/repl`                              | [@nodejs/repl][]                                                                                                      |
-| `lib/{_}stream{*}`                    | [@nodejs/streams][]                                                                                                   |
-| `lib/internal/test_runner`            | [@nodejs/test\_runner][@nodejs/test_runner]                                                                           |
-| `lib/timers`                            | [@nodejs/timers][]                                                                                                    |
-| `lib/zlib`                              | [@nodejs/zlib][]                                                                                                      |
-| `src/async_wrap.*`                    | [@nodejs/async\_hooks][@nodejs/async_hooks]                                                                         |
-| `src/node_api.*`                      | [@nodejs/node-api][]                                                                                                  |
-| `src/node_crypto.*`, `src/crypto`     | [@nodejs/crypto][]                                                                                                    |
-| `src/node_sqlite.*`                   | [@nodejs/sqlite][]                                                                                                    |
-| `test/*`                                | [@nodejs/testing][]                                                                                                   |
-| `tools/eslint`, `eslint.config.mjs`   | [@nodejs/linting][]                                                                                                   |
-| build                                   | [@nodejs/build][]                                                                                                     |
-| GYP                                     | [@nodejs/gyp][]                                                                                                       |
-| performance                             | [@nodejs/performance][]                                                                                               |
+| `lib/buffer`                          | [@nodejs/buffer][]                                                                                                        |
+| `lib/child_process`                   | [@nodejs/child\_process][@nodejs/child_process]                                                                           |
+| `lib/cluster`                         | [@nodejs/cluster][]                                                                                                       |
+| `lib/{crypto,tls,https}`              | [@nodejs/crypto][]                                                                                                        |
+| `lib/dgram`                           | [@nodejs/dgram][]                                                                                                         |
+| `lib/domain`                          | [@nodejs/domains][]                                                                                                       |
+| `lib/fs`, `src/{fs,file}`             | [@nodejs/fs][]                                                                                                            |
+| `lib/{_}http{*}`                      | [@nodejs/http][]                                                                                                          |
+| `lib/inspector.js`, `src/inspector_*` | [@nodejs/v8-inspector][]                                                                                                  |
+| `lib/internal/bootstrap/*`            | [@nodejs/process][]                                                                                                       |
+| `lib/internal/url`, `src/node_url`    | [@nodejs/url][]                                                                                                           |
+| `lib/net`                             | [@nodejs/streams][]                                                                                                       |
+| `lib/repl`                            | [@nodejs/repl][]                                                                                                          |
+| `lib/{_}stream{*}`                    | [@nodejs/streams][]                                                                                                       |
+| `lib/internal/test_runner`            | [@nodejs/test\_runner][@nodejs/test_runner]                                                                               |
+| `lib/timers`                          | [@nodejs/timers][]                                                                                                        |
+| `lib/zlib`                            | [@nodejs/zlib][]                                                                                                          |
+| `src/async_wrap.*`                    | [@nodejs/async\_hooks][@nodejs/async_hooks]                                                                               |
+| `src/node_api.*`                      | [@nodejs/node-api][]                                                                                                      |
+| `src/node_crypto.*`, `src/crypto`     | [@nodejs/crypto][]                                                                                                        |
+| `src/node_sqlite.*`                   | [@nodejs/sqlite][]                                                                                                        |
+| `test/*`                              | [@nodejs/testing][]                                                                                                       |
+| `tools/eslint`, `eslint.config.mjs`   | [@nodejs/linting][]                                                                                                       |
+| build                                 | [@nodejs/build][]                                                                                                         |
+| GYP                                   | [@nodejs/gyp][]                                                                                                           |
+| performance                           | [@nodejs/performance][]                                                                                                   |
 | 平台特定                                 | @nodejs/platform-{[aix][], [arm][], [freebsd][], [macos][], [ppc][], [smartos][], [s390][], [windows][], [windows-arm][]} |
 | python 代码                             | [@nodejs/python][]                                                                                                    |
 | 升级 http-parser                        | [@nodejs/http][], [@nodejs/http2][]                                                                                  |
@@ -741,6 +738,7 @@ git push upstream main
 
 ### 通用标签
 
+* `author ready`。参见[作者已准备就绪的拉取请求](#author-ready-pull-requests)
 * `confirmed-bug`：已验证的问题
 * `commit-queue`：已排队等待自动合并的拉取请求。请参见[提交队列指南][commit-queue.md]
 * `discuss`：需要进一步讨论的事项
@@ -755,16 +753,6 @@ git push upstream main
 * `resume-ci`：向 PR 添加此标签后，如果符合条件，将恢复最近一次关联的 CI 运行。请参见[启动 Jenkins CI 作业](#starting-a-jenkins-ci-job)
 * `stale`：90 天内没有活动的问题和拉取请求。请参见[过期的问题和拉取请求](#stale-issues-and-pull-requests)
 * `tsc-agenda`：带有此标签的未解决问题和拉取请求将被加入技术指导委员会会议议程
-
-***
-
-* `author ready` - 满足以下条件时，拉取请求即为 _author ready_：
-  * 有正在运行或已完成的 CI 运行。
-  * 至少有一位协作者批准（对于 semver-major 拉取请求，则需要两位 TSC 成员批准）。
-  * 没有尚未解决的评审评论。
-
-请始终为符合条件的 PR 添加 `author ready` 标签。
-请在条件不再满足时（例如 CI 运行失败或发布了新的未解决评审评论）务必将其移除。
 
 ***
 
@@ -866,7 +854,7 @@ git push upstream main
 [git-username]: https://help.github.com/articles/setting-your-username-in-git/
 [large pull requests]: large-pull-requests.md
 [macos]: https://github.com/orgs/nodejs/teams/platform-macos
-[node-core-utils-credentials]: https://github.com/nodejs/node-core-utils#setting-up-credentials
+[node-core-utils-credentials]: https://github.com/nodejs/node-core-utils#setting-up-github-credentials
 [node-core-utils-issues]: https://github.com/nodejs/node-core-utils/issues
 [ppc]: https://github.com/orgs/nodejs/teams/platform-ppc
 [s390]: https://github.com/orgs/nodejs/teams/platform-s390

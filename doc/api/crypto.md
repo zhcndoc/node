@@ -38,7 +38,7 @@ Node.js 有可能在不包含 `node:crypto` 模块支持的情况下构建。在
 
 使用 CommonJS 时，可以使用 try/catch 捕获抛出的错误：
 
-<!--eslint-disable no-global-assign -->
+<!-- eslint-disable no-global-assign -->
 
 ```cjs
 let crypto;
@@ -61,6 +61,8 @@ try {
   console.error('加密支持已禁用！');
 }
 ```
+
+<a id="asymmetric-key-types"></a>
 
 ## 非对称密钥类型
 
@@ -2579,6 +2581,8 @@ changes:
 
 因为公钥可以从私钥派生，所以可以传递私钥而不是公钥。
 
+<a id="class-x509certificate"></a>
+
 ## 类：`X509Certificate`
 
 <!-- YAML
@@ -2754,7 +2758,9 @@ changes:
 ### `x509.extensions`
 
 <!-- YAML
-added: v27.0.0-alpha.0.1.0
+added:
+ - v27.0.0-alpha.0.1.0
+ - v26.14.0
 -->
 
 * 类型：{Object\[]}
@@ -2868,7 +2874,9 @@ added: v15.9.0
 ### `x509.issuerName`
 
 <!-- YAML
-added: v27.0.0-alpha.0.1.0
+added:
+ - v27.0.0-alpha.0.1.0
+ - v26.14.0
 -->
 
 * 类型：{Object}
@@ -2978,7 +2986,9 @@ changes:
 ### `x509.subjectName`
 
 <!-- YAML
-added: v27.0.0-alpha.0.1.0
+added:
+ - v27.0.0-alpha.0.1.0
+ - v26.14.0
 -->
 
 * 类型：{Object}
@@ -3012,7 +3022,9 @@ console.log(x509.subjectName.rdns);
 ### `x509.tbs`
 
 <!-- YAML
-added: v27.0.0-alpha.0.1.0
+added:
+ - v27.0.0-alpha.0.1.0
+ - v26.14.0
 -->
 
 * 类型：{Buffer}
@@ -3116,7 +3128,9 @@ added:
 ### `x509.signature`
 
 <!-- YAML
-added: v27.0.0-alpha.0.1.0
+added:
+ - v27.0.0-alpha.0.1.0
+ - v26.14.0
 -->
 
 * 类型：{Object}
@@ -3171,7 +3185,9 @@ added: v24.9.0
 ### `x509.version`
 
 <!-- YAML
-added: v27.0.0-alpha.0.1.0
+added:
+ - v27.0.0-alpha.0.1.0
+ - v26.14.0
 -->
 
 * 类型：{number}
@@ -4054,6 +4070,7 @@ added: v24.7.0
 * 返回：{Object} 未提供 callback 函数时。
   * sharedSecret {Buffer}
   * ciphertext {Buffer}
+  * `ciphertext` {Buffer}
 
 <!--lint enable maximum-line-length remark-lint-->
 
@@ -4677,14 +4694,13 @@ const {
 console.log(getCurves()); // ['Oakley-EC2N-3', 'Oakley-EC2N-4', ...]
 ```
 
-### `crypto.createDiffieHellmanGroup(name)`
-
+### `crypto.getDiffieHellman(groupName)`
 
 <!-- YAML
 added: v0.7.5
 -->
 
-* `name` {string}
+* `groupName` {string}
 * 返回：{DiffieHellmanGroup}
 
 创建一个预定义的 `Diffie-Hellman` 密钥交换对象。支持的组列在 [`crypto.getDiffieHellman`][] 文档中。
@@ -6003,7 +6019,7 @@ changes:
 
 此函数不会泄露可被攻击者用来猜测其中一个值的时间信息。这适用于
 比较 HMAC 摘要或秘密值，例如身份验证 cookie 或
-[能力 URL](https://www.w3.org/capability-urls/)。
+[能力 URL](https://www.w3.org/TR/capability-urls/)。
 
 `a` 和 `b` 必须都是 `Buffer`、`TypedArray` 或 `DataView`，并且它们
 必须具有相同的字节长度。如果 `a` 和 `b` 具有
@@ -6120,18 +6136,16 @@ added: v15.0.0
 
 详见 [Web Crypto API 文档][]。
 
+## 注意事项
+
 ### FIPS 模式
 
 Node.js 公开了所链接的 OpenSSL 库提供的 FIPS 支持。Node.js 本身并未通过 FIPS 验证。验证针对特定的 OpenSSL 模块或提供程序，并且仅在按照其安全策略部署时适用。供应商提供的 Node.js 或 OpenSSL 构建可能需要不同的配置；对于这些构建，请遵循供应商的文档。
 
 使用 OpenSSL 1.1.1 时，Node.js 必须针对支持 FIPS 的 OpenSSL 库构建。
 
-使用 OpenSSL 3 时，FIPS 支持采用 [OpenSSL FIPS 模块指南][] 中描述的提供程序模型。使用经 FIPS 批准的实现需要：
-
 * 正确安装的 OpenSSL 3 FIPS 提供程序。
 * OpenSSL 3 [FIPS 模块配置文件][]。
-* 将 FIPS 提供程序加载到 Node.js 使用的 OpenSSL 库上下文中，通常是在 Node.js 启动时通过 OpenSSL 配置文件激活该提供程序。
-* 在获取加密实现时，使默认属性查询包含 `fips=yes`。可以通过 OpenSSL 配置、[`--enable-fips`][] 或 [`--force-fips`][] 在进程启动时设置，也可以通过 `crypto.setFips(true)` 为后续获取操作设置。
 
   ```js
   const original = [0xc0, 0xaf];
@@ -6163,6 +6177,40 @@ Crypto 模块在 Node.js 尚未有统一流 API 概念、也尚未有用于处�
 其他建议和详细信息请参阅参考资料。
 
 一些已知存在弱点、且在实践中意义不大的算法仅可通过 [legacy provider][] 使用，该提供程序默认未启用。
+
+### 审计传统算法和后量子算法的使用
+
+[`'crypto.asymmetric.operation'`][] 诊断通道会报告 `node:crypto` 和 Web Crypto 中使用或生成非对称密钥的每次操作。应用可以将多个操作组合成一个方案，例如将 ECDH 与 ML-KEM 组合为混合 KEM，或将 ECDSA 与 ML-DSA 组合为复合签名。此时每个组件均会独立产生事件。
+
+以下示例会为每个使用传统算法的操作打印堆栈跟踪。事件也可能来自应用有意用于混合或复合方案的传统组件。
+
+```mjs
+import diagnosticsChannel from 'node:diagnostics_channel';
+
+diagnosticsChannel.subscribe('crypto.asymmetric.operation', (message) => {
+  const { api, operation, algorithm } = message;
+  if (!/^(ml-|slh-|mlkem)/i.test(algorithm)) {
+    // Asynchronous operations carry the stack trace of the call.
+    const stack = message.stack ?? new Error().stack;
+    console.log(`${api} ${operation} ${algorithm}\n${stack}`);
+  }
+});
+```
+
+```cjs
+const diagnosticsChannel = require('node:diagnostics_channel');
+
+diagnosticsChannel.subscribe('crypto.asymmetric.operation', (message) => {
+  const { api, operation, algorithm } = message;
+  if (!/^(ml-|slh-|mlkem)/i.test(algorithm)) {
+    // Asynchronous operations carry the stack trace of the call.
+    const stack = message.stack ?? new Error().stack;
+    console.log(`${api} ${operation} ${algorithm}\n${stack}`);
+  }
+});
+```
+
+此通道不报告 TLS 连接。参见 [`'tls.client.handshake'`][] 和 [`'tls.server.handshake'`][]。
 
 ### CCM 模式
 
@@ -6418,19 +6466,16 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
   </tr>
   <tr>
     <td><code>SSL_OP_CIPHER_SERVER_PREFERENCE</code></td>
-    <td>尝试在选择密码时使用服务器的偏好而不是客户端的偏好。行为取决于协议版本。详见
-    <a href="https://www.openssl.org/docs/man3.0/man3/SSL_CTX_set_options.html">https://www.openssl.org/docs/man3.0/man3/SSL_CTX_set_options.html</a>。</td>
-  </tr>
-  <tr>
-    <td><code>SSL_OP_CISCO_ANYCONNECT</code></td>
+    <td>Attempts to use the server's preferences instead of the client's when
+    selecting a cipher. Behavior depends on protocol version. See
     <td>指示 OpenSSL 使用 Cisco 的 DTLS_BAD_VER 版本标识符。</td>
   </tr>
   <tr>
-    <td><code>SSL_OP_COOKIE_EXCHANGE</code></td>
+    <td><code>SSL_OP_CISCO_ANYCONNECT</code></td>
     <td>指示 OpenSSL 开启 cookie 交换。</td>
   </tr>
   <tr>
-    <td><code>SSL_OP_CRYPTOPRO_TLSEXT_BUG</code></td>
+    <td><code>SSL_OP_COOKIE_EXCHANGE</code></td>
     <td>指示 OpenSSL 添加来自早期版本 cryptopro 草案的 server-hello 扩展。</td>
   </tr>
   <tr>
@@ -6593,7 +6638,6 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
   <tr>
     <td><code>defaultCipherList</code></td>
     <td>指定当前 Node.js 进程使用的活动默认密码列表。</td>
-  </tr>
 </table>
 
 [^noboringssl]: Not available when Node.js is built against BoringSSL
@@ -6612,17 +6656,17 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
 [Distinguished name inputs]: #distinguished-name-inputs
 [Extension inputs]: #extension-inputs
 [FIPS 模式]: #fips-mode
-[FIPS 模块配置文件]: https://docs.openssl.org/3.0/man5/fips_config/
+[FIPS module configuration file]: https://docs.openssl.org/3.0/man5/fips_config/
 [HTML 5.2]: https://www.w3.org/TR/html52/changes.html#features-removed
 [JWK]: https://tools.ietf.org/html/rfc7517
 [密钥用法]: webcrypto.md#cryptokeyusages
 [NIST SP 800-131A]: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar2.pdf
 [NIST SP 800-132]: https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-132.pdf
 [NIST SP 800-38D]: https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf
-[OpenSSL FIPS 配置]: https://docs.openssl.org/3.0/man5/fips_config/
-[OpenSSL FIPS 模块指南]: https://docs.openssl.org/master/man7/fips_module/
-[OpenSSL FIPS 提供程序限制]: https://docs.openssl.org/3.6/man7/OSSL_PROVIDER-FIPS/
-[OpenSSL 的 SPKAC 实现]: https://www.openssl.org/docs/man3.0/man1/openssl-spkac.html
+[OpenSSL FIPS configuration]: https://docs.openssl.org/3.0/man5/fips_config/
+[OpenSSL FIPS module guide]: https://docs.openssl.org/master/man7/fips_module/
+[OpenSSL FIPS provider limitations]: https://docs.openssl.org/3.6/man7/OSSL_PROVIDER-FIPS/
+[OpenSSL's SPKAC implementation]: https://www.openssl.org/docs/man3.0/man1/openssl-spkac.html
 [权限模型]: permissions.md#permission-model
 [RFC 1421]: https://www.rfc-editor.org/rfc/rfc1421.txt
 [RFC 2409]: https://www.rfc-editor.org/rfc/rfc2409.txt
@@ -6639,11 +6683,14 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
 [SIV and GCM-SIV modes]: #siv-and-gcm-siv-modes
 [Web Crypto API documentation]: webcrypto.md
 [XTS mode]: #xts-mode
+[`'crypto.asymmetric.operation'`]: diagnostics_channel.md#event-cryptoasymmetricoperation
 [`'crypto.fips.indicator'`]: diagnostics_channel.md#event-cryptofipsindicator
+[`'tls.client.handshake'`]: diagnostics_channel.md#event-tlsclienthandshake
+[`'tls.server.handshake'`]: diagnostics_channel.md#event-tlsserverhandshake
 [`--allow-openssl-store`]: cli.md#--allow-openssl-store
 [`--enable-fips-indicator-events`]: cli.md#--enable-fips-indicator-events
 [`--enable-fips`]: cli.md#--enable-fips
-[`--force-fips`]: cli.md#--force-fips
+[`--force-fips`]: cli.md#--force-fipsmode
 [`--openssl-config`]: cli.md#--openssl-configfile
 [`--openssl-shared-config`]: cli.md#--openssl-shared-config
 [`BN_is_prime_ex`]: https://www.openssl.org/docs/man3.0/man3/BN_is_prime_ex.html
@@ -6730,19 +6777,11 @@ OpenSSL 文档说明，同一个 FIPS 提供程序不能被一个进程中的多
 [使用字符串作为加密 API 输入时的注意事项]: #using-strings-as-inputs-to-cryptographic-apis
 [证书对象]: tls.md#certificate-object
 [编码]: buffer.md#buffers-and-character-encodings
-[初始化向量]: https://en.wikipedia.org/wiki/Initialization_vector
+[initialization vector]: https://en.wikipedia.org/wiki/Initialization_vector
 [旧版提供程序]: cli.md#--openssl-legacy-provider
-[SSL OP 标志列表]: https://wiki.openssl.org/index.php/List_of_SSL_OP_Flags#Table_of_Options
-[模偏差]: https://en.wikipedia.org/wiki/Fisher%E2%80%93Yates_shuffle#Modulo_bias
-[安全整数]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isSafeInteger
+[list of SSL OP Flags]: https://wiki.openssl.org/index.php/List_of_SSL_OP_Flags#Table_of_Options
+[modulo bias]: https://en.wikipedia.org/wiki/Fisher%E2%80%93Yates_shuffle#Modulo_bias
+[safe integers]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isSafeInteger
 [scrypt]: https://en.wikipedia.org/wiki/Scrypt
 [流]: stream.md
 [stream-writable-write]: stream.md#writablewritechunk-encoding-callback
-[asymmetric key types]: #asymmetric-key-types
-[encoding]: buffer.md#buffers-and-character-encodings
-[FIPS mode]: #fips-mode
-[FIPS module configuration file]: https://docs.openssl.org/3.0/man5/fips_config/
-[legacy provider]: cli.md#--openssl-legacy-provider
-[OpenSSL FIPS module guide]: https://docs.openssl.org/master/man7/fips_module/
-[Permission Model]: permissions.md#permission-model
-[stream]: stream.md

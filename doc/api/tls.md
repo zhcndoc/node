@@ -91,16 +91,45 @@ openssl pkcs12 -export -in ryans-cert.pem -inkey ryans-key.pem \
 
 完美前向保密是通过为每次 TLS/SSL 握手随机生成密钥对来实现的（与对所有会话使用相同密钥相反）。实现此技术的方法称为“临时” (ephemeral)。
 
-目前常用两种方法来实现完美前向保密（注意传统缩写后附加的字符 "E"）：
+以下密钥协商方式提供完全前向保密。与传统缩写相比，这些方法的名称末尾带有 “E”：
 
 * [ECDHE][]：椭圆曲线 Diffie-Hellman 密钥协商协议的临时版本。
 * [DHE][]：Diffie-Hellman 密钥协商协议的临时版本。
+* 混合后量子密钥交换。TLSv1.3 的 `X25519MLKEM768` 等组结合了 ECDHE 与 ML-KEM 密钥封装机制。只要其中至少一种机制仍然安全，会话密钥就能保持保密，从而保护已经录制的流量免遭量子计算机事后解密。
 
-使用 ECDHE 的完美前向保密默认启用。创建 TLS 服务器时，可以使用 `ecdhCurve` 选项来自定义 TLSv1.2 及以下版本支持的 ECDH 曲线列表，以及 TLSv1.3 支持的 TLS 组列表。更多信息请参见 [`tls.createServer()`][]。
+默认启用完全前向保密。TLSv1.3 的默认组列表优先采用 `X25519MLKEM768`。TLSv1.2 不支持后量子组，使用 ECDHE。`ecdhCurve` 可自定义 TLSv1.2 和更早版本支持的 ECDH 曲线列表，以及 TLSv1.3 支持的 TLS 组列表。参见 [`tls.createSecureContext()`][]。
 
-DHE 默认禁用，但可以通过将 `dhparam` 选项设置为 `'auto'` 与 ECDHE 一起启用。也支持自定义 DHE 参数，但不推荐使用，而是倾向于自动选择的知名参数。
+当 TLSv1.2 客户端提供 [RFC 7919][] 的 FFDHE 组（例如 `ffdhe2048`）时，会使用 DHE。对于其他客户端，也可以将 `dhparam` 设为 `'auto'` 以启用 DHE。虽然支持自定义 DHE 参数，仍建议优先使用自动选择的已知参数。
 
-完美前向保密在 TLSv1.2 之前是可选的。自 TLSv1.3 起，(EC)DHE 始终使用（仅 PSK 连接除外）。
+完全前向保密在 TLSv1.2 及更早版本中是可选的，默认密码套件列表仍包含不提供前向保密的 TLSv1.2 RSA 密钥交换套件。从 TLSv1.3 起，除仅使用 PSK 的连接外，始终使用 (EC)DHE 或混合后量子组。
+
+#### 强制使用后量子密钥交换
+
+若只接受使用混合后量子组的连接，请要求 TLSv1.3 并将 `ecdhCurve` 限制为后量子组。仅支持 TLSv1.2 或传统组的对端会在握手时失败。
+
+```mjs
+import { createServer } from 'node:tls';
+
+const server = createServer({
+  key,
+  cert,
+  minVersion: 'TLSv1.3',
+  ecdhCurve: 'X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024',
+});
+```
+
+```cjs
+const { createServer } = require('node:tls');
+
+const server = createServer({
+  key,
+  cert,
+  minVersion: 'TLSv1.3',
+  ecdhCurve: 'X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024',
+});
+```
+
+也可以将相同的选项传给 [`tls.connect()`][]，以要求客户端使用后量子密钥交换。
 
 ### ALPN 和 SNI
 
@@ -110,6 +139,8 @@ ALPN（应用层协议协商扩展）和 SNI（服务器名称指示）是 TLS �
 
 * ALPN：允许一个 TLS 服务器用于多种协议（HTTP、HTTP/2）
 * SNI：允许一个 TLS 服务器用于具有不同证书的多个主机名。
+
+<a id="pre-shared-keys"></a>
 
 ### 预共享密钥
 
@@ -163,6 +194,8 @@ TLS 协议允许客户端重新协商 TLS 会话的某些方面。不幸的是�
 TLSv1.3 不支持重新协商。
 
 重新协商已弃用（参见 [DEP0213][]），且服务器和客户端均默认禁用。可以将 [`tls.createServer()`][] 和 [`tls.connect()`][] 的 `allowRenegotiation` 选项设为 `true` 来启用。
+
+<a id="session-resumption"></a>
 
 ### 会话恢复
 
@@ -462,9 +495,16 @@ server.on('keylog', (line, tlsSocket) => {
 <!-- YAML
 added: v0.9.2
 changes:
+  - version:
+     - v27.0.0-alpha.0.3.0
+     - v26.15.0
+     - v24.24.0
+     - v22.24.0
+    pr-url: https://github.com/nodejs-private/node-private/pull/951
+    description: The `sessionData` is now opaque and bound to the SNI.
   - version: v0.11.12
     pr-url: https://github.com/nodejs/node-v0.x-archive/pull/7118
-    description: "现在支持 `callback` 参数。"
+    description: The `callback` argument is now supported.
 -->
 
 创建新的 TLS 会话时发出 `'newSession'` 事件。这可用于将会话存储在外部存储中。数据应提供给 [`'resumeSession'`][] 回调。
@@ -474,6 +514,8 @@ changes:
 * `sessionId` {Buffer} TLS 会话标识符
 * `sessionData` {Buffer} TLS 会话数据
 * `callback` {Function} 一个不带参数的回调函数，必须调用该函数才能通过安全连接发送或接收数据。
+
+`sessionData` 是 Node.js 的不透明值，与 ClientHello 的 SNI 绑定。请原样保存和返回。早于绑定机制的 Node.js 版本所缓存的会话数据会被视为缓存未命中，连接将继续进行完整握手。滚动升级期间，如果不同 Node.js 版本共享会话缓存，应用要能容忍暂时的缓存未命中和完整握手。
 
 监听此事件仅对添加事件监听器后建立的连接有效。
 
@@ -513,6 +555,14 @@ OCSP 请求的典型流程如下：
 
 <!-- YAML
 added: v0.9.2
+changes:
+  - version:
+     - v27.0.0-alpha.0.3.0
+     - v26.15.0
+     - v24.24.0
+     - v22.24.0
+    pr-url: https://github.com/nodejs-private/node-private/pull/951
+    description: The `sessionData` is now opaque and bound to the SNI.
 -->
 
 当客户端请求恢复以前的 TLS 会话时发出 `'resumeSession'` 事件。调用监听器回调时传递两个参数：
@@ -522,7 +572,7 @@ added: v0.9.2
   * `err` {Error}
   * `sessionData` {Buffer}
 
-事件监听器应使用给定的 `sessionId` 在外部存储中查找由 [`'newSession'`][] 事件处理程序保存的 `sessionData`。如果找到，调用 `callback(null, sessionData)` 以恢复会话。如果未找到，则会话无法恢复。必须调用不带 `sessionData` 的 `callback()`，以便握手可以继续并可以创建新会话。可以调用 `callback(err)` 来终止传入连接并销毁套接字。
+事件监听器应按给定的 `sessionId` 在外部存储中查找由 [`'newSession'`][] 事件处理程序保存的 `sessionData`。找到后调用 `callback(null, sessionData)` 恢复会话，并将不透明的值原样返回。找不到时无法恢复会话，应调用 `callback()` 且不传入 `sessionData`，以便握手继续并创建新会话。也可以调用 `callback(err)` 终止传入连接并销毁套接字。
 
 监听此事件仅对添加事件监听器后建立的连接有效。
 
@@ -539,6 +589,8 @@ server.on('resumeSession', (id, cb) => {
 });
 ```
 
+<a id="event-secureconnection"></a>
+
 ### 事件：`'secureConnection'`
 
 <!-- YAML
@@ -552,6 +604,8 @@ added: v0.3.2
 `tlsSocket.authorized` 属性是一个 `boolean`，指示客户端是否已由服务器提供的证书授权机构之一验证。如果 `tlsSocket.authorized` 为 `false`，则 `socket.authorizationError` 设置为描述授权失败原因的内容。根据 TLS 服务器的设置，可能仍会接受未经授权的连接。
 
 可以使用 [`tls.TLSSocket.servername`][] 和 [`tls.TLSSocket.alpnProtocol`][] 属性来检查请求的是哪个服务器名称，以及协商的是哪个协议。
+
+<a id="event-tlsclienterror"></a>
 
 ### 事件：`'tlsClientError'`
 
@@ -574,6 +628,8 @@ added: v0.5.3
 * `context` {Object|tls.SecureContext} 一个对象，包含来自 [`tls.createSecureContext()`][] `options` 参数的任何可能属性（例如 `key`、`cert`、`ca` 等），或使用 [`tls.createSecureContext()`][] 本身创建的 TLS 上下文对象。
 
 `server.addContext()` 方法添加一个安全上下文，如果客户端请求的 SNI 名称与提供的 `hostname`（或通配符）匹配，则将使用该上下文。
+
+如果上下文包含证书，会使用自己的 CA 信任库。如果省略 `ca`，则使用默认受信任 CA。对于用私有 CA 验证客户端证书的环境，请在上下文本身设置 `ca`，必要时设置 `crl`，它不会继承服务器的 `ca` 或 `crl` 选项。上下文没有证书时，`ca` 仍会替换信任库，而没有 `ca` 配套的 `crl` 会加入现有信任库，与 [`tlsSocket.setKeyCert()`][] 相同。上下文没有证书、`ca` 或 `crl` 时，保留当前信任库。
 
 当有多个匹配的上下文时，使用最近添加的一个。
 
@@ -640,6 +696,9 @@ added: v3.0.0
 票证密钥的更改仅对未来的服务器连接有效。现有或当前待处理的服务器连接将使用以前的密钥。
 
 有关更多信息，请参阅[会话恢复][]。
+
+<a id="class-tlstlssocket"></a>
+<a id="tlstlssocket"></a>
 
 ## 类：`tls.TLSSocket`
 
@@ -725,6 +784,8 @@ added: v0.11.13
 
 通常，response 是来自服务器 CA 的数字签名对象，其中包含有关服务器证书吊销状态的信息。
 
+<a id="event-secure"></a>
+
 ### 事件：secureConnect
 
 <!-- YAML
@@ -734,6 +795,8 @@ added: v0.11.4
 TLS 握手成功完成并建立安全连接后发出 secureConnect 事件。
 
 此事件在客户端和服务器 {tls.TLSSocket} 实例上发出，包括使用 tls.connect 构造函数创建的 socket。
+
+<a id="event-secureconnect"></a>
 
 ### 事件：secure
 
@@ -948,7 +1011,7 @@ added: v5.0.0
 
 * 返回：{Object}
 
-返回一个描述客户端连接上[完美前向保密][]中临时密钥协商的对象。当密钥协商不是临时时，它会返回一个空对象。由于这仅支持客户端 socket；如果在服务器 socket 上调用，则返回 `null`。支持的类型有 `'DH'`、`'ECDH'` 和 `'TLSGroup'`。对于 `'DH'` 和 `'ECDH'`，该对象描述对端临时密钥参数。对于 `'TLSGroup'`，当没有可用的对端临时密钥对象时，该对象标识用于密钥协商的已协商 TLS 支持组。
+返回描述客户端连接中[完全前向保密][perfect forward secrecy]所使用的临时密钥协商的对象。非临时密钥协商时返回空对象。该方法只支持客户端套接字，在服务端调用时返回 `null`。服务端可通过 [`tlsSocket.getNegotiatedGroup()`][] 获取协商出的组。类型支持 `'DH'`、`'ECDH'` 和 `'TLSGroup'`。`'DH'` 和 `'ECDH'` 对象描述对端的临时密钥参数，`'TLSGroup'` 对象则在没有可用的临时密钥对象时标明协商出的 TLS 组。
 
 `name` 属性仅在类型为 `'ECDH'` 或 `'TLSGroup'` 时可用。类型为 `'TLSGroup'` 时，`size` 属性不可用。对于 `'TLSGroup'`，`name` 是已协商的 TLS 支持组名称。标准化的 TLS 组名称和代码点列在 [IANA TLS 支持组注册表][] 中。
 
@@ -965,6 +1028,16 @@ added: v9.9.0
 由于 `Finished` 消息是完整握手的信息摘要（TLS 1.0 总共 192 位，SSL 3.0 更多），当 SSL/TLS 提供的认证不需要或不够时，它们可用于外部认证过程。
 
 对应于 OpenSSL 中的 `SSL_get_finished` 例程，并可用于实现 [RFC 5929][] 中的 `tls-unique` 通道绑定。
+
+### `tlsSocket.getNegotiatedGroup()`
+
+<!-- YAML
+added: v27.0.0-alpha.0.3.0
+-->
+
+* 返回：{string|undefined} 密钥协商使用的 TLS 组名称，未协商时为 `undefined`。
+
+返回为密钥协商选定的 TLS Supported Group，例如 `'X25519MLKEM768'`、`'x25519'` 或 `'secp256r1'`。与 [`tlsSocket.getEphemeralKeyInfo()`][] 不同，该方法支持客户端和服务端套接字。如果密钥协商不使用组（如 TLSv1.2 的 RSA 密钥交换），或握手尚未完成，则返回 `undefined`。使用 TLSv1.2 DHE 密钥交换时，只有服务端套接字报告该组。
 
 ### `tlsSocket.getPeerCertificate([detailed])`
 
@@ -1017,12 +1090,12 @@ changes:
 
 证书可能包含有关公钥的信息，具体取决于密钥类型。
 
-对于 RSA 密钥，可以定义以下属性：
+对于 RSA 和 RSA-PSS 密钥，可能提供以下属性：
 
 * `bits` {number} RSA 位大小。示例：`1024`。
 * `exponent` {string} RSA 指数，作为十六进制数字表示法的字符串。示例：`'0x010001'`。
 * `modulus` {string} RSA 模数，作为十六进制字符串。示例：`'B56CE45CB7...'`。
-* `pubkey` {Buffer} 公钥。
+* `pubkey` {Buffer} DER 编码的 SubjectPublicKeyInfo（SPKI）。对 RSA-PSS 密钥，包含 RSA-PSS 算法标识符，以及公钥 RSA-PSS 参数中的限制。
 
 对于 EC 密钥，可以定义以下属性：
 
@@ -1278,6 +1351,8 @@ added:
 
 `tlsSocket.setKeyCert()` 方法设置用于 socket 的私钥和证书。当您希望从 TLS 服务器的 `ALPNCallback` 中选择服务器证书时，此方法非常有用。
 
+若 `context` 不包含证书，套接字会保留当前证书，只应用 `context` 的 `ca` 和 `crl`。`ca` 会替换验证对端证书所用的信任库，包括之前加入的所有 CRL。若只有 `crl` 而没有 `ca`，则将其加入当前信任库。证书、`ca` 和 `crl` 均未提供的上下文会抛出错误。
+
 ### `tlsSocket.setMaxSendFragment(size)`
 
 <!-- YAML
@@ -1294,7 +1369,9 @@ added: v0.11.11
 ### `tlsSocket.socket`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 * 类型：{net.Socket|stream.Duplex|null}
@@ -1334,6 +1411,8 @@ changes:
 仅当证书通过所有其他检查（例如由受信任的 CA (`options.ca`) 颁发）时，才会调用此函数。
 
 早期版本的 Node.js 错误地接受了给定 `hostname` 的证书，如果存在匹配的 `uniformResourceIdentifier` 主体备用名称（见 [CVE-2021-44531][]）。希望接受 `uniformResourceIdentifier` 主体备用名称的应用程序可以使用实现所需行为的自定义 `options.checkServerIdentity` 函数。
+
+<a id="tlsconnectoptions-callback"></a>
 
 ## 连接选项
 
@@ -1615,9 +1694,8 @@ changes:
     更多信息请参阅 [OpenSSL 手册页](https://www.openssl.org/docs/man3.0/man3/SSL_CTX_set1_sigalgs_list.html)。
   * `ciphers` {string} 密码套件规范，用于替换默认值。更多信息请参见 [修改默认 TLS 密码套件][]。可接受的密码套件可通过 [`tls.getCiphers()`][] 获取。为了让 OpenSSL 接受，密码名称必须大写。
   * `crl` {string|string\[]|Buffer|Buffer\[]} PEM 格式的 CRL（证书吊销列表）。
-  * `dhparam` {string|Buffer} `'auto'` 或自定义 Diffie-Hellman 参数，非 ECDHE [前向保密][] 需要它。如果省略或无效，这些参数会被静默丢弃，DHE 密码将不可用。[ECDHE][] 基于的 [前向保密][] 仍然可用。
-  * `ecdhCurve` {string} 描述命名曲线、TLS 组，或用于密钥协商的由冒号分隔的命名曲线/TLS 组列表的字符串，例如 `P-521:P-384:P-256`、`X25519` 或 `X25519MLKEM768`。此选项的历史名称指的是 TLSv1.2 及以下版本中的 ECDH 密钥协商。在 TLSv1.3 中，此选项用于配置 TLS 栈提供或接受的 TLS 支持组和密钥共享组。设为 `auto` 可自动选择组。使用 [`crypto.getCurves()`][] 获取可用椭圆曲线名称列表。对于 TLS 组名称，请使用 `openssl list -tls-groups` 或查阅 [IANA TLS 支持组注册表][]。
-    **默认值：** [`tls.DEFAULT_ECDH_CURVE`][]。
+  * `dhparam` {string|Buffer} 可设为 `'auto'` 或自定义 Diffie-Hellman 参数，为未提供 [RFC 7919][] FFDHE 组的 TLSv1.2 客户端启用 DHE [完全前向保密][perfect forward secrecy]。如果省略或无效，参数会被忽略，DHE 套件仅对提供 FFDHE 组的客户端可用。基于 [ECDHE][] 的[完全前向保密][perfect forward secrecy]仍然可用。
+  * `ecdhCurve` {string} 指定密钥协商所用命名曲线或 TLS 组的字符串，也可以是用冒号分隔的列表，例如 `X25519MLKEM768:X25519`、`X25519` 或 `P-521:P-384:P-256`。选项名源于 TLSv1.2 及更早版本的 ECDH 密钥协商。TLSv1.3 中，它配置 TLS 协议栈提供或接受的 Supported Groups 和密钥共享组。`auto` 使用 OpenSSL 默认列表，优先采用 `X25519MLKEM768` 混合后量子组。自定义列表会替换默认列表，如需继续使用后量子密钥交换，请保留相应组。可在列表中用 `DEFAULT` 引用默认列表，例如 `DEFAULT:SecP384r1MLKEM1024`。参见[完全前向保密][perfect forward secrecy]。用 [`crypto.getCurves()`][] 获取可用椭圆曲线名称，用 `openssl list -tls-groups` 或 [IANA TLS Supported Groups 注册表][IANA TLS Supported Groups registry]查询 TLS 组名称。**默认值：** [`tls.DEFAULT_ECDH_CURVE`][]。
   * `honorCipherOrder` {boolean} 尝试使用服务器的密码套件偏好，而不是客户端的。为 `true` 时，会在 `secureOptions` 中设置 `SSL_OP_CIPHER_SERVER_PREFERENCE`，更多信息见 [OpenSSL 选项][]。
   * `key` {string|string\[]|Buffer|Buffer\[]|Object\[]} PEM 格式的私钥。PEM 允许私钥加密。加密的密钥将使用 `options.passphrase` 解密。可以提供多个使用不同算法的密钥，形式可以是未加密密钥字符串或缓冲区数组，也可以是对象数组，格式为 `{pem: <string|buffer>[, passphrase: <string>]}`。对象形式只能出现在数组中。`object.passphrase` 是可选的。如果提供，加密密钥将使用 `object.passphrase` 解密；否则使用 `options.passphrase`。
   * `maxVersion` {string} 可选地设置允许的最大 TLS 版本。可选值为 `'TLSv1.3'`、`'TLSv1.2'`、`'TLSv1.1'` 或 `'TLSv1'`。不能与 `secureProtocol` 选项同时指定；二者选其一。
@@ -1716,8 +1794,7 @@ changes:
   * `sessionTimeout` {number} 服务器创建的 TLS 会话
     不再可恢复之前的秒数。有关更多信息，请参阅
     [会话恢复][]。**默认：** `300`。
-  * `SNICallback(servername, callback)` {Function} 如果客户端支持 SNI TLS 扩展，将调用此函数。调用时传入两个参数 `servername` 和 `callback`，且 `this` 设为与连接关联的 `tls.TLSSocket` 实例。`callback` 是错误优先回调，接受两个可选参数 `error` 和 `ctx`。如果提供 `ctx`，则应为 `SecureContext` 实例。
-    可以使用 [`tls.createSecureContext()`][] 获取适当的 `SecureContext`。如果调用 `callback` 时传入假值 `ctx`，则使用服务器默认的安全上下文。如果未提供 `SNICallback`，则使用采用高级 API 的默认回调（见下文）。
+  * `SNICallback(servername, callback)` {Function} 客户端支持 SNI TLS 扩展时调用。传入 `servername` 和 `callback` 两个参数，`this` 指向与连接关联的 `tls.TLSSocket` 实例。`callback` 是错误优先的回调，接受 `error` 与 `ctx` 两个可选参数。如果提供 `ctx`，它应是 `SecureContext` 实例，可通过 [`tls.createSecureContext()`][] 创建 `SecureContext`。用假值 `ctx` 调用 `callback` 时，使用服务器默认安全上下文。如果没有提供 `SNICallback`，则使用高级 API 的默认回调，见下文。有关如何使用返回上下文的 CA 信任库，参见 [`server.addContext()`][]。
   * `ticketKeys` {Buffer} 48 字节的加密强伪随机
     数据。有关更多信息，请参阅 [会话恢复][]。
   * `pskCallback` {Function} 对于 TLS-PSK 协商，请参阅 [预共享密钥][]。
@@ -1904,6 +1981,22 @@ added: v0.10.2
 console.log(tls.getCiphers()); // ['aes128-gcm-sha256', 'aes128-sha', ...]
 ```
 
+## `tls.getGroups()`
+
+<!-- YAML
+added: v27.0.0-alpha.0.3.0
+-->
+
+* 返回值：{string\[]}
+
+返回 TLS 组名称数组，可在 [`tls.createSecureContext()`][] 的 `ecdhCurve` 选项以及 [`tls.DEFAULT_ECDH_CURVE`][] 中使用。只有部分支持的组默认启用。
+
+需要 OpenSSL 3.5 或更高版本。否则抛出 `ERR_CRYPTO_UNSUPPORTED_OPERATION`。
+
+```js
+console.log(tls.getGroups()); // ['MLKEM1024', 'MLKEM512', 'MLKEM768', ...]
+```
+
 ## `tls.getCertificateCompressionAlgorithms()`
 
 <!-- YAML
@@ -1926,7 +2019,7 @@ console.log(tls.getCertificateCompressionAlgorithms()); // ['zlib', 'brotli', 'z
 
 <!-- YAML
 added: v12.3.0
-deprecated: REPLACEME
+deprecated: v27.0.0-alpha.0.3.0
 -->
 
 > 稳定性：0 - 已弃用。请改用 [`tls.getCACertificates()`][]。
@@ -1950,7 +2043,7 @@ changes:
     description: "默认值更改为 `'auto'`。"
 -->
 
-用于在 TLS 服务器中进行密钥协商的默认命名曲线或 TLS 组列表。默认值为 `'auto'`。有关更多信息，请参阅 [`tls.createSecureContext()`][]。
+TLS 客户端和服务器默认用于密钥协商的命名曲线或 TLS 组列表。默认值为 `'auto'`，或 [`--tls-groups`][] 命令行选项的值。`'auto'` 使用 OpenSSL 默认列表。Node.js 自带的 OpenSSL 会在 TLSv1.3 中优先使用 `X25519MLKEM768` 混合后量子组。详情参见 [`tls.createSecureContext()`][]。
 
 ## `tls.DEFAULT_MAX_VERSION`
 
@@ -1980,29 +2073,30 @@ added: v0.11.3
 * 类型：{string} [`tls.createSecureContext()`][] 的 `ciphers` 选项的默认值。它可以被赋值为任何支持的 OpenSSL 加密套件。默认为 `crypto.constants.defaultCoreCipherList` 的内容，除非使用 `--tls-default-ciphers` CLI 选项更改。
 
 [CVE-2021-44531]: https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2021-44531
-[Chrome 的“现代加密”设置]: https://www.chromium.org/Home/chromium-security/education/tls#TOC-Cipher-Suites
+[Chrome's 'modern cryptography' setting]: https://www.chromium.org/Home/chromium-security/education/tls#TOC-Cipher-Suites
 [DEP0213]: deprecations.md#dep0213-tls-renegotiation
 [DEP0214]: deprecations.md#dep0214-tlsrootcertificates
 [DHE]: https://en.wikipedia.org/wiki/Diffie%E2%80%93Hellman_key_exchange
 [ECDHE]: https://en.wikipedia.org/wiki/Elliptic_curve_Diffie%E2%80%93Hellman
 [IANA TLS Supported Groups registry]: https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8
 [修改默认 TLS 加密套件]: #modifying-the-default-tls-cipher-suite
-[Mozilla 公开信任的 CA 列表]: https://hg.mozilla.org/mozilla-central/raw-file/tip/security/nss/lib/ckfw/builtins/certdata.txt
-[OCSP 请求]: https://en.wikipedia.org/wiki/OCSP_stapling
+[Mozilla's publicly trusted list of CAs]: https://github.com/mozilla/nss/blob/HEAD/lib/ckfw/builtins/certdata.txt
+[OCSP request]: https://en.wikipedia.org/wiki/OCSP_stapling
 [OpenSSL 选项]: crypto.md#openssl-options
 [OpenSSL 安全级别]: #openssl-security-level
-[OpenSSL 关于安全级别的文档]: https://www.openssl.org/docs/manmaster/man3/SSL_CTX_set_security_level.html#DEFAULT-CALLBACK-BEHAVIOUR
+[OpenSSL documentation on security levels]: https://www.openssl.org/docs/manmaster/man3/SSL_CTX_set_security_level.html#DEFAULT-CALLBACK-BEHAVIOUR
 [预共享密钥]: #pre-shared-keys
 [RFC 2246]: https://www.ietf.org/rfc/rfc2246.txt
 [RFC 4086]: https://tools.ietf.org/html/rfc4086
 [RFC 4279]: https://tools.ietf.org/html/rfc4279
 [RFC 5077]: https://tools.ietf.org/html/rfc5077
 [RFC 5929]: https://tools.ietf.org/html/rfc5929
+[RFC 7919]: https://tools.ietf.org/html/rfc7919
 [RFC 8879]: https://tools.ietf.org/html/rfc8879
 [SSL_METHODS]: https://www.openssl.org/docs/man3.0/man7/ssl.html#Dealing-with-Protocol-Methods
 [会话恢复]: #session-resumption
 [流]: stream.md#stream
-[TLS 建议]: https://wiki.mozilla.org/Security/Server_Side_TLS
+[TLS recommendations]: https://wiki.mozilla.org/Security/Server_Side_TLS
 [`'newSession'`]: #event-newsession
 [`'resumeSession'`]: #event-resumesession
 [`'secure'`]: #event-secure
@@ -2011,6 +2105,7 @@ added: v0.11.3
 [`'session'`]: #event-session
 [`'tlsClientError'`]: #event-tlsclienterror
 [`--tls-cipher-list`]: cli.md#--tls-cipher-listlist
+[`--tls-groups`]: cli.md#--tls-groupslist
 [`--use-bundled-ca`]: cli.md#--use-bundled-ca---use-openssl-ca
 [`--use-openssl-ca`]: cli.md#--use-bundled-ca---use-openssl-ca
 [`--use-system-ca`]: cli.md#--use-system-ca
@@ -2025,7 +2120,7 @@ added: v0.11.3
 [`import()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import
 [`net.Server.address()`]: net.md#serveraddress
 [`net.Server`]: net.md#class-netserver
-[`net.Server`]: net.md#class-netserver
+[`net.Socket`]: net.md#class-netsocket
 [`net.createServer()`]: net.md#netcreateserveroptions-connectionlistener
 [`new tls.TLSSocket()`]: #new-tlstlssocketsocket-options
 [`server.addContext()`]: #serveraddcontexthostname-context
@@ -2052,13 +2147,13 @@ added: v0.11.3
 [`tls.getCACertificates()`]: #tlsgetcacertificatestype
 [`tls.getCiphers()`]: #tlsgetciphers
 [`tls.rootCertificates`]: #tlsrootcertificates
+[`tlsSocket.getEphemeralKeyInfo()`]: #tlssocketgetephemeralkeyinfo
+[`tlsSocket.getNegotiatedGroup()`]: #tlssocketgetnegotiatedgroup
 [`tlsSocket.renegotiate()`]: #tlssocketrenegotiateoptions-callback
+[`tlsSocket.setKeyCert()`]: #tlssocketsetkeycertcontext
 [`x509.checkHost()`]: crypto.md#x509checkhostname-options
 [asn1.js]: https://www.npmjs.com/package/asn1.js
 [证书对象]: #certificate-object
 [cipher list format]: https://www.openssl.org/docs/man3.0/man1/ciphers.html#CIPHER-LIST-FORMAT
-[前向保密]: https://en.wikipedia.org/wiki/Perfect_forward_secrecy
+[forward secrecy]: https://en.wikipedia.org/wiki/Perfect_forward_secrecy
 [完美前向保密]: #perfect-forward-secrecy
-[`net.Socket`]: net.md#class-netsocket
-[Stream]: stream.md#stream
-[加密套件列表格式]: https://www.openssl.org/docs/man3.0/man1/ciphers.html#CIPHER-LIST-FORMAT

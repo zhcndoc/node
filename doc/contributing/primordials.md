@@ -672,12 +672,12 @@ RegExp 标志不是正则实例自身的属性，这意味着标志可以从用�
 </details>
 
 ```js
-// 用户层
+// User-land
 Object.defineProperty(RegExp.prototype, 'global', { value: false });
 
 // Core
 console.log(RegExpPrototypeSymbolReplace(/o/g, 'foo', 'a')); // 'fao'
-console.log(RegExpPrototypeSymbolReplace(hardenRegExp(/o/g), 'foo', 'a')); // 'faa'
+console.log(RegExpPrototypeSymbolReplace(new SafeRegExp(/o/g), 'foo', 'a')); // 'faa'
 ```
 
 ### 定义对象自身属性

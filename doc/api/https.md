@@ -84,7 +84,7 @@ changes:
 
     详见 [`Session Resumption`][] 了解 TLS 会话复用的信息。
 
-指定自定义 `checkServerIdentity` 选项的请求不符合通过 `https.Agent` 复用连接或 TLS 会话的条件，除非在构造 Agent 时指定了 `checkServerIdentity` 选项。
+指定自定义 `checkServerIdentity` 的请求无法由 `https.Agent` 复用连接或 TLS 会话，除非 Agent 在构造时已经指定了 `checkServerIdentity`。若 Agent 自身有 `checkServerIdentity`，即使建立新连接也会忽略请求上的函数。如需针对单个请求检查身份，请使用没有自定义 `checkServerIdentity` 的 Agent，或另建配置了所需检查函数的 Agent。
 
 #### 事件：`'keylog'`
 
@@ -118,12 +118,18 @@ added: v0.3.4
 
 详见 [`http.Server`][] 获取更多信息。
 
-### `server.close([callback])`
+### `server.close([options][, callback])`
 
 <!-- YAML
 added: v0.1.90
+changes:
+  - version: v27.0.0-alpha.0.3.0
+    pr-url: https://github.com/nodejs/node/pull/67851
+    description: Added the `options` argument with the `timeout` option.
 -->
 
+* `options` {对象}
+  * `timeout` {integer} 等待其余连接结束的毫秒数。超过该时长便会销毁这些连接，必须大于 `0`。**默认值：** 无超时。
 * `callback` {Function}
 * 返回：{https.Server}
 
@@ -717,7 +723,7 @@ statusCode: 200
 [`import()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import
 [`net.Server`]: net.md#class-netserver
 [`new URL()`]: url.md#new-urlinput-base
-[`server.close()`]: http.md#serverclosecallback
+[`server.close()`]: http.md#servercloseoptions-callback
 [`server.closeAllConnections()`]: http.md#servercloseallconnections
 [`server.closeIdleConnections()`]: http.md#servercloseidleconnections
 [`server.headersTimeout`]: http.md#serverheaderstimeout
@@ -730,5 +736,5 @@ statusCode: 200
 [`tls.connect()`]: tls.md#tlsconnectoptions-callback
 [`tls.createSecureContext()`]: tls.md#tlscreatesecurecontextoptions
 [`tls.createServer()`]: tls.md#tlscreateserveroptions-secureconnectionlistener
-[httpsServerClose]: #serverclosecallback
+[httpsServerClose]: #servercloseoptions-callback
 [sni wiki]: https://en.wikipedia.org/wiki/Server_Name_Indication

@@ -749,7 +749,9 @@ setImmediate(() => {
 ### `performanceNodeTiming.uvMetricsInfoBigInt`
 
 <!-- YAML
-added: v26.11.0
+added:
+ - v26.11.0
+ - v24.23.0
 -->
 
 * 类型：{Object}
@@ -1927,7 +1929,9 @@ added:
 ### `histogram.diff(other)`
 
 <!-- YAML
-added: v26.11.0
+added:
+ - v26.11.0
+ - v24.23.0
 -->
 
 * `other` {Histogram} 此直方图的较早快照。
@@ -2363,7 +2367,9 @@ added: v11.10.0
 ### `histogram.resetCount`
 
 <!-- YAML
-added: v26.11.0
+added:
+ - v26.11.0
+ - v24.23.0
 -->
 
 * 类型：{number}
@@ -2386,7 +2392,9 @@ added:
 ### `histogram.snapshot()`
 
 <!-- YAML
-added: v26.11.0
+added:
+ - v26.11.0
+ - v24.23.0
 -->
 
 * 返回：{Histogram}

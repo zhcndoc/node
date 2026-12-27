@@ -2558,7 +2558,7 @@ changes:
 * `options` {Object}
   * `maxDeflateDynamicTableSize` {number} 设置压缩头字段时动态表的最大大小。**默认值：** `4Kib`。
   * `maxSettings` {number} 设置每个 `SETTINGS` 帧的最大设置条目数。允许的最小值为 `1`。**默认值：** `32`。
-  * `maxSessionMemory`{number} 设置 `Http2Session` 可使用的最大内存，以兆字节为单位，例如 `1` 表示 1 兆字节。最小允许值为 `1`。此限制基于额度，现有 `Http2Stream` 可以超出限制，但超出期间将拒绝创建新的 `Http2Stream` 实例。当前 `Http2Stream` 会话数量、标头压缩表所用的内存、打开的流保留的标头块、排队待发送的数据、未排空的流保留的入站 DATA 帧，以及未确认的 `PING` 和 `SETTINGS` 帧均计入当前用量。超出限制时，会话将停止从套接字读取（施加背压），直到应用程序消费排队的数据。**默认值：** `10`。
+  * `maxSessionMemory`{number} 设置 `Http2Session` 可以使用的最大内存，以兆字节计，例如 `1` 表示 1 MB，下限为 `1`。这是基于额度的限制，现有的 `Http2Stream` 可能超出额度，但超出期间会拒绝新的 `Http2Stream` 实例。`Http2Stream` 数量、头部压缩表的内存用量、打开的流所保留的头部块、排队的出站数据、尚未读取的入站 DATA 帧，以及未确认的 `PING` 和 `SETTINGS` 帧，都计入使用量。超过限制时，会话暂停读取套接字，通过背压等待应用消耗队列数据。如果 `stream.read(n)` 等待的数据加上每块的额外开销和其他流缓存的数据达到 `maxSessionMemory`，则整个会话可能暂停，包括其他流。**默认值：** `10`。
   * `maxHeaderListPairs` {number} 设置头条目的最大数量。
     这类似于 `node:http` 模块中的 [`server.maxHeadersCount`][] 或
     [`request.maxHeadersCount`][]。最小值为 `4`。**默认值：** `128`。
@@ -2714,7 +2714,7 @@ changes:
     **默认值：** `false`。
   * `maxDeflateDynamicTableSize` {number} 设置用于压缩头字段的最大动态表大小。**默认值：** `4Kib`。
   * `maxSettings` {number} 设置每个 `SETTINGS` 帧中设置项的最大数量。允许的最小值为 `1`。**默认值：** `32`。
-  * `maxSessionMemory`{number} 设置 `Http2Session` 可使用的最大内存，以兆字节为单位，例如 `1` 表示 1 兆字节。最小允许值为 `1`。此限制基于额度，现有 `Http2Stream` 可以超出限制，但超出期间将拒绝创建新的 `Http2Stream` 实例。当前 `Http2Stream` 会话数量、标头压缩表所用的内存、打开的流保留的标头块、排队待发送的数据、未排空的流保留的入站 DATA 帧，以及未确认的 `PING` 和 `SETTINGS` 帧均计入当前用量。超出限制时，会话将停止从套接字读取（施加背压），直到应用程序消费排队的数据。**默认值：** `10`。
+  * `maxSessionMemory`{number} 设置 `Http2Session` 可以使用的最大内存，以兆字节计，例如 `1` 表示 1 MB，下限为 `1`。这是基于额度的限制，现有的 `Http2Stream` 可能超出额度，但超出期间会拒绝新的 `Http2Stream` 实例。`Http2Stream` 数量、头部压缩表的内存用量、打开的流所保留的头部块、排队的出站数据、尚未读取的入站 DATA 帧，以及未确认的 `PING` 和 `SETTINGS` 帧，都计入使用量。超过限制时，会话暂停读取套接字，通过背压等待应用消耗队列数据。如果 `stream.read(n)` 等待的数据加上每块的额外开销和其他流缓存的数据达到 `maxSessionMemory`，则整个会话可能暂停，包括其他流。**默认值：** `10`。
   * `maxHeaderListPairs` {number} 设置头部项的最大数量。
     这类似于 `node:http` 模块中的 [`server.maxHeadersCount`][] 或
     [`request.maxHeadersCount`][]。允许的最小值为 `4`。**默认值：** `128`。
@@ -2844,9 +2844,7 @@ changes:
 * `options` {Object}
   * `maxDeflateDynamicTableSize` {number} 设置用于压缩头字段的最大动态表大小。**默认值：** `4Kib`。
   * `maxSettings` {number} 设置每个 `SETTINGS` 帧中的最大设置项数量。允许的最小值是 `1`。**默认值：** `32`。
-  * `maxSessionMemory`{number} 设置 `Http2Session` 可使用的最大内存，以兆字节为单位，例如 `1` 表示 1 兆字节。最小允许值为 `1`。此限制基于额度，现有 `Http2Stream` 可以超出限制，但超出期间将拒绝创建新的 `Http2Stream` 实例。当前 `Http2Stream` 会话数量、标头压缩表所用的内存、打开的流保留的标头块、排队待发送的数据、未排空的流保留的入站 DATA 帧，以及未确认的 `PING` 和 `SETTINGS` 帧均计入当前用量。超出限制时，会话将停止从套接字读取（施加背压），直到应用程序消费排队的数据。
-    对于本地发起的流上收到的标头（包括信息性响应和尾部标头），内存检查不计入整个会话中排队的出站数据。保留的标头仍计入用量。此例外不适用于服务器推送流。
-    **默认值：** `10`。
+  * `maxSessionMemory`{number} 设置 `Http2Session` 可以使用的最大内存，以兆字节计，例如 `1` 表示 1 MB，下限为 `1`。这是基于额度的限制。现有的 `Http2Stream` 可能超出额度，超出期间会拒绝新的 `Http2Stream` 实例。`Http2Stream` 数量、头部压缩表的内存用量、打开的流所保留的头部块、排队的出站数据、尚未读取的入站 DATA 帧，以及未确认的 `PING` 和 `SETTINGS` 帧，都计入使用量。超过限制时，会话会暂停读取套接字，通过背压等待应用消耗队列数据。在本地发起的流上接收头部时（包括信息响应和尾部字段），该次限额检查不计算整个会话中排队的出站数据。留在内存中的头部仍计入限额，服务器推送流不适用此例外。如果 `stream.read(n)` 等待的数据加上每块的额外开销和其他流缓存的数据达到 `maxSessionMemory`，则整个会话可能暂停。**默认值：** `10`。
   * `maxHeaderListPairs` {number} 设置头部项的最大数量。
     这类似于 `server.maxHeadersCount`[] 或
     `request.maxHeadersCount`[] 模块中的 `node:http`。允许的最小值
@@ -3646,9 +3644,9 @@ added: v8.4.0
 
 * `error` {Error}
 
-在接收 [`Http2ServerRequest`][] 的 [`Http2Stream`][] 上调用 `destroy()`。如果提供了 `error`，则会发出 `'error'` 事件，并将 `error` 作为参数传递给该事件的任何监听器。
+销毁请求。如果尚未读到请求末尾，也会在接收该 [`Http2ServerRequest`][] 的 [`Http2Stream`][] 上调用 `destroy()`。如果传入 `error`，则会发出 `'error'` 事件，并把 `error` 作为参数传给事件监听器。
 
-如果流已被销毁，则不执行任何操作。
+如果请求已经销毁，则无任何效果。
 
 #### `request.headers`
 
@@ -3763,7 +3761,7 @@ added: v8.4.0
 #### `request.signal`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.3.0
 -->
 
 * 类型：{AbortSignal}
@@ -3918,12 +3916,12 @@ added: v8.4.0
 #### 事件：`'sendingHeaders'`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.3.0
 -->
 
 就在响应头序列化和发送 `HEADERS` 帧之前同步发出，且只发出一次。调用监听器时，`this` 绑定到响应对象，且 `response.headersSent` 仍为 `false`。监听器可以对出站消息做最后的更改，例如读取标头，或通过 [`response.setHeader()`][]、`response.appendHeader()` 和 `response.removeHeader()` 修改标头，也可更改 `response.statusCode`。
 
-任何发送响应头的方式都会触发此事件（[`response.writeHead()`][]、首次调用 [`response.write()`][] 或 [`response.end()`][] 时发送的隐式标头，以及 `response.flushHeaders()`），因此各个独立的中间件都可以注册监听器，无需相互协调。监听器按注册顺序运行，且须同步执行。推迟到 `await` 之后的更改发生在标头发送之后，不会生效。
+每条刷新响应头的路径都会发出此事件，包括 [`response.writeHead()`][]、首次 [`response.write()`][] 或 [`response.end()`][] 隐式发送响应头，以及 `response.flushHeaders()`。因此，不同中间件可以分别注册监听器，无需彼此协调。监听器按注册顺序同步运行，Node.js 不等待返回的 Promise。在监听器的同步部分修改响应头和状态。推迟到 `await` 之后的操作发生在响应头发送之后，只有同步修改才会生效。
 
 这是 HTTP/1 [`'sendingHeaders'`](http.md#event-sendingheaders) 事件的 HTTP/2 对应事件。
 
@@ -3970,6 +3968,16 @@ const server = http2.createServer((req, res) => {
 });
 ```
 
+#### `response.closed`
+
+<!-- YAML
+added: v27.0.0-alpha.0.5.0
+-->
+
+* 类型：{boolean}
+
+响应关闭后为 `true`，包括客户端在服务器发出响应前取消流的情况。
+
 #### `response.connection`
 
 <!-- YAML
@@ -3982,6 +3990,16 @@ deprecated: v13.0.0
 * 类型：{net.Socket|tls.TLSSocket}
 
 参见 [`response.socket`][]。
+
+#### `response.cork()`
+
+<!-- YAML
+added:
+  - v13.2.0
+  - v12.16.0
+-->
+
+在支撑响应的 [`Http2Stream`][] 上调用 `cork()`。参见 [`writable.cork()`][]。
 
 #### `response.createPushResponse(headers, callback)`
 
@@ -3999,6 +4017,28 @@ changes:
   * `res` {http2.Http2ServerResponse} 新创建的 Http2ServerResponse 对象
 
 使用给定的头调用 [`http2stream.pushStream()`][]，如果成功，则将给定的 [`Http2Stream`][] 包装在新创建的 `Http2ServerResponse` 上作为回调参数。当 `Http2ServerRequest` 关闭时，回调将带有错误 `ERR_HTTP2_INVALID_STREAM` 被调用。
+
+#### `response.destroy([error])`
+
+<!-- YAML
+added: v8.4.0
+-->
+
+* `error` {Error}
+
+在支撑响应的 [`Http2Stream`][] 上调用 `destroy()`。如果传入 `error`，也会将其传递过去。
+
+如果响应已经销毁，则无任何效果。
+
+#### `response.destroyed`
+
+<!-- YAML
+added: v27.0.0-alpha.0.5.0
+-->
+
+* 类型：{boolean}
+
+调用 `response.destroy()` 或响应关闭后为 `true`，包括正常完成的情形。
 
 #### `response.end([data[, encoding]][, callback])`
 
@@ -4036,6 +4076,16 @@ deprecated:
 * 类型：{boolean}
 
 指示响应是否完成的布尔值。开始为 `false`。在 [`response.end()`][] 执行后，值将为 `true`。
+
+#### `response.flushHeaders()`
+
+<!-- YAML
+added: v8.4.0
+-->
+
+刷新响应头。若尚未发送，则会用当前的 `response.statusCode` 调用 [`response.writeHead()`][]。
+
+如果响应头已经发送或响应已经关闭，则无任何效果。
 
 #### `response.getHeader(name)`
 
@@ -4310,6 +4360,28 @@ added: v8.4.0
 
 支持响应的 [`Http2Stream`][] 对象。
 
+#### `response.uncork()`
+
+<!-- YAML
+added:
+  - v13.2.0
+  - v12.16.0
+-->
+
+在支撑响应的 [`Http2Stream`][] 上调用 `uncork()`。参见 [`writable.uncork()`][]。
+
+#### `response.writableCorked`
+
+<!-- YAML
+added:
+  - v13.2.0
+  - v12.16.0
+-->
+
+* 类型：{number}
+
+支撑响应的 [`Http2Stream`][] 的 [`writable.writableCorked`][] 值。
+
 #### `response.writableEnded`
 
 <!-- YAML
@@ -4319,6 +4391,66 @@ added: v12.9.0
 * 类型：{boolean}
 
 在调用 [`response.end()`][] 后为 `true`。此属性不指示数据是否已刷新，为此请使用 [`writable.writableFinished`][]。
+
+#### `response.writableFinished`
+
+<!-- YAML
+added:
+  - v14.5.0
+  - v12.18.3
+-->
+
+* 类型：{boolean}
+
+响应头已发送，且支撑响应的 [`Http2Stream`][] 报告 [`writable.writableFinished`][] 时，为 `true`。对于 `HEAD` 请求，流的可写端从一开始就已结束，因此响应会等待响应头。此属性可以在响应发出 `'finish'` 之前变为 `true`。
+
+#### `response.writableHighWaterMark`
+
+<!-- YAML
+added:
+  - v14.5.0
+  - v12.18.3
+-->
+
+* 类型：{number}
+
+支撑响应的 [`Http2Stream`][] 的 [`writable.writableHighWaterMark`][] 值。
+
+#### `response.writableLength`
+
+<!-- YAML
+added:
+  - v14.5.0
+  - v12.18.3
+-->
+
+* 类型：{number}
+
+支撑响应的 [`Http2Stream`][] 的 [`writable.writableLength`][] 值，即排队等候写入的字节数。
+
+#### `response.writableNeedDrain`
+
+<!-- YAML
+added:
+  - v26.1.0
+  - v24.16.0
+-->
+
+* 类型：{boolean}
+
+支撑响应的 [`Http2Stream`][] 的 [`writable.writableNeedDrain`][] 值。
+
+#### `response.writableObjectMode`
+
+<!-- YAML
+added:
+  - v26.1.0
+  - v24.16.0
+-->
+
+* 类型：{boolean}
+
+始终为 `false`。
 
 #### `response.write(chunk[, encoding][, callback])`
 
@@ -4553,7 +4685,7 @@ HTTP/2 要求请求具有 `:authority` 伪头部或 `host` 头部。直接构建
 
 如果不存在 `:authority`，兼容性 API 将回退到 `host`。有关更多信息，请参见 [`request.authority`][]。但是，如果不使用兼容性 API（或直接使用 `req.headers`），则需要自己实现任何回退行为。
 
-[ALPN 协议 ID]: https://www.iana.org/assignments/tls-extensiontype-values/tls-extensiontype-values.xhtml#alpn-protocol-ids
+[ALPN Protocol ID]: https://www.iana.org/assignments/tls-extensiontype-values/tls-extensiontype-values.xhtml#alpn-protocol-ids
 [ALPN 协商]: #alpn-negotiation
 [兼容性 API]: #compatibility-api
 [DEP0202]: deprecations.md#dep0202-http1incomingmessage-and-http1serverresponse-options-of-http2-servers
@@ -4562,7 +4694,7 @@ HTTP/2 要求请求具有 `:authority` 伪头部或 `host` 头部。直接构建
 [HTTP/2 头部对象]: #headers-object
 [HTTP/2 原始头部]: #raw-headers
 [HTTP/2 设置对象]: #settings-object
-[HTTP/2 未加密]: https://http2.github.io/faq/#does-http2-require-encryption
+[HTTP/2 Unencrypted]: https://http2.github.io/faq/#does-http2-require-encryption
 [HTTPS]: https.md
 [Invalid character handling in header names and values]: #invalid-character-handling-in-header-names-and-values
 [Performance Observer]: perf_hooks.md
@@ -4623,8 +4755,11 @@ HTTP/2 要求请求具有 `:authority` 伪头部或 `host` 头部。直接构建
 [`tls.TLSSocket`]: tls.md#class-tlstlssocket
 [`tls.connect()`]: tls.md#tlsconnectoptions-callback
 [`tls.createServer()`]: tls.md#tlscreateserveroptions-secureconnectionlistener
+[`writable.cork()`]: stream.md#writablecork
+[`writable.uncork()`]: stream.md#writableuncork
+[`writable.writableCorked`]: stream.md#writablewritablecorked
 [`writable.writableFinished`]: stream.md#writablewritablefinished
+[`writable.writableHighWaterMark`]: stream.md#writablewritablehighwatermark
+[`writable.writableLength`]: stream.md#writablewritablelength
+[`writable.writableNeedDrain`]: stream.md#writablewritableneeddrain
 [错误代码]: #error-codes-for-rst_stream-and-goaway
-[HTTP/2 Headers Object]: #headers-object
-[HTTP/2 Raw Headers]: #raw-headers
-[HTTP/2 Unencrypted]: https://http2.github.io/faq/#does-http2-require-encryption

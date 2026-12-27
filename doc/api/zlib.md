@@ -206,6 +206,8 @@ for (let i = 0; i < 30000; ++i) {
 
 强烈建议缓存压缩操作的结果以避免重复工作。
 
+异步 `zlib` API 在线程池中执行，工作线程在操作期间通过原始指针访问输入和输出缓冲区。异步压缩或解压操作完成前，不得分离传入或生成的缓冲区的底层 `ArrayBuffer`（例如使用 `ArrayBuffer.prototype.transfer()`），也不得通过结构化克隆或 `postMessage()` 传输，或通过 `ResizableArrayBuffer.prototype.resize()` 改变长度。这些操作会使工作线程正在读写的内存失效，导致操作报错。
+
 ## 压缩 HTTP 请求和响应
 
 `node:zlib` 模块可用于实现支持由 [HTTP](https://tools.ietf.org/html/rfc7230#section-4.2) 定义的 `gzip`、`deflate`、`br` 和 `zstd` 内容编码机制。
@@ -1519,7 +1521,9 @@ added: v26.8.0
 ### `zipEntry.rawContentSync([options])`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 * `options` {Object} 请参阅 [`zipEntry.rawContent()`][]。
@@ -1530,7 +1534,9 @@ added: v27.0.0-alpha.0.0.0
 ### `zipEntry.rawContentIterator([options])`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 * `options` {Object}
@@ -1973,7 +1979,9 @@ added: v0.11.4
 <!-- YAML
 added: v0.7.0
 changes:
-  - version: v26.11.0
+  - version:
+     - v26.11.0
+     - v24.23.0
     pr-url: https://github.com/nodejs/node/pull/66157
     description: Brotli streams preserve parameters and dictionary on reset.
 -->
@@ -2118,7 +2126,9 @@ crc = zlib.crc32(Buffer.from('world', 'utf16le'), crc);  // 4150509955
 ## `zlib.crc32c(data[, value])`
 
 <!-- YAML
-added: v27.0.0-alpha.0.0.0
+added:
+ - v27.0.0-alpha.0.0.0
+ - v26.14.0
 -->
 
 * `data` {字符串|Buffer|TypedArray|DataView} 当 `data` 是字符串时，它将在用于计算之前被编码为 UTF-8。
@@ -2145,6 +2155,60 @@ const zlib = require('node:zlib');
 
 let crc = zlib.crc32c('hello');  // 2591144780
 crc = zlib.crc32c('world', crc);  // 1456190592
+```
+
+## `zlib.crc64nvme(data[, value])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `data` {字符串|Buffer|TypedArray|DataView} 当 `data` 是字符串时，它将在用于计算之前被编码为 UTF-8。
+* `value` {bigint} 可选的初始值，必须是 64 位无符号整数。**默认值：** `0n`
+* 返回：{bigint} 包含校验和的 64 位无符号整数。
+
+使用 [NVM 命令集规范][NVM Command Set Specification] 定义的 CRC-64/NVME 算法计算 `data` 的 64 位[循环冗余校验][Cyclic Redundancy Check]。该算法也称 CRC-64/Rocksoft。若指定 `value`，则用作校验和的初始值，否则从 `0n` 开始。与 [`zlib.crc32()`][] 类似，可将前一次调用的结果作为 `value` 传入，以继续计算校验和。
+
+校验和超出 JavaScript number 可精确表示的范围，因此 `value` 和返回值均为 `bigint`。
+
+CRC-64/NVME 是 Amazon S3 及其兼容服务使用的校验算法之一，可覆盖整个对象，也用于保护 NVMe 设备上的数据。其他 64 位 CRC（例如 `.xz` 文件格式的 CRC-64/XZ）是不同的校验算法，输入相同时结果也可能不同。
+
+CRC 算法旨在计算校验和并检测数据传输中的错误。它不适用于加密身份验证。
+
+字符串使用 UTF-8 编码，与 [`zlib.crc32()`][] 相同。
+
+```mjs
+import zlib from 'node:zlib';
+
+let crc = zlib.crc64nvme('hello');  // 3708579534351778391n
+crc = zlib.crc64nvme('world', crc);  // 8526996760370082803n
+```
+
+```cjs
+const zlib = require('node:zlib');
+
+let crc = zlib.crc64nvme('hello');  // 3708579534351778391n
+crc = zlib.crc64nvme('world', crc);  // 8526996760370082803n
+```
+
+通过 HTTP 请求头（例如 `x-amz-checksum-crc64nvme`）发送校验和时，会对大端字节序的 8 字节值进行 Base64 编码：
+
+```mjs
+import zlib from 'node:zlib';
+import { Buffer } from 'node:buffer';
+
+const buf = Buffer.alloc(8);
+buf.writeBigUInt64BE(zlib.crc64nvme('123456789'));
+console.log(buf.toString('base64'));  // Prints: rosUhgp5mIg=
+```
+
+```cjs
+const zlib = require('node:zlib');
+const { Buffer } = require('node:buffer');
+
+const buf = Buffer.alloc(8);
+buf.writeBigUInt64BE(zlib.crc64nvme('123456789'));
+console.log(buf.toString('base64'));  // Prints: rosUhgp5mIg=
 ```
 
 ## `zlib.createBrotliCompress([options])`
@@ -3129,8 +3193,9 @@ added: v25.9.0
 [Brotli 压缩器选项]: #compressor-options
 [Brotli 解压器选项]: #decompressor-options
 [Brotli 参数]: #brotli-constants
-[循环冗余校验]: https://en.wikipedia.org/wiki/Cyclic_redundancy_check
+[Cyclic redundancy check]: https://en.wikipedia.org/wiki/Cyclic_redundancy_check
 [内存使用调优]: #memory-usage-tuning
+[NVM Command Set Specification]: https://nvmexpress.org/specifications/
 [RFC 3720]: https://www.rfc-editor.org/rfc/rfc3720.html
 [RFC 7932]: https://www.rfc-editor.org/rfc/rfc7932.html
 [Streams API]: stream.md
@@ -3164,7 +3229,7 @@ added: v25.9.0
 [`ZstdCompress`]: #class-zlibzstdcompress
 [`ZstdDecompress`]: #class-zlibzstddecompress
 [`buffer.kMaxLength`]: buffer.md#bufferkmaxlength
-[`deflateInit2` 和 `inflateInit2`]: https://zlib.net/manual.html#Advanced
+[`deflateInit2` and `inflateInit2`]: https://zlib.net/manual.html#Advanced
 [`node:stream/iter`]: stream_iter.md
 [`pipeTo()`]: stream_iter.md#pipetosource-transforms-writer-options
 [`pipeline()`]: stream.md#streampipelinesource-transforms-destination-callback
@@ -3209,8 +3274,5 @@ added: v25.9.0
 [`zlib.getMaxZipContentSize()`]: #zlibgetmaxzipcontentsize
 [`zlib.zstdCompress()`]: #zlibzstdcompressbuffer-options-callback
 [便捷方法]: #convenience-methods
-[zlib 文档]: https://zlib.net/manual.html#Constants
+[zlib documentation]: https://zlib.net/manual.html#Constants
 [zlib.createGzip 示例]: #zlib
-[convenience methods]: #convenience-methods
-[Cyclic redundancy check]: https://en.wikipedia.org/wiki/Cyclic_redundancy_check
-[zlib.createGzip example]: #zlib

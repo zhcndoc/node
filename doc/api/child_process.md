@@ -573,6 +573,8 @@ const defaults = {
 
 `env` 中的 `undefined` 值将被忽略。
 
+`env` 中的键不能为空，也不能包含 `=`，否则会抛出 `ERR_INVALID_ARG_VALUE`。在 Windows 上，允许以 `=` 开头。
+
 > 将 `signal` 选项用作资源清理机制，以销毁长期运行的子进程，已弃用。`signal` 选项仍适用于取消操作、外部传播的中止和超时。参见
 > [DEP0209](deprecations.md#dep0209-using-abortsignal-to-dispose-of-resources)。
 
@@ -872,10 +874,7 @@ _值得注意的是，当在父进程和子进程之间建立 IPC 通道，且�
 
 ## 同步进程创建
 
-[`child_process.spawnSync()`][]、[`child_process.execSync()`][] 和
-[`child_process.execFileSync()`][] 方法是同步的，会阻塞
-Node.js 事件循环，暂停任何附加代码的执行，直到派生的
-进程退出。
+[`child_process.spawnSync()`][]、[`child_process.execSync()`][] 和 [`child_process.execFileSync()`][] 是同步方法，会阻塞 Node.js 事件循环。只有子进程退出且其管道标准输入输出流到达 EOF 后，才会继续执行其他代码。
 
 像这样的阻塞调用主要用于简化通用
 脚本任务，以及简化启动时应用程序配置
@@ -1116,6 +1115,8 @@ changes:
 子进程完全关闭才会返回。当遇到超时且
 发送了 `killSignal` 时，该方法直到进程完全退出才会返回。如果进程拦截并处理 `SIGTERM` 信号
 且未退出，父进程将等待直到子进程退出。
+
+等待子进程完全关闭，不仅要等它退出，还要等管道 `stdout` 和 `stderr` 到达 EOF。如果子进程创建了继承管道写端文件描述符的后代进程，例如使用 `detached: true`，即使直接子进程已退出，`child_process.spawnSync()` 和 [`child_process.execSync()`][]、[`child_process.execFileSync()`][] 仍会阻塞，直至这些文件描述符关闭或达到 `timeout`。
 
 **如果启用了 `shell` 选项，请勿将未经清理的用户输入传递给此
 函数。任何包含 shell 元字符的输入都可能被用于触发
@@ -1841,7 +1842,9 @@ subprocess.stdout.on('data', (data) => {
 ### `subprocess.timedOut`
 
 <!-- YAML
-added: v27.0.0-alpha.0.1.0
+added:
+ - v27.0.0-alpha.0.1.0
+ - v26.14.0
 -->
 
 * 类型：{boolean} 因 `timeout` 选项指定的时间已到而终止子进程时，设为 `true`。

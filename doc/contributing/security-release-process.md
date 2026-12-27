@@ -33,10 +33,11 @@
 | NodeSource              | Rafael          | 2026年7月29日  |
 | NodeSource 和 Platformatic | Rafael / Antoine | 2026年10月21日 |
 | Platformatic | Antoine | 2026年11月11日 |
-| Datadog                 | Bryan           |              |
-| IBM                     | Joe             |              |
-| Platformatic            | Matteo          |              |
-| NodeSource              | Juan            |              |
+| Platformatic | Antoine | 2026 年 12 月 9 日 |
+| Datadog                     | Bryan            |              |
+| IBM                         | Joe              |              |
+| Platformatic                | Matteo           |              |
+| NodeSource                  | Juan             |              |
 
 ## 规划
 
@@ -62,6 +63,7 @@
   * 使用 `git node security --request-cve` 为这些报告申请 CVE。
   * 在申请 CVE 之前，请确保 CI 处于绿色状态。
   * 通过 [此 issue](https://github.com/nodejs/security-wg/issues/1419) 检查是否需要为自上次安全发布以来变为 EOL 的任何版本签发 CVE。
+  * 若在 `.ncurc` 中设置 `cve_source: openjs-cna`，CVE 编号将通过 [OpenJS Foundation CNA](#post-release)[] 预留。两种方式都会将保留的编号更新到 HackerOne 报告。需要监督的漏洞类别会等待 CNA 协调员确认，命令会在 `vulnerabilities.json` 中保存待处理请求，重新运行即可继续。随后由 [security-release][] 仓库向 MITRE 发布，参见[发布后]。
 
 * [ ] 5\. **选择或更新发布日期：**
   * 就计划中的发布日期达成一致。
@@ -137,7 +139,7 @@
   * 关闭 HackerOne 报告：
     * 关闭已解决（Resolved）
     * 请求披露（Request Disclosure）
-    * 请求发布 H1 CVE 请求
+    * 请求发布 HackerOne 保留的 CVE。_若由 OpenJS Foundation CNA 保留 CVE，请按下一步处理。_
     * 如果报告者不接受披露，请遵循此流程：
       删除引用文本框中的原始报告引用，并插入你希望附加到该 CVE 的公开 URL。
       然后取消勾选 HackerOne 页面底部的 Public Disclosure 复选框。
@@ -145,6 +147,13 @@
   * 将漏洞的机器可读 JSON 描述提交 PR 到 [core](https://github.com/nodejs/security-wg/tree/HEAD/vuln/core)
     漏洞数据库。
   * [ ] 在 [Security Release Stewards](https://github.com/nodejs/node/blob/HEAD/doc/contributing/security-release-process.md#security-release-stewards) 中将自己添加为负责人。
+
+* [ ] 2\. **向 MITRE 发布 CVE（仅适用于 OpenJS Foundation CNA 流程）：**
+  * 若 `cve_source` 为 `hackerone`（默认），请跳过此步骤。HackerOne 会在披露时自动发布到 MITRE。
+  * 合并 [security-release][] 仓库中的安全发布拉取请求，会触发其 `Publish CVEs` 工作流。该工作流会通过 OpenJS Foundation CNA 发布 `vulnerabilities.json` 中列出的所有已预留 CVE，无需手动执行。
+  * 工作流会等所有修补版本出现在 <https://nodejs.org/dist/> 后才发布，因此应在版本可用后检查记录，按原定时间合并拉取请求。
+  * [ ] 检查工作流运行摘要。运行失败时，会在 `security-release` 仓库打开问题，指派给 CNA 协调员和合并人，列出需转达给 OpenJS CNA 的各条 CVE 详情。
+  * 运行成功后约 15 分钟，记录会出现在 <https://www.cve.org/>。
 
 ## 添加安全回退选项
 
@@ -193,7 +202,7 @@ node --security-revert=CVE-2024-1234 --security-revert=CVE-2024-XXXX
 
 ### 更新 CVE
 
-更正 CVE 信息的步骤如下：
+对于由 HackerOne 分配的 CVE，按以下步骤更正信息：
 
 * 前往程序中的 “CVE IDs” 部分
   部分（<https://hackerone.com/nodejs/cve_requests>）
@@ -202,4 +211,7 @@ node --security-revert=CVE-2024-1234 --security-revert=CVE-2024-XXXX
 * 在表单中包含所有需要更新的详细信息
 * 提交请求
 
+对于由 OpenJS Foundation CNA 分配的 CVE，请更正 [security-release][] 仓库中的 `vulnerabilities.json`，并请 OpenJS CNA 协调员更新记录。自动更新机制还在规划中，参见该仓库 README。
+
+[OpenJS Foundation CNA]: https://github.com/openjs-foundation/security-advisories
 [security-release]: https://github.com/nodejs-private/security-release

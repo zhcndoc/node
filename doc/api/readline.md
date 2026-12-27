@@ -594,6 +594,10 @@ added: v17.0.0
 
 <!-- YAML
 added: v17.0.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/68295
+    description: The `bracketedPaste` option is supported now.
 -->
 
 * `options` {Object}
@@ -614,6 +618,7 @@ added: v17.0.0
   * `tabSize` {integer} 制表符等于的空格数（最小 1）。
     **默认：** `8`。
   * `signal` {AbortSignal} 允许使用 AbortSignal 关闭接口。
+  * `bracketedPaste` {boolean} 若为 `true`，输入处于原始模式时启用终端的括号式粘贴模式。粘贴文本的起点和终点会分别通过 `'keypress'` 事件报告，其 `key.name` 为 `'paste-start'` 和 `'paste-end'`。只有 `terminal` 为 `true`、`output` 是 TTY，且环境变量 `TERM` 不为 `dumb` 时才生效。**默认值：** `false`。
 * 返回：{readlinePromises.Interface}
 
 `readlinePromises.createInterface()` 方法创建一个新的 `readlinePromises.Interface` 实例。
@@ -786,33 +791,36 @@ changes:
 <!-- YAML
 added: v0.1.98
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/68295
+    description: The `bracketedPaste` option is supported now.
   - version:
       - v15.14.0
       - v14.18.0
     pr-url: https://github.com/nodejs/node/pull/37932
-    description: "现在支持 `signal` 选项。"
+    description: The `signal` option is supported now.
   - version:
       - v15.8.0
       - v14.18.0
     pr-url: https://github.com/nodejs/node/pull/33662
-    description: "现在支持 `history` 选项。"
+    description: The `history` option is supported now.
   - version: v13.9.0
     pr-url: https://github.com/nodejs/node/pull/31318
-    description: "现在支持 `tabSize` 选项。"
+    description: The `tabSize` option is supported now.
   - version:
     - v8.3.0
     - v6.11.4
     pr-url: https://github.com/nodejs/node/pull/13497
-    description: "移除 `crlfDelay` 选项的最大限制。"
+    description: Remove max limit of `crlfDelay` option.
   - version: v6.6.0
     pr-url: https://github.com/nodejs/node/pull/8109
-    description: "现在支持 `crlfDelay` 选项。"
+    description: The `crlfDelay` option is supported now.
   - version: v6.3.0
     pr-url: https://github.com/nodejs/node/pull/7125
-    description: "现在支持 `prompt` 选项。"
+    description: The `prompt` option is supported now.
   - version: v6.0.0
     pr-url: https://github.com/nodejs/node/pull/6352
-    description: "`historySize` 现在可以为 `0`。"
+    description: The `historySize` option can be `0` now.
 -->
 
 * `options` {Object}
@@ -834,6 +842,7 @@ changes:
     **默认：** `8`。
   * `signal` {AbortSignal} 允许使用 AbortSignal 关闭接口。
     中止信号将在内部调用接口上的 `close`。
+  * `bracketedPaste` {boolean} 若为 `true`，输入处于原始模式时启用终端的括号式粘贴模式。粘贴文本的起点和终点会分别通过 `'keypress'` 事件报告，其 `key.name` 为 `'paste-start'` 和 `'paste-end'`。只有 `terminal` 为 `true`、`output` 是 TTY，且环境变量 `TERM` 不为 `dumb` 时才生效。**默认值：** `false`。
 * 返回：{readline.Interface}
 
 `readline.createInterface()` 方法创建一个新的 `readline.Interface` 实例。

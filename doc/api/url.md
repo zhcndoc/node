@@ -717,23 +717,21 @@ added: v23.8.0
 ```js
 const myPattern = new URLPattern('https://nodejs.org/docs/latest/api/*.html');
 console.log(myPattern.exec('https://nodejs.org/docs/latest/api/dns.html'));
-// 打印：
-// {
-//  "hash": { "groups": {  "0": "" },  "input": "" },
-//  "hostname": { "groups": {}, "input": "nodejs.org" },
-//  "inputs": [
-//    "https://nodejs.org/docs/latest/api/dns.html"
-//  ],
-//  "password": { "groups": {  "0": "" }, "input": "" },
-//  "pathname": { "groups": {  "0": "dns" }, "input": "/docs/latest/api/dns.html" },
-//  "port": { "groups": {}, "input": "" },
-//  "protocol": { "groups": {}, "input": "https" },
-//  "search": { "groups": {  "0": "" }, "input": "" },
-//  "username": { "groups": {  "0": "" }, "input": "" }
+// Prints:
+// [Object: null prototype] {
+//   hash: { groups: { '0': '' }, input: '' },
+//   hostname: { groups: {}, input: 'nodejs.org' },
+//   inputs: [ 'https://nodejs.org/docs/latest/api/dns.html' ],
+//   password: { groups: { '0': '' }, input: '' },
+//   pathname: { groups: { '0': 'dns' }, input: '/docs/latest/api/dns.html' },
+//   port: { groups: {}, input: '' },
+//   protocol: { groups: {}, input: 'https' },
+//   search: { groups: { '0': '' }, input: '' },
+//   username: { groups: { '0': '' }, input: '' }
 // }
 
 console.log(myPattern.test('https://nodejs.org/docs/latest/api/dns.html'));
-// 打印：true
+// Prints: true
 ```
 
 要查找多个模式中哪个与 URL 匹配，请参阅 [`URLPatternList`][]。
@@ -792,19 +790,17 @@ console.log(myPattern.test('https://nodejs.org/docs/latest/api/dns.html'));
 ```js
 const myPattern = new URLPattern('https://nodejs.org/docs/latest/api/*.html');
 console.log(myPattern.exec('https://nodejs.org/docs/latest/api/dns.html'));
-// 打印：
-// {
-//  "hash": { "groups": {  "0": "" },  "input": "" },
-//  "hostname": { "groups": {}, "input": "nodejs.org" },
-//  "inputs": [
-//    "https://nodejs.org/docs/latest/api/dns.html"
-//  ],
-//  "password": { "groups": {  "0": "" }, "input": "" },
-//  "pathname": { "groups": {  "0": "dns" }, "input": "/docs/latest/api/dns.html" },
-//  "port": { "groups": {}, "input": "" },
-//  "protocol": { "groups": {}, "input": "https" },
-//  "search": { "groups": {  "0": "" }, "input": "" },
-//  "username": { "groups": {  "0": "" }, "input": "" }
+// Prints:
+// [Object: null prototype] {
+//   hash: { groups: { '0': '' }, input: '' },
+//   hostname: { groups: {}, input: 'nodejs.org' },
+//   inputs: [ 'https://nodejs.org/docs/latest/api/dns.html' ],
+//   password: { groups: { '0': '' }, input: '' },
+//   pathname: { groups: { '0': 'dns' }, input: '/docs/latest/api/dns.html' },
+//   port: { groups: {}, input: '' },
+//   protocol: { groups: {}, input: 'https' },
+//   search: { groups: { '0': '' }, input: '' },
+//   username: { groups: { '0': '' }, input: '' }
 // }
 ```
 
@@ -833,7 +829,7 @@ console.log(myPattern.test('https://nodejs.org/docs/latest/api/dns.html'));
 ### 类：`URLPatternList`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.3.0
 -->
 
 > 稳定性：1.0 - 早期开发
@@ -1634,7 +1630,9 @@ added:
   - v15.7.0
   - v14.18.0
 changes:
-  - version: v27.0.0-alpha.0.2.0
+  - version:
+    - v27.0.0-alpha.0.2.0
+    - v26.15.1
     pr-url: https://github.com/nodejs/node/pull/67454
     description: The own enumerable properties of the `url` argument are now
                  only carried over when `url` is a WHATWG `URL` instance created
@@ -1644,7 +1642,8 @@ changes:
     - v19.9.0
     - v18.17.0
     pr-url: https://github.com/nodejs/node/pull/46989
-    description: "返回的对象还将包含 `url` 参数的所有自有可枚举属性。"
+    description: The returned object will also contain all the own enumerable
+                 properties of the `url` argument.
 -->
 
 * `url` {URL} 要转换为选项对象的 [WHATWG URL][] 对象。

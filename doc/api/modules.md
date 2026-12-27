@@ -453,6 +453,8 @@ Node.js 有几个编译到二进制文件中的模块。这些模块在本文档
 
 当被 `require()` 加载时，某些内置模块必须使用 `node:` 前缀请求。此要求旨在防止新引入的内置模块与已经占用该名称的用户空间包发生冲突。目前需要 `node:` 前缀的内置模块有：
 
+* [`node:bench`][]
+* [`node:bench/reporters`][]
 * [`node:ffi`][]
 * [`node:sea`][]
 * [`node:sqlite`][]
@@ -1088,6 +1090,8 @@ added: v0.5.1
 [`module.registerHooks()`]: module.md#moduleregisterhooksoptions
 [`module` 核心模块]: module.md
 [`module` 对象]: #the-module-object
+[`node:bench/reporters`]: bench.md#benchmark-reporters
+[`node:bench`]: bench.md
 [`node:ffi`]: ffi.md
 [`node:sea`]: single-executable-applications.md#single-executable-application-api
 [`node:sqlite`]: sqlite.md
@@ -1098,7 +1102,7 @@ added: v0.5.1
 [`process.features.require_module`]: process.md#processfeaturesrequire_module
 [`require.main`]: #requiremain
 [exports 快捷方式]: #exports-shortcut
-[module 命名空间对象]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import#module_namespace_object
+[module namespace object]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import#module_namespace_object
 [模块解析]: #all-together
 [原生扩展]: addons.md
 [子路径导出]: packages.md#subpath-exports

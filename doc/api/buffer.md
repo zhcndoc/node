@@ -76,6 +76,8 @@ const buf6 = Buffer.from('tést');
 const buf7 = Buffer.from('tést', 'latin1');
 ```
 
+<a id="buffers-and-character-encodings"></a>
+
 ## Buffer 与字符编码
 
 <!-- YAML
@@ -927,7 +929,9 @@ console.log(`${str}: ${str.length} characters, ` +
 ### 静态方法：`Buffer.stringLength(input[, encoding])`
 
 <!-- YAML
-added: v26.11.0
+added:
+ - v26.11.0
+ - v24.23.0
 -->
 
 * `input` {Buffer | ArrayBuffer | TypedArray} 将被解码的字节。
@@ -3430,6 +3434,86 @@ console.log(buf.subarray(-5, -2).toString());
 // （相当于 buf.subarray(1, 4)。）
 ```
 
+### `buf.<encoding>Slice([start[, end]])`
+
+* `start` {integer} 开始转换的字节偏移量。**默认值：** `0`。
+* `end` {integer} 结束转换的字节偏移量，不包含该位置。**默认值：** [`buf.length`][]。
+* 返回值：{string}
+
+使用固定编码将 `buf` 中一定范围的字节转换为字符串。可用方法如下：
+
+| 方法 | 编码 |
+| ---------------------- | ------------- |
+| `buf.asciiSlice()`     | `'ascii'`     |
+| `buf.base64Slice()`    | `'base64'`    |
+| `buf.base64urlSlice()` | `'base64url'` |
+| `buf.hexSlice()`       | `'hex'`       |
+| `buf.latin1Slice()`    | `'latin1'`    |
+| `buf.ucs2Slice()`      | `'utf16le'`   |
+| `buf.utf8Slice()`      | `'utf8'`      |
+
+各种编码的详情见[缓冲区与字符编码][character encodings]。`base64Slice()`、`base64urlSlice()` 和 `hexSlice()` 会将字节编码为文本，其余方法将字节解码为文本。
+
+对于有效的字节范围，这些方法与 [`buf.toString(encoding, start, end)`][`buf.toString()`] 返回相同的字符串，无需查找编码或将索引限制在范围内。通用场景仍推荐使用 [`buf.toString()`][]。在编码已知时，可使用这些方法。
+
+非整数索引会向零截断。对于非空缓冲区，负索引会抛出 [`ERR_OUT_OF_RANGE`][]。如果两个索引都为非负且 `end` 小于或等于 `start`，则返回空字符串，即使索引超过 [`buf.length`][]。其他情况下，`end` 超过 [`buf.length`][] 会抛出 [`ERR_OUT_OF_RANGE`][]。空缓冲区直接返回空字符串，无需检查索引。
+
+与 [`buf.slice()`][] 不同，这些方法返回字符串，而不是 `Buffer` 视图。索引按字节计算，可能截断多字节字符。解码此类范围时，遵循所选编码的规则。
+
+```mjs
+import { Buffer } from 'node:buffer';
+
+const buf = Buffer.from('hello');
+
+console.log(buf.utf8Slice(1, 4));
+// Prints: ell
+console.log(buf.hexSlice(1, 4));
+// Prints: 656c6c
+console.log(buf.asciiSlice());
+// Prints: hello
+console.log(buf.latin1Slice());
+// Prints: hello
+console.log(buf.base64Slice());
+// Prints: aGVsbG8=
+console.log(buf.base64urlSlice());
+// Prints: aGVsbG8
+console.log(Buffer.from('hello', 'utf16le').ucs2Slice());
+// Prints: hello
+console.log(buf.utf8Slice(1.9, 4.9));
+// Prints: ell
+console.log(buf.utf8Slice(4, 1));
+// Prints an empty string.
+buf.utf8Slice(0, 100);
+// Throws ERR_OUT_OF_RANGE.
+```
+
+```cjs
+const { Buffer } = require('node:buffer');
+
+const buf = Buffer.from('hello');
+
+console.log(buf.utf8Slice(1, 4));
+// Prints: ell
+console.log(buf.hexSlice(1, 4));
+// Prints: 656c6c
+console.log(buf.asciiSlice());
+// Prints: hello
+console.log(buf.latin1Slice());
+// Prints: hello
+console.log(buf.base64Slice());
+// Prints: aGVsbG8=
+console.log(buf.base64urlSlice());
+// Prints: aGVsbG8
+console.log(Buffer.from('hello', 'utf16le').ucs2Slice());
+// Prints: hello
+console.log(buf.utf8Slice(1.9, 4.9));
+// Prints: ell
+console.log(buf.utf8Slice(4, 1));
+// Prints an empty string.
+buf.utf8Slice(0, 100);
+// Throws ERR_OUT_OF_RANGE.
+```
+
 ### `buf.slice([start[, end]])`
 
 <!-- YAML
@@ -3853,6 +3937,86 @@ for (const value of buf) {
 //   114
 ```
 
+### `buf.<encoding>Write(string[, offset[, length]])`
+
+* `string` {string} 要写入 `buf` 的字符串。
+* `offset` {integer} 开始写入 `string` 前要跳过的字节数。**默认值：** `0`。
+* `length` {integer} 最多写入的字节数。**默认值：** `buf.length - offset`。
+* 返回值：{integer} 写入的字节数。
+
+从 `offset` 开始，使用固定编码将 `string` 写入 `buf`。可用方法如下：
+
+| 方法 | 编码 |
+| ---------------------- | ------------- |
+| `buf.asciiWrite()`     | `'ascii'`     |
+| `buf.base64Write()`    | `'base64'`    |
+| `buf.base64urlWrite()` | `'base64url'` |
+| `buf.hexWrite()`       | `'hex'`       |
+| `buf.latin1Write()`    | `'latin1'`    |
+| `buf.ucs2Write()`      | `'utf16le'`   |
+| `buf.utf8Write()`      | `'utf8'`      |
+
+有关各编码及无效输入处理方式，参见[缓冲区与字符编码][character encodings]。`base64Write()`、`base64urlWrite()` 和 `hexWrite()` 会将文本解码为字节，其余方法将文本编码为字节。
+
+当整数偏移和长度都有效且位于缓冲区范围内时，这些方法与 [`buf.write(string, offset, length, encoding)`][`buf.write()`] 写入相同的字节并返回相同的字节数，无需查找编码名称。推荐继续将 [`buf.write()`][] 用作通用 API。编码已知时可使用这些方法。`string` 参数必须是字符串，否则会抛出 [`ERR_INVALID_ARG_TYPE`][]。
+
+各方法的边界检查有所不同：
+
+* 如果 `offset` 为负数、超过 [`buf.length`][]，或者 `length` 为负数、超过 `buf.length - offset`，则 `asciiWrite()`、`latin1Write()` 和 `utf8Write()` 会抛出 [`ERR_BUFFER_OUT_OF_BOUNDS`][]。这些检查会在截断非整数值之前执行。
+* `base64Write()`、`base64urlWrite()`、`hexWrite()` 和 `ucs2Write()` 首先将非整数值向零截断。截断后为负数时会抛出 [`ERR_OUT_OF_RANGE`][]。`offset` 超过 [`buf.length`][] 时会抛出 [`ERR_BUFFER_OUT_OF_BOUNDS`][]。`length` 超过剩余容量时，会被限制为 `buf.length - offset`。
+
+当输入生成的字节更少或剩余空间不足以容纳一个字符时，返回的字节数可能小于 `length`。`utf8Write()` 不会写入不完整的 UTF-8 字符。`ucs2Write()` 仅写入完整的双字节 UTF-16LE 代码单元。没有剩余容量时，参数验证通过后返回 `0`。
+
+```mjs
+import { Buffer } from 'node:buffer';
+
+const buf = Buffer.alloc(8);
+
+console.log(buf.asciiWrite('hello'));
+// Prints: 5
+console.log(buf.latin1Write('hello'));
+// Prints: 5
+console.log(buf.utf8Write('hello', 1, 3));
+// Prints: 3
+console.log(buf.toString('utf8', 1, 4));
+// Prints: hel
+console.log(buf.base64Write('aGVsbG8='));
+// Prints: 5
+console.log(buf.base64urlWrite('aGVsbG8'));
+// Prints: 5
+console.log(buf.hexWrite('68656c6c6f'));
+// Prints: 5
+console.log(buf.ucs2Write('hi'));
+// Prints: 4
+console.log(buf.toString('utf16le', 0, 4));
+// Prints: hi
+```
+
+```cjs
+const { Buffer } = require('node:buffer');
+
+const buf = Buffer.alloc(8);
+
+console.log(buf.asciiWrite('hello'));
+// Prints: 5
+console.log(buf.latin1Write('hello'));
+// Prints: 5
+console.log(buf.utf8Write('hello', 1, 3));
+// Prints: 3
+console.log(buf.toString('utf8', 1, 4));
+// Prints: hel
+console.log(buf.base64Write('aGVsbG8='));
+// Prints: 5
+console.log(buf.base64urlWrite('aGVsbG8'));
+// Prints: 5
+console.log(buf.hexWrite('68656c6c6f'));
+// Prints: 5
+console.log(buf.ucs2Write('hi'));
+// Prints: 4
+console.log(buf.toString('utf16le', 0, 4));
+// Prints: hi
+```
+
 ### `buf.write(string[, offset[, length]][, encoding])`
 
 <!-- YAML
@@ -3881,14 +4045,14 @@ const buf = Buffer.alloc(256);
 const len = buf.write('\u00bd + \u00bc = \u00be', 0);
 
 console.log(`${len} bytes: ${buf.toString('utf8', 0, len)}`);
-// 打印：12 bytes: ½ + ¼ = ¾
+// Prints: 12 bytes: ½ + ¼ = ¾
 
 const buffer = Buffer.alloc(10);
 
 const length = buffer.write('abcd', 8);
 
 console.log(`${length} bytes: ${buffer.toString('utf8', 8, 10)}`);
-// 打印：2 bytes : ab
+// Prints: 2 bytes: ab
 ```
 
 ```cjs
@@ -3899,14 +4063,14 @@ const buf = Buffer.alloc(256);
 const len = buf.write('\u00bd + \u00bc = \u00be', 0);
 
 console.log(`${len} bytes: ${buf.toString('utf8', 0, len)}`);
-// 打印：12 bytes: ½ + ¼ = ¾
+// Prints: 12 bytes: ½ + ¼ = ¾
 
 const buffer = Buffer.alloc(10);
 
 const length = buffer.write('abcd', 8);
 
 console.log(`${length} bytes: ${buffer.toString('utf8', 8, 10)}`);
-// 打印：2 bytes : ab
+// Prints: 2 bytes: ab
 ```
 
 ### `buffer.writeBigInt64BE()`
@@ -5227,6 +5391,40 @@ added: v3.0.0
 
 [`buffer.constants.MAX_STRING_LENGTH`][] 的别名。
 
+### `buffer.rapidHash(input[, seed])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `input` {string | Buffer | ArrayBuffer | TypedArray} 要计算哈希的数据。
+* `seed` {bigint} 用于改变结果的无符号 64 位整数。**默认值：** `0n`。
+* 返回：{bigint} 无符号 64 位哈希值。
+
+计算 `input` 的 64 位 [rapidhash][]（V3）。`input` 为字符串时，通常对其 UTF-8 编码后的字节计算哈希。孤立代理项会按 [WTF-8][] 编码，而不会替换为 `U+FFFD`。对于 `TypedArray`，会对其底层字节计算哈希，所以多字节元素的结果取决于平台的[字节序][endianness]。
+
+字节和种子相同时，各平台的结果相同。
+
+rapidhash 速度快，但不是加密哈希。即使 `seed` 保密，也可能出现可构造的碰撞。对使用不可信数据作为键的哈希表，请用随机密钥调用 [`buffer.sipHash13()`][]。加密用途请使用 [`node:crypto`][]。
+
+已分离的 `ArrayBuffer` 或由其支持的 `TypedArray` 会被视为空值。
+
+```mjs
+import { Buffer, rapidHash } from 'node:buffer';
+
+rapidHash('hello');               // 3327445792987248966n
+rapidHash(Buffer.from('hello'));  // 3327445792987248966n
+rapidHash('hello', 1n);           // 13894641806127225501n
+```
+
+```cjs
+const { Buffer, rapidHash } = require('node:buffer');
+
+rapidHash('hello');               // 3327445792987248966n
+rapidHash(Buffer.from('hello'));  // 3327445792987248966n
+rapidHash('hello', 1n);           // 13894641806127225501n
+```
+
 ### `buffer.resolveObjectURL(id)`
 
 <!-- YAML
@@ -5243,6 +5441,88 @@ changes:
 * 返回值：{Blob}
 
 解析一个 `'blob:nodedata:...'` URL 为关联的 {Blob} 对象，该对象是使用之前调用 `URL.createObjectURL()` 注册的。
+
+### `buffer.sipHash13(input, key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `input` {string | Buffer | ArrayBuffer | TypedArray} 要计算哈希的数据。
+* `key` {Buffer | ArrayBuffer | TypedArray} 密钥，长度必须恰为 16 字节。
+* 返回：{bigint} 无符号 64 位哈希值。
+
+计算 `input` 的 64 位 [SipHash][]-1-3 值。`input` 为字符串时，通常对其 UTF-8 编码后的字节计算哈希。孤立代理项会按 [WTF-8][] 编码，而不会替换为 `U+FFFD`。对于 `TypedArray`，会对其底层字节计算哈希，所以多字节元素的结果取决于平台的[字节序][endianness]。
+
+字节和密钥相同时，各平台的结果相同。
+
+对使用不可信数据作为键的哈希表，请用保密的随机密钥调用 `sipHash13()`。如需匹配其他系统的哈希值，请使用 [`buffer.sipHash24()`][]。如需验证数据的真实性，请使用 [`crypto.createHmac()`][]。
+
+已分离的 `ArrayBuffer` 或由其支持的 `TypedArray` 会被视为空值。
+
+```mjs
+import { sipHash13 } from 'node:buffer';
+import { randomBytes } from 'node:crypto';
+
+// Use the same key for all of the hashes that are compared with each other.
+const key = randomBytes(16);
+
+console.log(sipHash13('hello', key));
+```
+
+```cjs
+const { sipHash13 } = require('node:buffer');
+const { randomBytes } = require('node:crypto');
+
+// Use the same key for all of the hashes that are compared with each other.
+const key = randomBytes(16);
+
+console.log(sipHash13('hello', key));
+```
+
+### `buffer.sipHash24(input, key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `input` {string | Buffer | ArrayBuffer | TypedArray} 要计算哈希的数据。
+* `key` {Buffer | ArrayBuffer | TypedArray} 密钥，长度必须恰为 16 字节。
+* 返回：{bigint} 无符号 64 位哈希值。
+
+计算 `input` 的 64 位 [SipHash][]-2-4 值。`input` 为字符串时，通常对其 UTF-8 编码后的字节计算哈希。孤立代理项会按 [WTF-8][] 编码，而不会替换为 `U+FFFD`。对于 `TypedArray`，会对其底层字节计算哈希，所以多字节元素的结果取决于平台的[字节序][endianness]。
+
+字节和密钥相同时，各平台的结果相同。
+
+要匹配其他使用 SipHash-2-4 的系统，请使用 `sipHash24()`。哈希表适合使用更快的 [`buffer.sipHash13()`][]。如需验证数据的真实性，请使用 [`crypto.createHmac()`][]。
+
+已分离的 `ArrayBuffer` 或由其支持的 `TypedArray` 会被视为空值。
+
+```mjs
+import { Buffer, sipHash24 } from 'node:buffer';
+
+const key = Uint8Array.fromHex('000102030405060708090a0b0c0d0e0f');
+
+const hash = sipHash24('hello', key);  // 22433990042967937n
+
+const bytes = Buffer.alloc(8);
+bytes.writeBigUInt64LE(hash);
+console.log(bytes.toString('hex'));
+// Prints: 81df675798b34f00
+```
+
+```cjs
+const { Buffer, sipHash24 } = require('node:buffer');
+
+const key = Uint8Array.fromHex('000102030405060708090a0b0c0d0e0f');
+
+const hash = sipHash24('hello', key);  // 22433990042967937n
+
+const bytes = Buffer.alloc(8);
+bytes.writeBigUInt64LE(hash);
+console.log(bytes.toString('hex'));
+// Prints: 81df675798b34f00
+```
 
 ### `buffer.transcode(source, fromEnc, toEnc)`
 
@@ -5428,9 +5708,11 @@ fs.open('/dev/sda', flags, (err, fd) => {
 [Base64]: https://en.wikipedia.org/wiki/Base64
 [ISO-8859-1]: https://en.wikipedia.org/wiki/ISO-8859-1
 [RFC 4648, Section 5]: https://tools.ietf.org/html/rfc4648#section-5
+[SipHash]: https://github.com/veorq/SipHash
 [UTF-16]: https://en.wikipedia.org/wiki/UTF-16
 [UTF-8]: https://en.wikipedia.org/wiki/UTF-8
 [WHATWG Encoding Standard]: https://encoding.spec.whatwg.org/
+[WTF-8]: https://simonsapin.github.io/wtf-8/
 [WebIDL `ByteString`]: https://webidl.spec.whatwg.org/#idl-ByteString
 [`--build-snapshot`]: cli.md#--build-snapshot
 [`Buffer.alloc()`]: #static-method-bufferallocsize-fill-encoding
@@ -5444,6 +5726,8 @@ fs.open('/dev/sda', flags, (err, fd) => {
 [`Buffer.from(buffer)`]: #static-method-bufferfrombuffer
 [`Buffer.from(string)`]: #static-method-bufferfromstring-encoding
 [`Buffer.poolSize`]: #bufferpoolsize
+[`ERR_BUFFER_OUT_OF_BOUNDS`]: errors.md#err_buffer_out_of_bounds
+[`ERR_INVALID_ARG_TYPE`]: errors.md#err_invalid_arg_type
 [`ERR_INVALID_BUFFER_SIZE`]: errors.md#err_invalid_buffer_size
 [`ERR_OUT_OF_RANGE`]: errors.md#err_out_of_range
 [`JSON.stringify()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify
@@ -5469,11 +5753,16 @@ fs.open('/dev/sda', flags, (err, fd) => {
 [`buf.subarray`]: #bufsubarraystart-end
 [`buf.toString()`]: #buftostringencoding-start-end
 [`buf.values()`]: #bufvalues
+[`buf.write()`]: #bufwritestring-offset-length-encoding
 [`buffer.constants.MAX_LENGTH`]: #bufferconstantsmax_length
 [`buffer.constants.MAX_STRING_LENGTH`]: #bufferconstantsmax_string_length
 [`buffer.isAscii()`]: #bufferisasciiinput
 [`buffer.isUtf8()`]: #bufferisutf8input
 [`buffer.kMaxLength`]: #bufferkmaxlength
+[`buffer.sipHash13()`]: #buffersiphash13input-key
+[`buffer.sipHash24()`]: #buffersiphash24input-key
+[`crypto.createHmac()`]: crypto.md#cryptocreatehmacalgorithm-key-options
+[`node:crypto`]: crypto.md
 [`util.inspect()`]: util.md#utilinspectobject-options
 [`v8.startupSnapshot.setDeserializeMainFunction()`]: v8.md#v8startupsnapshotsetdeserializemainfunctioncallback-data
 [`v8::Uint8Array::kMaxLength`]: https://v8.github.io/api/head/classv8_1_1Uint8Array.html#a7677e3d0c9c92e4d40bef7212f5980c6
@@ -5481,3 +5770,4 @@ fs.open('/dev/sda', flags, (err, fd) => {
 [character encodings]: #buffers-and-character-encodings
 [endianness]: https://en.wikipedia.org/wiki/Endianness
 [iterator]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Iteration_protocols
+[rapidhash]: https://github.com/Nicoshev/rapidhash

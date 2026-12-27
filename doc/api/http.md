@@ -175,32 +175,33 @@ changes:
     - v24.7.0
     - v22.20.0
     pr-url: https://github.com/nodejs/node/pull/59315
-    description: "添加对 `agentKeepAliveTimeoutBuffer` 的支持。"
+    description: Add support for `agentKeepAliveTimeoutBuffer`.
   - version:
     - v24.5.0
     - v22.21.0
     pr-url: https://github.com/nodejs/node/pull/58980
-    description: "添加对 `proxyEnv` 的支持。"
+    description: Add support for `proxyEnv`.
   - version:
     - v24.5.0
     - v22.21.0
     pr-url: https://github.com/nodejs/node/pull/58980
-    description: "添加对 `defaultPort` 和 `protocol` 的支持。"
+    description: Add support for `defaultPort` and `protocol`.
   - version:
       - v15.6.0
       - v14.17.0
     pr-url: https://github.com/nodejs/node/pull/36685
-    description: 将默认调度从 'fifo' 更改为 'lifo'。
+    description: Change the default scheduling from 'fifo' to 'lifo'.
   - version:
     - v14.5.0
     - v12.19.0
     pr-url: https://github.com/nodejs/node/pull/33617
-    description: "向 agent 构造函数添加 `maxTotalSockets` 选项。"
+    description: Add `maxTotalSockets` option to agent constructor.
   - version:
       - v14.5.0
       - v12.20.0
     pr-url: https://github.com/nodejs/node/pull/33278
-    description: "添加 `scheduling` 选项以指定空闲套接字调度策略。"
+    description: Add `scheduling` option to specify the free socket
+                 scheduling strategy.
 -->
 
 * `options` {Object} 要在 agent 上设置的可配置选项集。
@@ -250,8 +251,7 @@ changes:
     **默认值：** `'lifo'`。
   * `timeout` {number} 套接字超时时间（毫秒）。
     这将在创建套接字时设置超时。
-  * `proxyEnv` {Object|undefined} 用于代理配置的环境变量。
-    详见 [内置代理支持][]。**默认值：** `undefined`
+  * `proxyEnv` {Object|undefined} 用于代理配置的环境变量。参见[内置代理支持][Built-in Proxy Support]。**默认值：** `undefined`。如果 Node.js 已配置为使用环境变量代理，则默认为 `process.env`，可通过 `null` 等假值显式停用。
     * `HTTP_PROXY` {string|undefined} HTTP 请求应使用的代理服务器 URL。
       如果为 undefined，HTTP 请求不使用代理。
     * `HTTPS_PROXY` {string|undefined} HTTPS 请求应使用的代理服务器 URL。
@@ -1608,22 +1608,33 @@ changes:
 
 流参数通常是请求所使用的 {net.Socket} 实例，但在某些情况下（例如存在请求主体时），它可能是一个双工流。如有必要，你可以通过 [`request.socket`][] 访问请求的底层原始连接；只要用户没有指定其他套接字类型，该对象就保证是 {net.Socket} 的实例。
 
-### `server.close([callback])`
+### `server.close([options][, callback])`
 
 <!-- YAML
 added: v0.1.90
 changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/66000
+    description: Connections that are still active when the method is called
+                 now close once they go idle, instead of staying open until
+                 `server.keepAliveTimeout` elapses.
+  - version: v27.0.0-alpha.0.3.0
+    pr-url: https://github.com/nodejs/node/pull/67851
+    description: Added the `options` argument with the `timeout` option.
   - version:
       - v19.0.0
     pr-url: https://github.com/nodejs/node/pull/43522
-    description: 该方法会在返回之前关闭空闲连接。
+    description: The method closes idle connections before returning.
 
 -->
 
+* `options` {Object}
+  * `timeout` {integer} 等待其余连接结束的毫秒数。超过该时长便会销毁这些连接，必须大于 `0`。**默认值：** 无超时。
 * `callback` {Function}
 
-停止服务器接受新连接，并关闭所有连接到该服务器且既不发送请求也不等待响应的连接。
-参见 [`net.Server.close()`][]。
+停止接收新连接，并关闭当前没有发送请求或等待响应的连接。仍在发送请求或等待响应的连接会等到本次请求和响应完成后再关闭。除非响应头在调用此方法前已经写出，否则发送最后一条响应时会加上 `Connection: close`。处理程序已执行的请求仍会得到响应，排在它们之后的流水线请求则不再处理。参见 [`net.Server.close()`][]。
+
+默认情况下，服务器会无限期等待其余连接结束。如果设置了 `options.timeout`，到期后通过 [`server.closeAllConnections()`][] 销毁仍打开的连接，这会中断正在进行的请求。已升级为 WebSocket 或 HTTP/2 等其他协议的套接字不受影响。若超时前再次调用 [`server.listen()`][] 成功，计时器会取消。多次调用 `server.close()` 时，以最先到期的超时为准。
 
 ```js
 const http = require('node:http');
@@ -1925,7 +1936,7 @@ added: v0.3.6
 ### 事件：`'sendingHeaders'`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.3.0
 -->
 
 就在状态行和响应头序列化并发给客户端之前同步发出，且只发出一次。调用监听器时，`this` 绑定到响应对象。
@@ -1939,7 +1950,7 @@ added: REPLACEME
 无论通过何种方式发送响应头都会发出此事件，包括显式调用 [`response.writeHead()`][]，由首次调用 [`response.write()`][] 或 [`response.end()`][] 触发隐式响应头，以及调用 [`response.flushHeaders()`][]。
 事件只在同一时机发出，因此多个独立的监听器（例如日志、会话和内容协商中间件）可以各自注册，无需相互协调。监听器按注册顺序运行。
 
-监听器同步运行，不能是 `async` 函数。推迟到 `await` 之后的工作会在响应头已发送后运行，因此只有同步修改才会生效。
+Node.js 会同步调用监听器，不等待它们返回的 Promise。请在监听器的同步部分修改响应头和状态。在 `await` 之后运行的操作发生在响应头已发送之后，只有同步修改才会生效。
 
 ```js
 const server = http.createServer((req, res) => {
@@ -3300,6 +3311,18 @@ added: v12.9.0
 
 缓冲字节的数量。
 
+### `outgoingMessage.writableNeedDrain`
+
+<!-- YAML
+added:
+  - v15.2.0
+  - v14.17.0
+-->
+
+* 类型：{boolean}
+
+当消息缓冲区曾被填满且即将发出 `'drain'` 时为 `true`。
+
 ### `outgoingMessage.writableObjectMode`
 
 <!-- YAML
@@ -3958,7 +3981,9 @@ const req = http.request(options, (res) => {
 ## `http.isValidHeaderName(name)`
 
 <!-- YAML
-added: v26.11.0
+added:
+ - v26.11.0
+ - v24.23.0
 -->
 
 * `name` {any}
@@ -3991,7 +4016,9 @@ console.log(isValidHeaderName(42)); // false
 ## `http.isValidHeaderValue(value[, options])`
 
 <!-- YAML
-added: v26.11.0
+added:
+ - v26.11.0
+ - v24.23.0
 -->
 
 * `value` {any}
@@ -4241,6 +4268,8 @@ added:
 
 {WebSocket} 的浏览器兼容实现。
 
+<a id="built-in-proxy-support"></a>
+
 ## 内置代理支持
 
 <!-- YAML
@@ -4253,9 +4282,16 @@ added:
 
 当 Node.js 创建全局 agent 时，如果 `NODE_USE_ENV_PROXY` 环境变量设置为 `1` 或启用了 `--use-env-proxy`，全局 agent 将使用 `proxyEnv: process.env` 构建，从而启用基于环境变量的代理支持。
 
+这一回退行为适用于所有未显式指定 `proxyEnv` 的 Agent，包括全局 Agent。若要停用某个 Agent 的代理，可为 `proxyEnv` 传入 `null` 等假值：
+
+```js
+// Never uses the environment proxy, regardless of --use-env-proxy or NODE_USE_ENV_PROXY.
+const agent = new Agent({ proxyEnv: null });
+```
+
 要动态且全局地启用代理支持，请使用 [`http.setGlobalProxyFromEnv()`][]。
 
-也可以通过在构建 agent 时传递 `proxyEnv` 选项来创建具有代理支持的自定义 agent。如果要只从环境变量继承配置，该值可以是 `process.env`，或者是具有特定设置以覆盖环境的对象。
+创建自定义 Agent 时，也可通过 `proxyEnv` 配置代理。要继承环境变量中的配置，可传入 `process.env`。也可传入自定义配置对象覆盖环境设置，或传入 null 显式禁用代理。
 
 检查 `proxyEnv` 的以下属性以配置代理支持。
 
@@ -4420,7 +4456,7 @@ const agent2 = new http.Agent({ proxyEnv: process.env });
 [内置代理支持]: #built-in-proxy-support
 [RFC 6455, Section 5.3]: https://datatracker.ietf.org/doc/html/rfc6455#section-5.3
 [RFC 8187]: https://www.rfc-editor.org/rfc/rfc8187.txt
-[RFC 9110 第 6.6.1 节]: https://www.rfc-editor.org/rfc/rfc9110#section-6.6.1
+[RFC 9110 Section 6.6.1]: https://www.rfc-editor.org/rfc/rfc9110#section-6.6.1
 [`'ERR_HTTP_CONTENT_LENGTH_MISMATCH'`]: errors.md#err_http_content_length_mismatch
 [`'checkContinue'`]: #event-checkcontinue
 [`'finish'`]: #event-finish
@@ -4500,7 +4536,8 @@ const agent2 = new http.Agent({ proxyEnv: process.env });
 [`response.writeEarlyHints()`]: #responsewriteearlyhintshints-callback
 [`response.writeHead()`]: #responsewriteheadstatuscode-statusmessage-headers
 [`response.writeProcessing()`]: #responsewriteprocessingcallback
-[`server.close()`]: #serverclosecallback
+[`server.close()`]: #servercloseoptions-callback
+[`server.closeAllConnections()`]: #servercloseallconnections
 [`server.headersTimeout`]: #serverheaderstimeout
 [`server.keepAliveTimeoutBuffer`]: #serverkeepalivetimeoutbuffer
 [`server.keepAliveTimeout`]: #serverkeepalivetimeout
@@ -4525,4 +4562,3 @@ const agent2 = new http.Agent({ proxyEnv: process.env });
 [initial delay]: net.md#socketsetkeepaliveenable-initialdelay-interval-count
 [request target]: https://datatracker.ietf.org/doc/html/rfc9112#section-3.2
 [token]: https://datatracker.ietf.org/doc/html/rfc9110#section-5.6.2
-[Built-in Proxy Support]: #built-in-proxy-support

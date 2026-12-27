@@ -1,8 +1,9 @@
+---
+introduced_in: v0.10.0
+type: misc
+---
+
 # 关于本文档
-
-<!--introduced_in=v0.10.0-->
-
-<!-- type=misc -->
 
 欢迎来到 Node.js 官方 API 参考文档！
 
@@ -15,8 +16,6 @@ Node.js 是一个基于 [V8 JavaScript 引擎][] 构建的 JavaScript 运行时�
 
 ## 稳定性指数
 
-<!--type=misc-->
-
 整个文档中都标明了各个部分的稳定性。某些 API
 经过充分验证且被广泛依赖，以至于它们完全不可能发生变化。
 另一些则是全新的、实验性的，或已知存在风险的。
@@ -25,8 +24,6 @@ Node.js 是一个基于 [V8 JavaScript 引擎][] 构建的 JavaScript 运行时�
 
 > 稳定性：0 - 已弃用。该功能可能会发出警告。不保证向后
 > 兼容性。
-
-<!-- separator -->
 
 > 稳定性：1 - 实验性。该功能不受
 > [语义化版本][] 规则约束。任何未来版本中都可能发生不向后兼容的更改或移除。
@@ -46,12 +43,8 @@ Node.js 是一个基于 [V8 JavaScript 引擎][] 构建的 JavaScript 运行时�
 > 实验性功能通常通过
 > 晋升为稳定版，或未经弃用周期直接被移除来脱离实验状态。
 
-<!-- separator -->
-
 > 稳定性：2 - 稳定。与 npm 生态系统的兼容性是高度
 > 优先事项。
-
-<!-- separator -->
 
 > 稳定性：3 - 遗留。虽然该功能不太可能被移除且仍
 > 受语义化版本保证覆盖，但不再积极
@@ -68,15 +61,9 @@ Node.js 是一个基于 [V8 JavaScript 引擎][] 构建的 JavaScript 运行时�
 
 ## 稳定性概述
 
-<!-- STABILITY_OVERVIEW_SLOT_BEGIN -->
-
-<!-- STABILITY_OVERVIEW_SLOT_END -->
+各模块的稳定性标记可在其文档中查询。请从 [API 文档索引](index.md) 选择模块。
 
 ## JSON 输出
-
-<!-- YAML
-added: v0.6.12
--->
 
 每个 `.html` 文档都有一个对应的 `.json` 文档。这是供 IDE
 及其他使用文档的工具使用的。

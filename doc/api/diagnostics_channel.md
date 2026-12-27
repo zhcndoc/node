@@ -686,6 +686,8 @@ added: v26.1.0
 
 必须与 `using` 语法一起使用作用域以确保正确处置。
 
+<a id="class-tracingchannel"></a>
+
 ### 类：`TracingChannel`
 
 <!-- YAML
@@ -1024,6 +1026,8 @@ if (channels.hasSubscribers) {
   // 做点什么
 }
 ```
+
+<a id="class-boundedchannel"></a>
 
 ### 类：`BoundedChannel`
 
@@ -1380,6 +1384,8 @@ added:
 
 > 稳定性：1 - 实验性
 
+<a id="event-cryptofipsindicator"></a>
+
 ##### 事件：`'crypto.fips.indicator'`
 
 * `operation` {string} 提供程序定义的操作类型。
@@ -1408,6 +1414,51 @@ diagnosticsChannel.subscribe('crypto.fips.indicator', (message) => {
 });
 ```
 
+<a id="event-cryptoasymmetricoperation"></a>
+
+##### 事件 `'crypto.asymmetric.operation'`
+
+<!-- YAML
+added: v27.0.0-alpha.0.3.0
+-->
+
+* `api` {string} `'node'` 对应 `node:crypto` API，`'webcrypto'` 对应 Web Crypto API。
+* `operation` {string} 被调用的方法名称，例如 `'sign'`、`'publicEncrypt'`、`'generateKeyPair'` 或 `'deriveBits'`。
+* `algorithm` {string} 对于 `'node'`，是密钥的 [`keyObject.asymmetricKeyType`][]，例如 `'rsa'`、`'ec'` 或 `'ml-dsa-65'`。对于 `'webcrypto'`，则是 Web Crypto 算法名称，例如 `'RSA-OAEP'`、`'ECDSA'` 或 `'ML-KEM-768'`。
+* `details` {Object} 密钥参数。对于 `'node'`，是 [`keyObject.asymmetricKeyDetails`][] 格式的对象，例如 `{ namedCurve: 'prime256v1' }` 或 `{ modulusLength: 2048, publicExponent: 65537n }`。对于 `'webcrypto'`，是 [`cryptoKey.algorithm`][] 格式的对象，例如 `{ name: 'ECDSA', namedCurve: 'P-256' }`。对于生成密钥的操作，这些是生成的密钥参数，包含加密库选定的值，例如 DSA 密钥默认的 `divisorLength`。每条消息都持有该对象的独立副本。
+* `stack` {string|undefined} 对于异步方法，是调用方法时的堆栈跟踪，格式与 [`error.stack`][] 相同。同步方法在调用方还在调用栈上时发布消息，因此此值为 `undefined`。
+
+使用或生成非对称密钥的操作成功时触发。消息标识所用算法，不包含密钥、密钥材料、输入数据或结果。
+
+以下方法会向此通道发布消息：
+
+* `node:crypto` 中的 [`crypto.sign()`][]、[`crypto.verify()`][]、[`sign.sign()`][]、[`verify.verify()`][]、[`crypto.publicEncrypt()`][]、[`crypto.privateDecrypt()`][]、[`crypto.privateEncrypt()`][]、[`crypto.publicDecrypt()`][]、[`crypto.diffieHellman()`][]、[`crypto.encapsulate()`][]、[`crypto.decapsulate()`][]、[`crypto.generateKeyPair()`][]、[`crypto.generateKeyPairSync()`][]，以及 `DiffieHellman`、`DiffieHellmanGroup` 和 `ECDH` 对象的 `generateKeys()` 与 `computeSecret()` 方法。
+* Web Crypto 的 `subtle.generateKey()` 在生成密钥对时会发布消息。使用非对称密钥调用 `subtle.sign()`、`subtle.verify()`、`subtle.encrypt()`、`subtle.decrypt()`、`subtle.wrapKey()`、`subtle.unwrapKey()`、`subtle.deriveBits()`、`subtle.deriveKey()`、`subtle.encapsulateBits()`、`subtle.encapsulateKey()`、`subtle.decapsulateBits()` 和 `subtle.decapsulateKey()` 时也会发布。
+
+AES 加密、HMAC、HKDF 等使用对称密钥的操作以及哈希函数不会发布消息。
+
+同步方法在返回前发布消息，以便订阅者捕获定位到调用方的堆栈跟踪。所有异步方法（包括 Web Crypto 的每个方法）会在调用时仅当通道有订阅者才捕获堆栈跟踪。操作成功后，消息连同堆栈跟踪会在调用回调或兑现 Promise 前发出。订阅者接到消息时操作已经执行。只有方法调用时存在订阅者才创建消息，消息会按操作完成的顺序发给完成时的订阅者。未完成的操作不会发布消息。
+
+```mjs
+import diagnosticsChannel from 'node:diagnostics_channel';
+
+diagnosticsChannel.subscribe('crypto.asymmetric.operation', (message) => {
+  const { api, operation, algorithm } = message;
+  console.log(api, operation, algorithm);
+  console.log(message.stack ?? new Error().stack);
+});
+```
+
+```cjs
+const diagnosticsChannel = require('node:diagnostics_channel');
+
+diagnosticsChannel.subscribe('crypto.asymmetric.operation', (message) => {
+  const { api, operation, algorithm } = message;
+  console.log(api, operation, algorithm);
+  console.log(message.stack ?? new Error().stack);
+});
+```
+
 #### HTTP
 
 > 稳定性：1 - 实验性
@@ -1425,12 +1476,42 @@ diagnosticsChannel.subscribe('crypto.fips.indicator', (message) => {
 
 当客户端启动请求时发出。
 
+##### 事件 `'http.client.request.bodyChunkSent'`
+
+* `request` {http.ClientRequest}
+* `chunk` {Buffer|string|Uint8Array}
+* `encoding` {string|null|undefined}
+
+向 [`request.write()`][] 或 [`request.end()`][] 传入非空数据块时触发。数据块是调用方传入的原始值，尚未写入套接字。
+
+Node.js 发布 `Buffer` 和 `Uint8Array` 数据块时不会复制它们。订阅者必须将 `chunk` 视为只读，以免更改待发送到服务器的字节。
+
+同一进程中的代码可按通道名称订阅请求正文数据，其中可能包含凭据或其他敏感信息。订阅者应避免写入日志或导出敏感正文数据。
+
+##### 事件 `'http.client.request.bodySent'`
+
+* `request` {http.ClientRequest}
+
+已经写入至少一个非空正文块的客户端请求调用 `request.end()` 时触发。正文可能仍在缓冲区，尚未写入套接字。没有正文的请求，例如多数 `GET` 请求，不会触发该事件。
+
 ##### 事件：`'http.client.request.error'`
 
 * `request` {http.ClientRequest}
 * `error` {Error}
 
 当客户端请求期间发生错误时发出。
+
+##### 事件 `'http.client.response.bodyChunkReceived'`
+
+* `request` {http.ClientRequest}
+* `response` {http.IncomingMessage}
+* `chunk` {Buffer|Uint8Array}
+
+收到客户端响应正文块的原始字节时触发。
+
+Node.js 会发布可变的数据块而不复制，再将其传给响应流。订阅者必须将 `chunk` 视为只读，以免更改应用读取的字节。
+
+同一进程中的代码可以按通道名订阅响应正文，其中可能含有敏感信息。订阅者应避免记录或导出敏感正文。
 
 ##### 事件：`'http.client.response.finish'`
 
@@ -1656,6 +1737,76 @@ diagnosticsChannel.subscribe('crypto.fips.indicator', (message) => {
 
 当 [`net.Server.listen()`][] 返回错误时发出。
 
+#### TLS
+
+<!-- YAML
+added: v27.0.0-alpha.0.3.0
+-->
+
+> 稳定性：1 - 实验性
+
+<a id="event-tlsclienthandshake"></a>
+
+##### 事件 `'tls.client.handshake'`
+
+* `socket` {tls.TLSSocket}
+
+TLS 客户端完成握手时触发，早于 [`'secure'`][] 和 [`'secureConnect'`][] 事件。套接字的 [`tlsSocket.getProtocol()`][]、[`tlsSocket.getCipher()`][] 和 [`tlsSocket.isSessionReused()`][] 等访问方法已经能返回握手结果。服务器证书尚未验证，因此此时 `socket.authorized` 始终为 `false`。
+
+订阅者可以调用 [`socket.destroy(error)`][`socket.destroy()`] 拒绝连接。此后不会触发 `'secure'` 和 `'secureConnect'`，套接字会通过 `'error'` 事件报告 `error`。
+
+```mjs
+import diagnosticsChannel from 'node:diagnostics_channel';
+
+diagnosticsChannel.subscribe('tls.client.handshake', ({ socket }) => {
+  if (socket.getProtocol() !== 'TLSv1.3')
+    socket.destroy(new Error('TLSv1.3 is required'));
+});
+```
+
+```cjs
+const diagnosticsChannel = require('node:diagnostics_channel');
+
+diagnosticsChannel.subscribe('tls.client.handshake', ({ socket }) => {
+  if (socket.getProtocol() !== 'TLSv1.3')
+    socket.destroy(new Error('TLSv1.3 is required'));
+});
+```
+
+<a id="event-tlsserverhandshake"></a>
+
+##### 事件 `'tls.server.handshake'`
+
+* `socket` {tls.TLSSocket}
+
+TLS 服务器和客户端完成握手时触发，早于 [`'secure'`][] 事件与服务器的 [`'secureConnection'`][] 事件。如果请求了客户端证书，该证书此时尚未验证。
+
+订阅者可以调用 [`socket.destroy(error)`][`socket.destroy()`] 拒绝连接。此连接将不会传给 `'secureConnection'` 事件，服务器会通过 [`'tlsClientError'`][] 事件报告 `error`。
+
+##### 事件 `'tls.client.handshake.error'`
+
+* `socket` {tls.TLSSocket}
+* `error` {Error}
+
+TLS 客户端的握手失败时触发，例如双方没有共同的协议版本、密码套件或组，或服务器发出 TLS 告警。如果没有发生 TLS 错误，只是连接在握手完成前关闭，则不会触发。
+
+##### 事件 `'tls.server.handshake.error'`
+
+* `socket` {tls.TLSSocket}
+* `error` {Error}
+
+TLS 服务器与客户端的握手因 TLS 错误或 [`handshakeTimeout`][] 到期而失败时触发。服务器还会通过 [`'tlsClientError'`][] 事件报告 `error`。如果没有发生 TLS 错误，只是连接在握手完成前关闭，则不会触发。
+
+##### 事件 `'tls.secureContext.created'`
+
+* `minVersion` {string|undefined} 最低 TLS 协议版本，例如 `'TLSv1.2'`。上下文未设置时为 `undefined`。
+* `maxVersion` {string|undefined} 最高 TLS 协议版本，例如 `'TLSv1.3'`。上下文未设置时为 `undefined`。
+* `ciphers` {string} 上下文使用的密码套件规范。
+* `ecdhCurve` {string} 上下文使用的椭圆曲线或 TLS 组。`'auto'` 表示使用 OpenSSL 的默认列表。
+* `sigalgs` {string|undefined} 上下文使用的签名算法。`undefined` 表示使用 OpenSSL 的默认列表。
+
+[`tls.createSecureContext()`][] 创建上下文时触发，包括 TLS 服务器和客户端根据其选项创建的上下文。[`tls.DEFAULT_ECDH_CURVE`][] 等默认项会解析为创建上下文时生效的值。选项无效时不会触发。消息不包含上下文本身或密钥材料。
+
 #### 用户数据报协议
 
 > 稳定性：1 - 实验性
@@ -1797,6 +1948,8 @@ added:
 
 > 稳定性：1 - 实验性
 
+<a id="event-sqlitedbquery"></a>
+
 ##### 事件：`'sqlite.db.query'`
 
 * `sql` {string} 替换了绑定参数值后的展开 SQL。如果展开失败，则改用未替换占位符的源 SQL。
@@ -1860,9 +2013,13 @@ added: v27.0.0-alpha.0.2.0
 [BoundedChannel Channels]: #boundedchannel-channels
 [Test instrumentation and OpenTelemetry]: test.md#test-instrumentation-and-opentelemetry
 [TracingChannel Channels]: #tracingchannel-channels
+[`'secure'`]: tls.md#event-secure
+[`'secureConnect'`]: tls.md#event-secureconnect
+[`'secureConnection'`]: tls.md#event-secureconnection
+[`'tlsClientError'`]: tls.md#event-tlsclienterror
 [`'uncaughtException'`]: process.md#event-uncaughtexception
 [`--enable-fips-indicator-events`]: cli.md#--enable-fips-indicator-events
-[`--force-fips=strict`]: cli.md#--force-fips
+[`--force-fips=strict`]: cli.md#--force-fipsmode
 [`BoundedChannel`]: #class-boundedchannel
 [`Database`]: sqlite.md#class-database
 [`TracingChannel`]: #class-tracingchannel
@@ -1875,19 +2032,45 @@ added: v27.0.0-alpha.0.2.0
 [`channel.unsubscribe(onMessage)`]: #channelunsubscribeonmessage
 [`channel.withStoreScope(data)`]: #channelwithstorescopedata
 [`child_process.spawn()`]: child_process.md#child_processspawncommand-args-options
+[`crypto.decapsulate()`]: crypto.md#cryptodecapsulatekey-ciphertext-callback
+[`crypto.diffieHellman()`]: crypto.md#cryptodiffiehellmanoptions-callback
+[`crypto.encapsulate()`]: crypto.md#cryptoencapsulatekey-callback
+[`crypto.generateKeyPair()`]: crypto.md#cryptogeneratekeypairtype-options-callback
+[`crypto.generateKeyPairSync()`]: crypto.md#cryptogeneratekeypairsynctype-options
+[`crypto.privateDecrypt()`]: crypto.md#cryptoprivatedecryptprivatekey-buffer
+[`crypto.privateEncrypt()`]: crypto.md#cryptoprivateencryptprivatekey-buffer
+[`crypto.publicDecrypt()`]: crypto.md#cryptopublicdecryptkey-buffer
+[`crypto.publicEncrypt()`]: crypto.md#cryptopublicencryptkey-buffer
+[`crypto.sign()`]: crypto.md#cryptosignalgorithm-data-key-callback
+[`crypto.verify()`]: crypto.md#cryptoverifyalgorithm-data-key-signature-callback
+[`cryptoKey.algorithm`]: webcrypto.md#cryptokeyalgorithm
 [`database.close()`]: sqlite.md#databaseclose
 [`diagnostics_channel.channel(name)`]: #diagnostics_channelchannelname
 [`diagnostics_channel.subscribe(name, onMessage)`]: #diagnostics_channelsubscribename-onmessage
 [`diagnostics_channel.tracingChannel()`]: #diagnostics_channeltracingchannelnameorchannels
 [`end` 事件]: #endevent
+[`error.stack`]: errors.md#errorstack
 [`error` 事件]: #errorevent
+[`handshakeTimeout`]: tls.md#tlscreateserveroptions-secureconnectionlistener
+[`keyObject.asymmetricKeyDetails`]: crypto.md#keyobjectasymmetrickeydetails
+[`keyObject.asymmetricKeyType`]: crypto.md#keyobjectasymmetrickeytype
 [`locks.request()`]: worker_threads.md#locksrequestname-options-callback
 [`net.Server.listen()`]: net.md#serverlisten
 [`performance.now()`]: perf_hooks.md#performancenow
 [`process.execve()`]: process.md#processexecvefile-args-env
+[`request.end()`]: http.md#requestenddata-encoding-callback
+[`request.write()`]: http.md#requestwritechunk-encoding-callback
+[`sign.sign()`]: crypto.md#signsignprivatekey-outputencoding
+[`socket.destroy()`]: net.md#socketdestroyerror
 [`start` event]: #startevent
 [`statement.close()`]: sqlite.md#statementclose
+[`tls.DEFAULT_ECDH_CURVE`]: tls.md#tlsdefault_ecdh_curve
+[`tls.createSecureContext()`]: tls.md#tlscreatesecurecontextoptions
+[`tlsSocket.getCipher()`]: tls.md#tlssocketgetcipher
+[`tlsSocket.getProtocol()`]: tls.md#tlssocketgetprotocol
+[`tlsSocket.isSessionReused()`]: tls.md#tlssocketissessionreused
+[`verify.verify()`]: crypto.md#verifyverifykey-signature-signatureencoding
 [`worker_threads.locks`]: worker_threads.md#worker_threadslocks
 [上下文丢失]: async_context.md#troubleshooting-context-loss
 [libuv thread pool]: https://docs.libuv.org/en/v1.x/threadpool.html
-[thenable 对象]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#thenables
+[thenable object]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#thenables

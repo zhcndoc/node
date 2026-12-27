@@ -343,7 +343,7 @@ import { DynamicLibrary, suffix } from 'node:ffi';
 
 如果原生代码在 `library.close()` 之后或在 `library.unregisterCallback(pointer)` 之后仍持有回调指针，那么调用该指针将产生未定义行为，不被允许且很危险：它可能导致进程崩溃、产生不正确的输出，或破坏内存。原生代码必须在库关闭之前，或在回调被取消注册之前停止使用回调地址。
 
-从库的某个活动回调内部调用 `library.close()` 不受支持且危险。回调必须在库被关闭之前返回。
+库中有正在执行的回调时，调用 `library.close()` 会抛出 [`ERR_INVALID_STATE`](errors.md#err_invalid_state)，库不会关闭。必须等回调返回，才能关闭库。
 
 ### `library[Symbol.dispose]()` 
 
@@ -468,10 +468,6 @@ const callback = lib.registerCallback(
 * 它们不能抛出异常。
 * 它们不能返回 promise。
 * 它们必须返回与声明的返回类型兼容的值。
-* 在运行时，它们不能对其所属库调用 `library.close()`。
-* 在运行时，它们不能自行注销。
-
-在回调内部关闭其所属库，或在回调执行时从内部对当前执行的回调进行注销，不受支持且危险。这样做可能导致进程崩溃、产生不正确的输出，或破坏内存。
 
 如果运行回调的线程在回调执行期间停止，例如调用 `worker.terminate()`、在 Worker 中调用 `process.exit()` 或主线程退出，仅该线程停止。回调返回到原生代码时不提供值。非 void 返回值会初始化为零，因此原生代码会收到 `0`、`false` 或空指针。如果原生代码未处理该值，例如对返回的空指针解引用，进程可能崩溃。
 
@@ -481,7 +477,7 @@ const callback = lib.registerCallback(
 
 释放一个先前由 `library.registerCallback()` 创建的回调。
 
-对当前正在执行的回调调用 `library.unregisterCallback(pointer)` 不受支持且危险。回调必须在被注销前返回。
+对正在执行的回调调用 `library.unregisterCallback(pointer)` 会抛出 [`ERR_INVALID_STATE`](errors.md#err_invalid_state)，回调不会被释放。必须等回调返回，才能注销。
 
 在 `library.unregisterCallback(pointer)` 返回之后，从原生代码调用该回调指针将产生未定义行为，不被允许且很危险：它可能导致进程崩溃、产生不正确的输出，或破坏内存。
 

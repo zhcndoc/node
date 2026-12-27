@@ -355,6 +355,10 @@
               "type": "boolean",
               "description": "experimental node:ffi module"
             },
+            "experimental-fileapi": {
+              "type": "boolean",
+              "description": "experimental File API globals"
+            },
             "experimental-global-navigator": {
               "type": "boolean",
               "description": "expose experimental Navigator API on the global scope"
@@ -367,6 +371,14 @@
               "type": "boolean",
               "description": "experimental support for importing source as text with import attributes"
             },
+            "experimental-jsonc": {
+              "type": "boolean",
+              "description": "experimental node:formats/jsonc module"
+            },
+            "experimental-logger": {
+              "type": "boolean",
+              "description": "experimental node:logger module"
+            },
             "experimental-package-map": {
               "type": "string",
               "description": "use the specified file for package map resolution"
@@ -378,10 +390,6 @@
             "experimental-require-module": {
               "type": "boolean",
               "description": "Legacy alias for --require-module"
-            },
-            "experimental-sqlite": {
-              "type": "boolean",
-              "description": "experimental node:sqlite module"
             },
             "experimental-stream-iter": {
               "type": "boolean",
@@ -406,6 +414,10 @@
             "experimental-webstorage": {
               "type": "boolean",
               "description": "experimental Web Storage API"
+            },
+            "experimental-yaml": {
+              "type": "boolean",
+              "description": "experimental node:formats/yaml module"
             },
             "extra-info-on-fatal-exception": {
               "type": "boolean",
@@ -795,6 +807,10 @@
               "type": "string",
               "description": "use an alternative default TLS cipher list"
             },
+            "tls-groups": {
+              "type": "string",
+              "description": "set the default TLS key exchange group list (default: auto)"
+            },
             "tls-keylog": {
               "type": "string",
               "description": "log TLS decryption keys to named file for traffic analysis"
@@ -1064,6 +1080,10 @@
             "experimental-test-module-mocks": {
               "type": "boolean",
               "description": "enable module mocking in the test runner"
+            },
+            "experimental-test-repeat": {
+              "type": "number",
+              "description": "run each test the given number of times"
             },
             "experimental-test-tag-filter": {
               "oneOf": [

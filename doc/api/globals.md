@@ -127,11 +127,19 @@ added:
 added:
   - v20.3.0
   - v18.17.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/67920
+    description: Objects that implement `aborted`, `reason`,
+                 `addEventListener()` and `removeEventListener()` like an
+                 `AbortSignal`, such as `AbortSignal` polyfills, are accepted.
 -->
 
 * `signals` {Iterable} 用于组合出新的 {AbortSignal} 的 {AbortSignal} 可迭代对象。
 
 返回一个新的 `AbortSignal`，如果任何提供的信号被中止，它也将被中止。其 [`abortSignal.reason`][] 将设置为导致其被中止的任一 `signals`。
+
+`signals` 也可包含未继承 `AbortSignal` 但实现了其 `aborted` 和 `reason` 属性及 `addEventListener()`、`removeEventListener()` 方法的对象，例如 `AbortSignal` 的 polyfill。Node.js 会对这些对象设置 `'abort'` 事件监听器。当返回的信号中止或被垃圾回收后，监听器会移除。
 
 ### 事件：`'abort'`
 
@@ -579,6 +587,58 @@ added: v20.0.0
 
 请参阅 {File}。
 
+## 类 `FileReader`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> 稳定性：1.1 - 积极开发中。通过 [`--experimental-fileapi`][] 命令行标志启用该 API。
+
+[File API][] 定义的 {FileReader} 实现。`readAsArrayBuffer()`、`readAsBinaryString()`、`readAsText()` 和 `readAsDataURL()` 异步读取 {Blob}，并通过 `loadstart`、`progress`、`load`、`abort`、`error` 与 `loadend` 事件报告结果。`readyState` 可以是 `FileReader.EMPTY`（`0`）、`FileReader.LOADING`（`1`）或 `FileReader.DONE`（`2`）。
+
+`FileReader` 和 `FileReaderSync` 独立于 [`node:fs`][] 和 [`node:vfs`][]。它们只读取 {Blob} 和 {File}，不接受路径、文件描述符或 {FileHandle}。{File} 与磁盘上的文件无关。要使用这些 API 读取文件，先通过 [`fs.openAsBlob()`][] 创建文件支持的 {Blob}。也可直接使用 [`fsPromises.readFile()`][] 读取文件。
+
+```js
+const { openAsBlob } = require('node:fs');
+
+(async () => {
+  const blob = await openAsBlob(__filename);
+  const reader = new FileReader();
+  reader.onload = () => console.log(reader.result.length);
+  reader.readAsText(blob);
+})();
+```
+
+`readAsDataURL()` 生成 base64 编码的 `data:` URL。Blob 的类型为空字符串时，URL 不包含媒体类型（`data:;base64,...`）。Chrome 和 Firefox 在此情形下使用 `application/octet-stream`。媒体类型中的 `#`、`?`、`%`、`,` 和空白会进行百分号编码，确保结果仍是一个 URL，可由 [`fetch()`][] 读取为 Blob 的字节。
+
+`readAsText()` 遵循 {TextDecoder} 对所选编码的处理，包括 ICU 要求。如果输入非空，编码标准映射到替换编码的标签（如 `'iso-2022-kr'`）会解码成 U+FFFD。
+
+```js
+const reader = new FileReader();
+reader.addEventListener('load', () => {
+  console.log(reader.result); // Prints: hello
+});
+reader.readAsText(new Blob(['hello']));
+```
+
+## 类 `FileReaderSync`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> 稳定性：1.1 - 积极开发中。通过 [`--experimental-fileapi`][] 命令行标志启用该 API。
+
+[File API][] 定义的 {FileReaderSync} 实现。File API 只在专用和共享 Worker 中公开该类。启用此标志时，Node.js 也会在主线程和 [`node:worker_threads`][] 中公开它。
+
+`readAsArrayBuffer()`、`readAsBinaryString()`、`readAsText()` 和 `readAsDataURL()` 同步读取 {Blob}，包括由 [`fs.openAsBlob()`][] 返回的、由文件支持的 Blob。底层文件已被移除时会抛出 `NotFoundError`。如果文件自创建 Blob 后发生变化，则抛出 `NotReadableError`。
+
+```js
+const text = new FileReaderSync().readAsText(new Blob(['hello']));
+console.log(text); // Prints: hello
+```
+
 ## 类：`FormData`
 
 <!-- YAML
@@ -906,6 +966,25 @@ added: v0.1.7
 * 类型：{Object}
 
 `process` 对象。详见 [`process` 对象][] 部分。
+
+## 类 `ProgressEvent`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> 稳定性：1.1 - 积极开发中。通过 [`--experimental-fileapi`][] 命令行标志启用该 API。
+
+[XMLHttpRequest 标准][XMLHttpRequest Standard] 定义的 {ProgressEvent} 实现。`FileReader` 会针对 `ProgressEvent`、`loadstart`、`progress`、`load`、`abort` 和 `error` 派发 `loadend`。这些事件不会冒泡，也无法取消。`lengthComputable`、`loaded` 和 `total` 返回初始化时设置的值，省略时分别为 `false`、`0` 和 `0`。File API 中触发进度事件的算法不会设置这三个字段，因此 `FileReader` 派发的事件使用默认值。
+
+```js
+const event = new ProgressEvent('progress', {
+  lengthComputable: true,
+  loaded: 50,
+  total: 100,
+});
+console.log(event.loaded / event.total); // Prints: 0.5
+```
 
 ## `queueMicrotask(callback)`
 
@@ -1472,7 +1551,7 @@ worker 脚本是从本地文件系统或内存中同步读取的，而不是通�
 * 无法读取的脚本会导致 `importScripts()` 抛出 `NetworkError`；对于 `new Worker()`，则会在 `Worker` 对象上触发 `error` 事件。
 * 重定向、`nosniff` 检查和 HTTP MIME 类型验证均不适用。仅对 `data:` 和 `blob:` URL 验证 MIME 类型。为保证 API 兼容性，仍会验证 `credentials` 选项，但由于不会发出网络请求，该选项不起作用。
 * 在主线程上，相对脚本 URL 会根据当前工作目录解析，因为不存在文档基准 URL。在 worker 内部，它们会根据 worker 自身的 URL 解析（与规范中的行为相同）。
-* 对于 `blob:` URL，脚本必须保存在内存中，因此不能使用由文件支持的 blob，例如 [`fs.openAsBlob()`][] 返回的 blob。
+* 对于由文件支持的 `blob:` URL，例如由 [`fs.openAsBlob()`][] 返回的对象，在加载脚本时会同步读取文件。
 
 [类型剥离][type stripping] 仅适用于从 `file:` URL 加载的模块 worker。入口文件如何运行由 `type` 选项决定，而不是由文件扩展名决定，因此 `.cts` 入口仍会作为 ES 模块求值。
 
@@ -1542,6 +1621,7 @@ changes:
 [CommonJS module]: modules.md
 [CommonJS modules]: modules.md
 [ECMAScript module]: esm.md
+[File API]: https://w3c.github.io/FileAPI/
 [HTML Standard]: https://html.spec.whatwg.org/multipage/workers.html
 [Internationalization]: intl.md
 [Navigator API]: https://html.spec.whatwg.org/multipage/system-state.html#the-navigator-object
@@ -1549,7 +1629,9 @@ changes:
 [Refable protocol]: process.md#processrefmayberefable
 [WHATWG Encoding Standard]: https://encoding.spec.whatwg.org/
 [Web Crypto API]: webcrypto.md
+[XMLHttpRequest Standard]: https://xhr.spec.whatwg.org/#interface-progressevent
 [`--experimental-eventsource`]: cli.md#--experimental-eventsource
+[`--experimental-fileapi`]: cli.md#--experimental-fileapi
 [`--localstorage-file`]: cli.md#--localstorage-filefile
 [`--no-experimental-global-navigator`]: cli.md#--no-experimental-global-navigator
 [`--no-experimental-web-worker`]: cli.md#--no-experimental-web-worker
@@ -1600,9 +1682,12 @@ changes:
 [`exports`]: modules.md#exports
 [`fetch()`]: https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch
 [`fs.openAsBlob()`]: fs.md#fsopenasblobpath-options
+[`fsPromises.readFile()`]: fs.md#fspromisesreadfilepath-options
 [`globalThis`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/globalThis
 [`localStorage`]: https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage
 [`module`]: modules.md#module
+[`node:fs`]: fs.md
+[`node:vfs`]: vfs.md
 [`node:worker_threads`]: worker_threads.md
 [`perf_hooks.performance`]: perf_hooks.md#perf_hooksperformance
 [`process.nextTick()`]: process.md#processnexttickcallback-args
