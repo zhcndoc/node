@@ -1547,6 +1547,16 @@ added:
 
 Enable experimental support for inspector network resources.
 
+### `--experimental-json5`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> Stability: 1.0 - Early development
+
+Enable the experimental [`node:formats/json5`][] module.
+
 ### `--experimental-jsonc`
 
 <!-- YAML
@@ -1770,6 +1780,16 @@ with AND, so a test must satisfy every expression to run.
 
 A malformed expression causes the test runner to exit with a non-zero status
 before running any tests.
+
+### `--experimental-toml`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> Stability: 1.0 - Early development
+
+Enable the experimental [`node:formats/toml`][] module.
 
 ### `--experimental-vm-modules`
 
@@ -4493,6 +4513,7 @@ one is included in the list below.
 * `--experimental-fileapi`
 * `--experimental-import-meta-resolve`
 * `--experimental-json-modules`
+* `--experimental-json5`
 * `--experimental-jsonc`
 * `--experimental-logger`
 * `--experimental-modules`
@@ -4506,6 +4527,7 @@ one is included in the list below.
 * `--experimental-stream-iter`
 * `--experimental-strip-private-modules`
 * `--experimental-test-isolation`
+* `--experimental-toml`
 * `--experimental-top-level-await`
 * `--experimental-vm-modules`
 * `--experimental-wasi-unstable-preview1`
@@ -5191,7 +5213,9 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # prints 12
 [`module.setSourceMapsSupport()`]: module.md#modulesetsourcemapssupportenabled-options
 [`net.getDefaultAutoSelectFamilyAttemptTimeout()`]: net.md#netgetdefaultautoselectfamilyattempttimeout
 [`node:ffi`]: ffi.md
+[`node:formats/json5`]: formats.md#json5
 [`node:formats/jsonc`]: formats.md#jsonc
+[`node:formats/toml`]: formats.md#toml
 [`node:formats/yaml`]: formats.md#yaml
 [`node:logger`]: logger.md
 [`node:stream/iter`]: stream_iter.md

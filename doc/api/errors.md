@@ -2177,6 +2177,17 @@ An invalid HTTP token was supplied.
 
 An IP address is not valid.
 
+<a id="ERR_INVALID_JSON5"></a>
+
+### `ERR_INVALID_JSON5`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+The text passed to [`json5.parse()`][] is not valid JSON5. The message names
+the problem and its line and column.
+
 <a id="ERR_INVALID_MIME_SYNTAX"></a>
 
 ### `ERR_INVALID_MIME_SYNTAX`
@@ -3442,6 +3453,12 @@ vector for denial-of-service attacks.
 
 An attempt was made to issue Server Name Indication from a TLS server-side
 socket, which is only valid from a client.
+
+<a id="ERR_TOML_PARSE"></a>
+
+### `ERR_TOML_PARSE`
+
+A TOML document passed to [`toml.parse()`][] is invalid.
 
 <a id="ERR_TRACE_EVENTS_CATEGORY_REQUIRED"></a>
 
@@ -4920,6 +4937,7 @@ An error occurred trying to allocate memory. This should never happen.
 [`hash.update()`]: crypto.md#hashupdatedata-inputencoding
 [`http`]: http.md
 [`https`]: https.md
+[`json5.parse()`]: formats.md#json5parsetext-reviver
 [`libuv Error handling`]: https://docs.libuv.org/en/v1.x/errors.html
 [`mac.update()`]: crypto.md#macupdatedata-inputencoding
 [`net.Server`]: net.md#class-netserver
@@ -4948,6 +4966,7 @@ An error occurred trying to allocate memory. This should never happen.
 [`stream.write()`]: stream.md#writablewritechunk-encoding-callback
 [`subprocess.kill()`]: child_process.md#subprocesskillsignal
 [`subprocess.send()`]: child_process.md#subprocesssendmessage-sendhandle-options-callback
+[`toml.parse()`]: formats.md#tomlparseinput-options
 [`url.parse()`]: url.md#urlparseurlstring-parsequerystring-slashesdenotehost
 [`util.getSystemErrorName(error.errno)`]: util.md#utilgetsystemerrornameerr
 [`util.inspect()`]: util.md#utilinspectobject-options
