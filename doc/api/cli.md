@@ -535,18 +535,15 @@ Error: Access to this API has been restricted. Use --allow-worker to manage perm
 added: v26.9.0
 -->
 
-> Stability: 1 - Experimental
+> Stability: 1.2 - Release candidate
 
 Starts the Node.js command-line benchmark runner. At least one explicit file or
 glob pattern is required:
 
 ```console
-node --experimental-bench --bench benchmark.mjs
-node --experimental-bench --bench 'benchmarks/**/*.js'
+node --bench benchmark.mjs
+node --bench 'benchmarks/**/*.js'
 ```
-
-The `--experimental-bench` flag is required to use this flag or any other
-`--bench-*` option.
 
 Quote glob patterns to prevent expansion by the shell. Matching files are
 sorted and executed serially. By default, each file runs in a separate child
@@ -563,7 +560,7 @@ This flag cannot be combined with `--test`, `--watch`, `--watch-path`,
 added: v27.0.0-alpha.0.2.0
 -->
 
-> Stability: 1 - Experimental
+> Stability: 1.2 - Release candidate
 
 Overrides the garbage collection mode for every selected benchmark. When `mode`
 is `'once'`, a full garbage collection runs before the first measured sample.
@@ -582,7 +579,7 @@ when `mode` is `'once'` or `'sample'`. With `--bench-isolation=none`,
 added: v26.9.0
 -->
 
-> Stability: 1 - Experimental
+> Stability: 1.2 - Release candidate
 
 Configures benchmark file isolation. When `mode` is `'process'`, each matching
 file runs in a separate child process. This is the default. Files are still run
@@ -601,7 +598,7 @@ The supported modes are `'process'` and `'none'`.
 added: v26.9.0
 -->
 
-> Stability: 1 - Experimental
+> Stability: 1.2 - Release candidate
 
 Only runs benchmarks whose full hierarchical name matches the JavaScript
 regular expression `pattern`. Non-matching benchmarks are reported as skipped.
@@ -612,7 +609,7 @@ regular expression `pattern`. Non-matching benchmarks are reported as skipped.
 added: v26.9.0
 -->
 
-> Stability: 1 - Experimental
+> Stability: 1.2 - Release candidate
 
 Specifies the destination for the corresponding benchmark reporter. The value
 can be `stdout`, `stderr`, or a file path. A single reporter defaults to
@@ -624,7 +621,7 @@ can be `stdout`, `stderr`, or a file path. A single reporter defaults to
 added: v26.9.0
 -->
 
-> Stability: 1 - Experimental
+> Stability: 1.2 - Release candidate
 
 Specifies a benchmark reporter. The built-in reporters are `spec` and `json`.
 The `json` reporter emits newline-delimited JSON. A custom reporter can be
@@ -640,7 +637,7 @@ have a corresponding `--bench-reporter-destination`. The default reporter is
 added: v26.9.0
 -->
 
-> Stability: 1 - Experimental
+> Stability: 1.2 - Release candidate
 
 Overrides the maximum number of measured callback invocations for every
 selected benchmark. A benchmark may finish earlier by calling
@@ -652,7 +649,7 @@ selected benchmark. A benchmark may finish earlier by calling
 added: v26.9.0
 -->
 
-> Stability: 1 - Experimental
+> Stability: 1.2 - Release candidate
 
 Overrides the number of unreported warmup callback invocations for every
 selected benchmark. `count` must be an integer between `0` and `4294967295`.
@@ -1474,16 +1471,6 @@ changes:
 
 Enable experimental import support for `.node` addons.
 
-### `--experimental-bench`
-
-<!-- YAML
-added: v26.9.0
--->
-
-> Stability: 1 - Experimental
-
-Enable the experimental `node:bench` module and command-line benchmark runner.
-
 ### `--experimental-dtls`
 
 <!-- YAML
@@ -1508,7 +1495,7 @@ Enable exposition of [EventSource Web API][] on the global scope.
 ### `--experimental-fileapi`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.6.0
 -->
 
 Enable exposition of the [File API][] globals `FileReader`, `FileReaderSync`,
@@ -2395,6 +2382,22 @@ added: v0.8.0
 
 Silence deprecation warnings.
 
+### `--no-experimental-bench`
+
+<!-- YAML
+added: v26.9.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/68672
+    description: The benchmark runner is unflagged and is now a release
+                 candidate.
+-->
+
+> Stability: 1.2 - Release candidate
+
+Disable the [`node:bench`][] module, `--bench`, and all other `--bench-*`
+options.
+
 ### `--no-experimental-detect-module`
 
 <!-- YAML
@@ -2428,7 +2431,7 @@ This flag is only available in builds with FFI support.
 <!-- YAML
 added: v21.2.0
 changes:
-  - version: REPLACEME
+  - version: v27.0.0-alpha.0.6.0
     pr-url: https://github.com/nodejs/node/pull/68555
     description: This API is no longer experimental.
 -->
@@ -2534,7 +2537,7 @@ dynamically when `async_hooks` is enabled.
 ### `--no-global-navigator`
 
 <!-- YAML
-added: REPLACEME
+added: v27.0.0-alpha.0.6.0
 -->
 
 Disable exposition of [Navigator API][] on the global scope.
@@ -4506,7 +4509,6 @@ one is included in the list below.
 * `--entry-url`
 * `--experimental-abortcontroller`
 * `--experimental-addon-modules`
-* `--experimental-bench`
 * `--experimental-detect-module`
 * `--experimental-dtls`
 * `--experimental-eventsource`
@@ -4560,6 +4562,7 @@ one is included in the list below.
 * `--network-family-autoselection-attempt-timeout`
 * `--no-addons`
 * `--no-deprecation`
+* `--no-experimental-bench`
 * `--no-experimental-ffi`
 * `--no-experimental-global-navigator`
 * `--no-experimental-import-text`
@@ -5212,6 +5215,7 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # prints 12
 [`inspector.open()`]: inspector.md#inspectoropenport-host-wait
 [`module.setSourceMapsSupport()`]: module.md#modulesetsourcemapssupportenabled-options
 [`net.getDefaultAutoSelectFamilyAttemptTimeout()`]: net.md#netgetdefaultautoselectfamilyattempttimeout
+[`node:bench`]: bench.md
 [`node:ffi`]: ffi.md
 [`node:formats/json5`]: formats.md#json5
 [`node:formats/jsonc`]: formats.md#jsonc
