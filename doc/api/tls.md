@@ -354,6 +354,18 @@ Both session identifiers and session tickets timeout, causing the server to
 create new sessions. The timeout can be configured with the `sessionTimeout`
 option of [`tls.createServer()`][].
 
+Certificate chain verification is not repeated when a session is resumed.
+The verification result of the original handshake is stored in the session
+and restored on resumption, so changing `ca`, `crl`, or
+`allowPartialTrustChain` does not affect a resumed session. For clients,
+`checkServerIdentity` is not called either, while `rejectUnauthorized` is
+still applied to the stored result. A client session is only reused for the
+server name it was established for. Servers behave the same way: a resumed
+client keeps the verification result of its original handshake, and changing
+the server's `ca` or `crl` does not invalidate existing sessions. To apply a
+different trust policy, omit the `session` option to perform a full
+handshake, or change the server's `sessionIdContext`.
+
 For all the mechanisms, when resumption fails, servers will create new sessions.
 Since failing to resume the session does not cause TLS/HTTPS connection
 failures, it is easy to not notice unnecessarily poor TLS performance. The
@@ -1012,7 +1024,9 @@ changes:
   * `SNICallback`: See [`tls.createServer()`][]
   * `ALPNCallback`: See [`tls.createServer()`][]
   * `allowRenegotiation`: See [`tls.createServer()`][]
-  * `session` {Buffer} A `Buffer` instance containing a TLS session.
+  * `session` {Buffer} A `Buffer` instance containing a TLS session. If the
+    original session was not authorized, the `authorized` property of the
+    socket remains `false` after the session is resumed.
   * `requestOCSP` {boolean} If `true`, specifies that the OCSP status request
     extension will be added to the client hello and an `'OCSPResponse'` event
     will be emitted on the socket before establishing a secure communication
